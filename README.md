@@ -1131,6 +1131,8 @@ Any unmatched endpoint returns a 404 via the catch-all middleware in `server.ts`
 | `MessagePushDelivery`                             | Durable push outbox + delivery records for chat messages: per (message, device) status (PENDING → SENT → DELIVERED/FAILED), provider message/ticket ID, error code, attempt count, receipt timestamp               |
 | `UserNotificationPreference`                      | Per-user global notification preferences (e.g. `messagesEnabled`)                                                                                                                                                  |
 | `UserDevice`                                      | Device push notification tokens (FCM, Expo, APNs, VoIP), upserted per installation with `lastSeenAt`, `enabled`                                                                                                    |
+| `DailyBrief`                                      | Daily brief keyed by `date`: title, summary, `sourceIds`, structured `items` JSON, and publish state — curated evergreen cards when there is no activity, with push suppressed on those days                       |
+| `Announcement` / `AnnouncementDelivery`           | Admin/system broadcast audience and per-device delivery state, including daily-brief pushes with a deep-link `route`                                                                                                |
 | `Provider` / `TourGuide` / `CarRental` / `Hotel`  | Service providers                                                                                                                                                                                                  |
 | `ServiceRequest` / `AuditLog`                     | Provider service tracking                                                                                                                                                                                          |
 | `DataPolicy`                                      | CMS-managed data policy document (keyed, versioned)                                                                                                                                                                |
@@ -1156,10 +1158,12 @@ See `prisma/schema.prisma` for the full schema with all fields and relations.
 | Push delivery           | Every 10 seconds | Sends PENDING `CallPushDelivery` and `MessagePushDelivery` outbox rows (bounded exponential backoff), fetches Expo push receipts, invalidates rejected/stale tokens |
 | Channel grant re-verify | Daily (03:17 server-local) | Backstop for dormant accounts: re-confirms YouTube channel grants past `YOUTUBE_CHANNEL_REVERIFY_INTERVAL_MS` and revokes those whose subscription was cancelled. Fails open — only a definite negative verdict revokes, so a YouTube outage never locks out subscribers. A pass drains the due queue in batches of 200 until it is empty or `YOUTUBE_REVERIFY_BUDGET_MS` runs out; the job logs "Ran out of budget" when grants are still due |
 | Grant re-check on read | On demand | YouTube publishes no unsubscribe event, so the grant is re-checked live on the first read after `YOUTUBE_READ_REVERIFY_FLOOR_MS` (default 5 min) — a cancelled user is locked on their next app open, not at the next nightly run. A dedup window rather than a polling interval: cost is 1 quota unit per window per *active* user, so spend tracks usage instead of the subscriber base |
+| Daily brief            | Daily (06:00 Africa/Accra) | Builds the 06:00 brief from rolling 24-hour approved posts/threads/comments and verified listings; with no activity it publishes curated evergreen `items` in-app but sends no push. Real-activity pushes deep-link to `/briefs/latest` |
 
-> Every schedule is `node-cron` in **server-local** time; no job passes a
-> `timezone`, so the times above hold only because the server runs UTC. A log
-> line reading `SKIPPED — YouTube OAuth is not configured` means the sweep could
+> Every schedule except the daily brief is `node-cron` in **server-local** time;
+> the daily brief explicitly passes `Africa/Accra`. The other times above hold
+> only because the server runs UTC. A log line reading
+> `SKIPPED — YouTube OAuth is not configured` means the sweep could
 > not run at all (and therefore no grant is being revoked), not that there was
 > nothing to do.
 

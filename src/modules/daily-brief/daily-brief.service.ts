@@ -1,10 +1,19 @@
 import { prisma } from "../../config/index.js";
 import axios from "axios";
 import { enqueueAnnouncement } from "../../services/announcement.service.js";
-import { buildCuratedBriefItems } from "./curated-content.js";
+import { buildCuratedBriefItems, type CuratedBriefItem } from "./curated-content.js";
 
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_BRIEF_ROUTE = "/briefs/latest";
+
+function dailyBriefTitle(date: Date) {
+  return `Daily Brief - ${date.toISOString().slice(0, 10)}`;
+}
+
+function isEvergreenSource(id: string) {
+  return id.startsWith("evergreen:");
+}
 
 type BriefSource = {
   id: string;
@@ -58,11 +67,20 @@ export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
   ];
 }
 
-export async function generateSummary(sources: BriefSource[], curated = false) {
+export async function generateSummary(
+  sources: BriefSource[],
+  curated = false,
+  date = new Date(),
+  curatedItems: CuratedBriefItem[] = [],
+) {
   if (curated || sources.length === 0) {
-    const items = sources.length ? sources : await buildCuratedBriefItems(new Date());
+    const items = sources.length
+      ? sources
+      : curatedItems.length
+        ? curatedItems
+        : await buildCuratedBriefItems(date);
     return {
-      title: `Daily Brief - ${new Date().toISOString().slice(0, 10)}`,
+      title: dailyBriefTitle(date),
       summary: `Today's guide:\n${formatHeadlines(items).join("\n")}`,
     };
   }
@@ -70,7 +88,7 @@ export async function generateSummary(sources: BriefSource[], curated = false) {
   const text = sources.map((s) => (s.title ? s.title + ": " : "") + s.body).join("\n");
   if (!OPENAI_KEY) {
     return {
-      title: `Daily Brief - ${new Date().toISOString().slice(0, 10)}`,
+      title: dailyBriefTitle(date),
       summary: `Today's highlights:\n${formatHeadlines(sources).join("\n")}`,
     };
   }
@@ -96,7 +114,7 @@ export async function generateSummary(sources: BriefSource[], curated = false) {
     return { title: lines[0] ?? `Daily Brief`, summary: lines.slice(1).join("\n") || content };
   } catch {
     return {
-      title: `Daily Brief`,
+      title: dailyBriefTitle(date),
       summary: `Today's highlights:\n${formatHeadlines(sources).join("\n")}`,
     };
   }
@@ -109,17 +127,26 @@ export async function runDailyBrief(date?: Date) {
   const since = new Date(d.getTime() - DAY_MS);
   const sources = await collectSourceIds(since);
   const hasUserActivity = sources.length > 0;
-  const briefSources = hasUserActivity ? sources : await buildCuratedBriefItems(d);
+  const curatedItems = hasUserActivity ? [] : await buildCuratedBriefItems(d);
+  const briefSources = hasUserActivity ? sources : curatedItems;
   const sourceIds = briefSources.map((s) => s.id);
-  const { title, summary } = await generateSummary(briefSources, !hasUserActivity);
+  const { title, summary } = await generateSummary(briefSources, !hasUserActivity, d, curatedItems);
   const brief = await prisma.dailyBrief.upsert({
     where: { date: dayStart },
-    update: { title, summary, sourceIds, status: "PUBLISHED", publishedAt: new Date() },
+    update: {
+      title,
+      summary,
+      sourceIds,
+      items: curatedItems,
+      status: "PUBLISHED",
+      publishedAt: new Date(),
+    },
     create: {
       date: dayStart,
       title,
       summary,
       sourceIds,
+      items: curatedItems,
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
@@ -134,6 +161,7 @@ export async function runDailyBrief(date?: Date) {
           audience: "ACTIVE",
           status: "DRAFT",
           createdBy: "system",
+          route: DAILY_BRIEF_ROUTE,
         },
       });
       await enqueueAnnouncement(ann.id);
@@ -149,6 +177,7 @@ export async function publishBrief(id: string) {
     where: { id },
     data: { status: "PUBLISHED", publishedAt: new Date() },
   });
+  if (brief.sourceIds.every(isEvergreenSource)) return brief;
   try {
     const ann = await prisma.announcement.create({
       data: {
@@ -158,7 +187,7 @@ export async function publishBrief(id: string) {
         audience: "ACTIVE",
         status: "DRAFT",
         createdBy: "system",
-        route: brief.sourceIds.some((id) => id.startsWith("evergreen:")) ? "/itinerary" : null,
+        route: DAILY_BRIEF_ROUTE,
       },
     });
     await enqueueAnnouncement(ann.id);

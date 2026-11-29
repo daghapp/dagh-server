@@ -11,23 +11,44 @@ export type CuratedBriefItem = {
   route: string;
 };
 
-const CURATED_BASE: Record<string, { title: string; body: string; route: string }> = {
-  "evergreen:heritage-weekend": {
-    title: "3 hidden heritage spots in Nkonya Tepo, Cape Coast & Volta worth visiting this weekend",
-    body: "Open the directory/itinerary tab to plan a weekend route.",
-    route: "/itinerary",
-  },
-  "evergreen:acc-driver": {
-    title: "Arriving at Kotoka (ACC) this week? Here’s how to book a vetted driver safely.",
-    body: "Compare verified transport options before you travel.",
-    route: "/itinerary",
-  },
-  "evergreen:diaspora-nearby": {
-    title: "New diaspora members joined near Accra this week—say hello or spark a casual date.",
-    body: "Say hello or spark a casual date.",
-    route: "/dating/discovery",
-  },
-};
+function weekendLabel(now: Date) {
+  return now.getUTCDay() === 0 ? "next weekend" : "this weekend";
+}
+
+function arrivalWeekLabel(now: Date) {
+  return now.getUTCDay() === 0 ? "next week" : "this week";
+}
+
+function curatedBase(now: Date): Record<string, { title: string; body: string; route: string }> {
+  return {
+    "evergreen:heritage-weekend": {
+      title: `3 hidden heritage spots in Nkonya Tepo, Cape Coast & Volta worth visiting ${weekendLabel(now)}`,
+      body: "Open the directory/itinerary tab to plan a weekend route.",
+      route: "/itinerary",
+    },
+    "evergreen:acc-driver": {
+      title: `Arriving at Kotoka (ACC) ${arrivalWeekLabel(now)}? Here’s how to book a vetted driver safely.`,
+      body: "Compare verified transport options before you travel.",
+      route: "/itinerary",
+    },
+    "evergreen:diaspora-nearby": {
+      title: "New diaspora members joined near Accra this week—say hello or spark a casual date.",
+      body: "Say hello or spark a casual date.",
+      route: "/dating/discovery",
+    },
+  };
+}
+
+function isCuratedItem(value: unknown): value is CuratedBriefItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.title === "string" &&
+    typeof item.body === "string" &&
+    typeof item.route === "string"
+  );
+}
 
 export async function buildCuratedBriefItems(now: Date): Promise<CuratedBriefItem[]> {
   const nearbyNewMembers = await prisma.user.count({
@@ -43,12 +64,13 @@ export async function buildCuratedBriefItems(now: Date): Promise<CuratedBriefIte
       },
     },
   });
+  const base = curatedBase(now);
   const memberTitle =
     nearbyNewMembers > 0
       ? `${nearbyNewMembers} new diaspora members joined near Accra this week—say hello or spark a casual date.`
-      : CURATED_BASE["evergreen:diaspora-nearby"].title;
+      : base["evergreen:diaspora-nearby"].title;
 
-  return Object.entries(CURATED_BASE).map(([id, item]) => ({
+  return Object.entries(base).map(([id, item]) => ({
     id,
     title: id === "evergreen:diaspora-nearby" ? memberTitle : item.title,
     body: item.body,
@@ -56,15 +78,24 @@ export async function buildCuratedBriefItems(now: Date): Promise<CuratedBriefIte
   }));
 }
 
-export function curatedItemsFromBrief(sourceIds: string[], summary: string): CuratedBriefItem[] {
+export function curatedItemsFromBrief(
+  sourceIds: string[],
+  summary: string,
+  stored?: unknown,
+): CuratedBriefItem[] {
+  if (Array.isArray(stored) && stored.every(isCuratedItem)) {
+    return stored.filter((item) => sourceIds.includes(item.id));
+  }
+
+  const base = curatedBase(new Date());
   const headlines = summary
     .split("\n")
     .filter((line) => line.startsWith("- "))
     .map((line) => line.slice(2).trim());
 
   return sourceIds.flatMap((id, index) => {
-    const base = CURATED_BASE[id];
-    if (!base) return [];
-    return [{ id, title: headlines[index] ?? base.title, body: base.body, route: base.route }];
+    const item = base[id];
+    if (!item) return [];
+    return [{ id, title: headlines[index] ?? item.title, body: item.body, route: item.route }];
   });
 }

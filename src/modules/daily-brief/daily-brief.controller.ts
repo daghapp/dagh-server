@@ -3,8 +3,8 @@ import { ok, fail } from "../../helpers/response.js";
 import * as svc from "./daily-brief.service.js";
 import { curatedItemsFromBrief } from "./curated-content.js";
 
-function withItems<T extends { sourceIds: string[]; summary: string }>(row: T) {
-  return { ...row, items: curatedItemsFromBrief(row.sourceIds, row.summary) };
+function withItems<T extends { sourceIds: string[]; summary: string; items?: unknown }>(row: T) {
+  return { ...row, items: curatedItemsFromBrief(row.sourceIds, row.summary, row.items) };
 }
 
 export class DailyBriefController {

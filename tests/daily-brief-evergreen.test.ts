@@ -8,7 +8,7 @@ const prismaMock = {
   propertyListing: { findMany: vi.fn() },
   comment: { findMany: vi.fn() },
   user: { count: vi.fn() },
-  dailyBrief: { upsert: vi.fn() },
+  dailyBrief: { upsert: vi.fn(), update: vi.fn() },
   announcement: { create: vi.fn() },
 };
 
@@ -18,7 +18,8 @@ vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/config/prisma.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/services/announcement.service.js", () => ({ enqueueAnnouncement: enqueueMock }));
 
-const { runDailyBrief } = await import("../src/modules/daily-brief/daily-brief.service.js");
+const { runDailyBrief, publishBrief } =
+  await import("../src/modules/daily-brief/daily-brief.service.js");
 const { curatedItemsFromBrief } = await import("../src/modules/daily-brief/curated-content.js");
 
 const NOW = new Date("2026-11-28T06:00:00.000Z");
@@ -33,6 +34,12 @@ beforeEach(() => {
   prismaMock.dailyBrief.upsert.mockImplementation(async ({ create }) => ({
     id: "brief-1",
     ...create,
+  }));
+  prismaMock.dailyBrief.update.mockImplementation(async ({ where }) => ({
+    id: where.id,
+    title: "Daily Brief - 2026-11-28",
+    summary: "Today's highlights:\n- Community update",
+    sourceIds: where.id === "activity" ? ["post-1"] : ["evergreen:heritage-weekend"],
   }));
   prismaMock.announcement.create.mockImplementation(async ({ data }) => ({ id: "ann-1", ...data }));
   enqueueMock.mockResolvedValue({ recipientCount: 1, deviceCount: 1, skippedCount: 0 });
@@ -58,7 +65,8 @@ describe("daily brief evergreen fallback", () => {
     expect(summary).not.toContain("No new content today");
     expect(summary).not.toContain("→");
 
-    const items = curatedItemsFromBrief(upsert.create.sourceIds, summary);
+    const items = curatedItemsFromBrief(upsert.create.sourceIds, summary, upsert.create.items);
+    expect(upsert.create.items).toEqual(items);
     expect(items).toEqual([
       {
         id: "evergreen:heritage-weekend",
@@ -101,6 +109,7 @@ describe("daily brief evergreen fallback", () => {
     expect(since.toISOString()).toBe("2026-11-27T06:00:00.000Z");
     expect(prismaMock.dailyBrief.upsert.mock.calls[0][0].create.sourceIds).toEqual(["post-1"]);
     expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
     expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
 
@@ -121,5 +130,37 @@ describe("daily brief evergreen fallback", () => {
     const location = where.discoveryPreference.is;
     expect(location.locationName).toEqual({ contains: "Accra", mode: "insensitive" });
     expect(location.locationUpdatedAt.gte.toISOString()).toBe("2026-10-29T06:00:00.000Z");
+  });
+
+  it("uses the brief date for backfilled titles, copy, and member counts", async () => {
+    const sunday = new Date("2026-11-29T06:00:00.000Z");
+
+    await runDailyBrief(sunday);
+
+    const upsert = prismaMock.dailyBrief.upsert.mock.calls[0][0];
+    expect(upsert.create.title).toBe("Daily Brief - 2026-11-29");
+    expect(upsert.create.summary).toContain("worth visiting next weekend");
+    expect(upsert.create.summary).toContain("Arriving at Kotoka (ACC) next week?");
+    expect(upsert.create.summary).toContain("12 new diaspora members joined near Accra this week");
+
+    const where = prismaMock.user.count.mock.calls[0][0].where;
+    expect(where.discoveryPreference.is.locationUpdatedAt.gte.toISOString()).toBe(
+      "2026-10-30T06:00:00.000Z",
+    );
+  });
+
+  it("does not push when an admin publishes an evergreen-only brief", async () => {
+    await publishBrief("curated");
+
+    expect(prismaMock.announcement.create).not.toHaveBeenCalled();
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("deep-links an admin-published brief with real activity", async () => {
+    await publishBrief("activity");
+
+    expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
+    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
 });
