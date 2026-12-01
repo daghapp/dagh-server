@@ -18,14 +18,38 @@ export function isAllowedImageHost(host: string): boolean {
 }
 
 export function getProxyBaseUrl(): string {
-  const base = process.env.API_URL || `http://localhost:${process.env.PORT || 5000}`;
-  return base.replace(/\/+$/, "");
+  const candidates = [process.env.API_URL, process.env.RENDER_EXTERNAL_URL];
+  const isProduction = process.env.NODE_ENV === "production";
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+      if (isProduction && /^(localhost|127\.|0\.0\.0\.0|\[::1\])$/i.test(url.hostname)) continue;
+      return url.origin;
+    } catch {
+      continue;
+    }
+  }
+
+  return isProduction ? "" : `http://localhost:${process.env.PORT || 5000}`;
 }
 
-export function buildImageProxyUrl(sourceUrl: string, width = 800): string {
+export function buildImageProxyUrl(sourceUrl: string, width = 800, fallbackUrl?: string): string {
   if (!sourceUrl) return sourceUrl;
   const params = new URLSearchParams({ url: sourceUrl, w: String(width) });
+  if (fallbackUrl && fallbackUrl !== sourceUrl) params.set("fallback", fallbackUrl);
   return `${getProxyBaseUrl()}/media/images?${params.toString()}`;
+}
+
+export const IMAGE_PROXY_USER_AGENT =
+  process.env.IMAGE_PROXY_USER_AGENT || "DAGH-Image-Proxy/1.0 (tour catalogue images)";
+
+export const IMAGE_PROXY_MAX_BYTES = Number(process.env.IMAGE_PROXY_MAX_BYTES || 12 * 1024 * 1024);
+
+export function isImageContentType(contentType: string | null): boolean {
+  return /^image\/(jpeg|png|webp|gif|avif|svg\+xml)/i.test((contentType ?? "").trim());
 }
 
 export const IMAGE_PROXY_CACHE_TTL_MS = Number(

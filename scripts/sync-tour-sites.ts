@@ -17,6 +17,7 @@ import { tourSiteCatalogue } from "../src/seed-data/tour-catalogue.js";
 import { uniqueSiteImages } from "../src/seed-data/ghana-tour-site-images-unique.js";
 import { siteCoordinateOverrides } from "../src/seed-data/tour-site-coordinates.js";
 import { optimizeImageUrl } from "../src/helpers/image-url.js";
+import { getTourSiteFallbackImageUrl } from "../src/helpers/tour-site-image.js";
 
 const REGIONS = [
   "Greater Accra",
@@ -100,22 +101,32 @@ export async function syncTourSites(dryRun = process.argv.includes("--dry-run"))
   // Gallery seeding: one APPROVED photo per site so the destination detail
   // gallery is not empty. `publicId` is the idempotency marker.
   let galleryCreated = 0;
+  let imagesRepaired = 0;
   const gallerySites = await prisma.tourSite.findMany({
-    select: { id: true, name: true, imageUrl: true },
+    select: { id: true, name: true, imageUrl: true, category: true },
   });
   for (const site of gallerySites) {
-    if (!site.imageUrl) continue;
+    const rawImageUrl = site.imageUrl?.trim() || getTourSiteFallbackImageUrl(site.category);
+    if (!site.imageUrl) {
+      if (!dryRun) {
+        await prisma.tourSite.update({
+          where: { id: site.id },
+          data: { imageUrl: rawImageUrl, imageCredit: "DAGH catalogue fallback" },
+        });
+      }
+      imagesRepaired += 1;
+    }
     const marker = `seed-gallery:${site.name}`;
     const existingPhoto = await prisma.sitePhoto.findFirst({
       where: { tourSiteId: site.id, publicId: marker },
       select: { id: true, url: true },
     });
     if (existingPhoto) {
-      if (uniqueSiteImages[site.name] && existingPhoto.url !== site.imageUrl) {
+      if ((uniqueSiteImages[site.name] || !site.imageUrl) && existingPhoto.url !== rawImageUrl) {
         if (!dryRun) {
           await prisma.sitePhoto.update({
             where: { id: existingPhoto.id },
-            data: { url: site.imageUrl, thumbUrl: optimizeImageUrl(site.imageUrl, 400) },
+            data: { url: rawImageUrl, thumbUrl: optimizeImageUrl(rawImageUrl, 400) },
           });
         }
       }
@@ -125,8 +136,8 @@ export async function syncTourSites(dryRun = process.argv.includes("--dry-run"))
       await prisma.sitePhoto.create({
         data: {
           tourSiteId: site.id,
-          url: site.imageUrl,
-          thumbUrl: optimizeImageUrl(site.imageUrl, 400),
+          url: rawImageUrl,
+          thumbUrl: optimizeImageUrl(rawImageUrl, 400),
           publicId: marker,
           status: "APPROVED",
           moderatedAt: new Date(),
@@ -149,6 +160,7 @@ export async function syncTourSites(dryRun = process.argv.includes("--dry-run"))
   console.log(`${dryRun ? "Would create" : "Created"} ${created} sites.`);
   console.log(`${dryRun ? "Would enrich" : "Enriched"} ${enriched} existing sites.`);
   console.log(`${dryRun ? "Would create" : "Created"} ${galleryCreated} approved gallery photos.`);
+  console.log(`${dryRun ? "Would repair" : "Repaired"} ${imagesRepaired} missing site images.`);
   console.log(`Regions represented: ${regions.size}/16`);
   console.log(`Sites missing history: ${missingHistory}`);
   console.log(`Sites missing image: ${missingImage}`);

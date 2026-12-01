@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { prisma } from "../../config/index.js";
 import { optimizeImageUrl } from "../../helpers/image-url.js";
+import { resolveTourSiteImageUrl } from "../../helpers/tour-site-image.js";
 import { SiteCategory, TransitProfile } from "../../../generated/prisma/client.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
 
@@ -162,7 +163,7 @@ function toAlbumSite(row: {
     longitude: row.longitude,
     category: row.category,
     history: row.history,
-    imageUrl: optimizeImageUrl(row.imageUrl, 800),
+    imageUrl: resolveTourSiteImageUrl(row.imageUrl, row.category, 800),
     imageCredit: row.imageCredit,
     transitProfile: row.transit_profile,
   };
@@ -212,7 +213,7 @@ async function buildAlbum(params: {
     prisma.tourSite.findFirst({
       where: params.siteWhere,
       orderBy,
-      select: { imageUrl: true },
+      select: { imageUrl: true, category: true },
     }),
     prisma.tour_packages.findFirst({
       where: params.packageWhere,
@@ -224,7 +225,9 @@ async function buildAlbum(params: {
   return {
     album: {
       ...params.meta,
-      coverImage: optimizeImageUrl(firstSite?.imageUrl ?? firstPackage?.coverImage ?? null, 800),
+      coverImage: firstSite
+        ? resolveTourSiteImageUrl(firstSite.imageUrl, firstSite.category, 800)
+        : optimizeImageUrl(firstPackage?.coverImage ?? null, 800),
       siteCount,
       packageCount,
     },
@@ -359,8 +362,8 @@ export async function listAlbums(): Promise<{
     for (const site of sites) {
       if (!siteMatches(site, mapKey)) continue;
       entry.siteCount += 1;
-      if (!entry.coverImage && site.imageUrl)
-        entry.coverImage = optimizeImageUrl(site.imageUrl, 800);
+      if (!entry.coverImage)
+        entry.coverImage = resolveTourSiteImageUrl(site.imageUrl, site.category, 800);
     }
     for (const pkg of packages) {
       if (!packageMatches(pkg, mapKey)) continue;
@@ -385,7 +388,8 @@ export async function listAlbums(): Promise<{
       regions.set(key, entry);
     }
     entry.siteCount += 1;
-    if (!entry.coverImage && site.imageUrl) entry.coverImage = optimizeImageUrl(site.imageUrl, 800);
+    if (!entry.coverImage)
+      entry.coverImage = resolveTourSiteImageUrl(site.imageUrl, site.category, 800);
   }
 
   const byCountThenTitle = <T extends { title: string; siteCount: number }>(a: T, b: T): number =>

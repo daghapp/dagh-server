@@ -65,7 +65,7 @@ Rendering rules:
 
 - `history` is long-form text for the detail page. Render it when present and
   fall back to `description` when it is `null`.
-- `imageUrl` is the hero image. Show a placeholder when it is `null`. Image URLs may be served through the server's caching image proxy (`/media/images`) for supported sources (Wikimedia Commons/Maps, Unsplash, Google Places, Cloudinary) to improve load times and provide a fallback placeholder; unsupported sources are returned as-is. The proxy supplies the `User-Agent` and `Referer` that Wikimedia Maps requires, so do not call `maps.wikimedia.org` directly.
+- `imageUrl` is the hero image. Catalogue/detail/album responses always include a usable image: rows without a photo receive a category-based fallback image. Image URLs are served through the caching image proxy (`/media/images`) for supported sources (Wikimedia Commons/Maps, Unsplash, Google Places, Cloudinary, Flickr) to improve load times; the proxy retries transient failures, falls back to the original source when a resized variant is unavailable, and only caches real image responses. Unsupported sources are returned as-is. The proxy supplies the `User-Agent` and `Referer` that Wikimedia Maps requires, so do not call `maps.wikimedia.org` directly.
 - `imageCredit` is attribution text (for example `"Wikimedia Commons"`). Render
   it only when present, typically as a small caption under the hero or in the
   lightbox.

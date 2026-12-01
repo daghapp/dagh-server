@@ -29,7 +29,8 @@ export const tourPackages: SeedTourPackage[] = [
     durationDays: 3,
     durationNights: 2,
     basePrice: 2400,
-    coverImage: "https://images.unsplash.com/photo-1560882344-826acd27c2b2",
+    coverImage:
+      "https://upload.wikimedia.org/wikipedia/commons/a/a0/Cape_Coast_Castle%2C_Cape_Coast%2C_Ghana.JPG",
     featured: true,
     trending: true,
     shortDescription: "Trace Ghana's history from Accra to Cape Coast and Elmina.",

@@ -3,9 +3,20 @@ import { pathToFileURL } from "node:url";
 import { prisma } from "../src/config/index.js";
 import { tourPackages } from "../src/seed-data/tour-packages.js";
 
+const LEGACY_COVER_IMAGE_SLUGS: Record<string, string> = {
+  "https://images.unsplash.com/photo-1560882344-826acd27c2b2": "coastal-heritage-discovery",
+};
+
+function replacementForLegacyCover(url: string | null): string | undefined {
+  if (!url) return undefined;
+  const slug = LEGACY_COVER_IMAGE_SLUGS[url];
+  return slug ? tourPackages.find((tour) => tour.slug === slug)?.coverImage : undefined;
+}
+
 export async function syncTourPackages() {
   let created = 0;
   let enriched = 0;
+  let repaired = 0;
 
   for (const tour of tourPackages) {
     const existing = await prisma.tour_packages.findUnique({ where: { slug: tour.slug } });
@@ -82,19 +93,44 @@ export async function syncTourPackages() {
       continue;
     }
 
+    const replacement = replacementForLegacyCover(existing.coverImage);
     const patch: { coverImage?: string; category?: string; region?: string } = {};
-    if (!existing.coverImage) patch.coverImage = tour.coverImage;
+    if (!existing.coverImage || replacement) patch.coverImage = replacement ?? tour.coverImage;
     if (!existing.category) patch.category = tour.category;
     if (!existing.region) patch.region = tour.region;
     if (Object.keys(patch).length > 0) {
       await prisma.tour_packages.update({ where: { id: existing.id }, data: patch });
       enriched += 1;
     }
+
+    if (replacement && existing.coverImage) {
+      const legacyUrl = existing.coverImage;
+      await prisma.tour_media.updateMany({
+        where: { tour_id: existing.id, url: legacyUrl },
+        data: { url: replacement },
+      });
+      const locations = await prisma.tour_locations.findMany({
+        where: { tourId: existing.id, photos: { has: legacyUrl } },
+        select: { id: true, photos: true },
+      });
+      for (const location of locations) {
+        await prisma.tour_locations.update({
+          where: { id: location.id },
+          data: {
+            photos: {
+              set: location.photos.map((photo) => (photo === legacyUrl ? replacement : photo)),
+            },
+          },
+        });
+      }
+      repaired += 1;
+    }
   }
 
   const published = await prisma.tour_packages.count({ where: { status: "published" } });
   console.log(`Created ${created} tour packages.`);
   console.log(`Enriched ${enriched} existing tour packages.`);
+  console.log(`Repaired ${repaired} tour packages with broken cover images.`);
   console.log(`Published tour packages: ${published}`);
 }
 

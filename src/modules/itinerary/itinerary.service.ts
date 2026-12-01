@@ -64,7 +64,7 @@ import {
   resolveMobilityForSites,
 } from "../../services/mobility.service.js";
 import { dedupeById } from "../../helpers/tiered-recommendation.js";
-import { optimizeImageUrl } from "../../helpers/image-url.js";
+import { resolveTourSiteImageUrl } from "../../helpers/tour-site-image.js";
 
 const MAX_SITES_PER_DAY = 3;
 
@@ -80,7 +80,10 @@ export async function getAllTourSites() {
   const rows = await prisma.tourSite.findMany({
     orderBy: [{ region: "asc" }, { name: "asc" }],
   });
-  return rows.map((row) => ({ ...row, imageUrl: optimizeImageUrl(row.imageUrl, 800) }));
+  return rows.map((row) => ({
+    ...row,
+    imageUrl: resolveTourSiteImageUrl(row.imageUrl, row.category, 800),
+  }));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1235,7 +1238,7 @@ async function mapItineraryToResponseWithRecommendations(
               longitude: ds.tourSite.longitude,
               description: ds.tourSite.description,
               history: ds.tourSite.history,
-              imageUrl: optimizeImageUrl(ds.tourSite.imageUrl, 800),
+              imageUrl: resolveTourSiteImageUrl(ds.tourSite.imageUrl, ds.tourSite.category, 800),
               imageCredit: ds.tourSite.imageCredit,
               category: ds.tourSite.category as
                 | "NATURE"
