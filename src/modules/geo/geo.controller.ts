@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import geoip from "geoip-country";
+import geoip from "geoip-lite";
 import { prisma } from "../../config/index.js";
 import { ok, fail } from "../../helpers/response.js";
 
