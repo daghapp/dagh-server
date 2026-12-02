@@ -8,26 +8,23 @@ describe("Hubtel collection verification", () => {
 
   it("accepts only the matching paid collection", () => {
     expect(verifiedHubtelStatus(payload, payment)).toBe("SUCCESS");
-    expect(verifiedHubtelStatus({ ...payload, data: { ...data, amount: 49 } }, payment)).toBeNull();
-    expect(
-      verifiedHubtelStatus({ ...payload, data: { ...data, clientReference: "OTHER" } }, payment),
-    ).toBeNull();
+    const wrongAmount = { ...payload, data: { ...data, amount: 49 } };
+    expect(verifiedHubtelStatus(wrongAmount, payment)).toBeNull();
+    const wrongReference = { ...payload, data: { ...data, clientReference: "OTHER" } };
+    expect(verifiedHubtelStatus(wrongReference, payment)).toBeNull();
   });
 
   it("does not interpret successful API responses as successful payments", () => {
-    expect(
-      verifiedHubtelStatus({ ...payload, data: { ...data, status: "Unpaid" } }, payment),
-    ).toBe("PENDING");
-    expect(
-      verifiedHubtelStatus({ ...payload, data: { ...data, status: "Refunded" } }, payment),
-    ).toBeNull();
+    const unpaid = { ...payload, data: { ...data, status: "Unpaid" } };
+    expect(verifiedHubtelStatus(unpaid, payment)).toBe("PENDING");
+    const invalid = { ...payload, data: { ...data, status: "Refunded" } };
+    expect(verifiedHubtelStatus(invalid, payment)).toBeNull();
     expect(verifiedHubtelStatus({ responseCode: "0000" }, payment)).toBeNull();
   });
 
   it("rejects invalid amounts and unsupported currencies", () => {
-    expect(
-      verifiedHubtelStatus({ ...payload, data: { ...data, amount: NaN } }, payment),
-    ).toBeNull();
+    const invalid = { ...payload, data: { ...data, amount: NaN } };
+    expect(verifiedHubtelStatus(invalid, payment)).toBeNull();
     expect(verifiedHubtelStatus(payload, { ...payment, currency: "USD" })).toBeNull();
   });
 });
