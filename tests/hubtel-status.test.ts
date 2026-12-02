@@ -8,9 +8,7 @@ describe("Hubtel collection verification", () => {
 
   it("accepts only the matching paid collection", () => {
     expect(verifiedHubtelStatus(payload, payment)).toBe("SUCCESS");
-    expect(
-      verifiedHubtelStatus({ ...payload, data: { ...data, amount: 49 } }, payment),
-    ).toBeNull();
+    expect(verifiedHubtelStatus({ ...payload, data: { ...data, amount: 49 } }, payment)).toBeNull();
     expect(
       verifiedHubtelStatus({ ...payload, data: { ...data, clientReference: "OTHER" } }, payment),
     ).toBeNull();
