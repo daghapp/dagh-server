@@ -1861,18 +1861,21 @@ Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 | GET    | `/briefs/latest`            | Public             | Latest published brief.                                                 |
 | GET    | `/briefs/:date`             | Public             | Brief for a `YYYY-MM-DD` date.                                          |
 | POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE` | Generate from approved posts, threads, comments, and verified listings. |
-| PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish and fan out an announcement.                                    |
+| PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish; fan out only when the brief contains real activity.            |
 
 `src/jobs/daily-brief.ts` runs at 06:00 Africa/Accra. `runDailyBrief()` collects
 approved posts/threads/comments and verified listings from the **rolling 24
 hours** (not the previous UTC day). When there is activity, the brief uses an
-OpenAI summary (or a local heuristic) and is announced to active users. When
-there is no activity, the brief is still published with curated evergreen cards
-and stable `sourceIds`, but **no announcement or push alert is sent** — there is
-no "No new content today" notification.
+OpenAI summary (or a local heuristic) and is announced to active users with a
+`/briefs/latest` deep link. When there is no activity, the brief is still
+published with curated evergreen cards and stable `sourceIds`, but **no
+announcement or push alert is sent** — there is no "No new content today"
+notification. Weekend/week copy is derived from the brief date, so backfills
+and Sunday runs do not show stale wording.
 
-Every brief response includes a derived `items` array so clients never parse
-`summary` to find a destination:
+Every brief response includes an `items` array persisted on the brief so clients
+never parse `summary` to find a destination (older rows fall back to the
+summary-derived shape):
 
 ```json
 {
@@ -1898,8 +1901,9 @@ Curated routes: `evergreen:heritage-weekend` and `evergreen:acc-driver` →
 `/itinerary`; `evergreen:diaspora-nearby` → `/dating/discovery`. The member count
 comes from active users created in the last 7 days whose Accra
 `DiscoveryPreference.locationName` was refreshed in the last 30 days; it is
-never fabricated. Manually publishing a curated brief sets the announcement
-`route` to `/itinerary`.
+never fabricated. Manually publishing an evergreen-only brief also suppresses
+the announcement; publishing a brief with real activity deep-links to
+`/briefs/latest`.
 
 ---
 

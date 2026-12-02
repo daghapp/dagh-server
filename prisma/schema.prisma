@@ -1891,6 +1891,7 @@ model DailyBrief {
   title       String
   summary     String   @db.Text
   sourceIds   String[]
+  items       Json?
   status      String   @default("DRAFT")
   publishedAt DateTime?
   createdAt   DateTime @default(now())

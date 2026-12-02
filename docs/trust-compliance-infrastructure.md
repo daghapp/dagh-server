@@ -429,7 +429,8 @@ model DailyBrief {
   date        DateTime @unique @db.Date
   title       String
   summary     String   @db.Text
-  sourceIds   String[] // content post ids
+  sourceIds   String[] // content post ids or evergreen ids
+  items       Json?    // structured curated cards, so clients never parse summary
   status      String   @default("DRAFT") // DRAFT | PUBLISHED
   publishedAt DateTime?
   createdAt   DateTime @default(now())
@@ -437,14 +438,19 @@ model DailyBrief {
 }
 ```
 
-**Job:** `src/jobs/daily-brief.ts` runs daily (e.g. 06:00 Africa/Accra) under distributed lock:
+**Job:** `src/jobs/daily-brief.ts` runs daily at 06:00 Africa/Accra under a
+Redis distributed lock:
 
-1. Collect approved content posts from last 24h (forums, comments, listings).
-2. Generate summary via LLM (OpenAI/Neon AI gateway) — reuse AI gateway config if present.
-3. Store `DailyBrief`.
-4. Fan out: create `Announcement`/feed entry, push notifications via `NotificationOutbox`, Socket.IO broadcast.
+1. Collect approved posts/threads/comments and verified listings from the last
+   24 hours (rolling window).
+2. Generate a summary via OpenAI (or a local heuristic). With no activity, build
+   curated evergreen cards instead, with date-aware weekend/week copy.
+3. Store `DailyBrief` with `items` so clients do not parse `summary`.
+4. Fan out an `Announcement` to active users only when there is real activity;
+   the push deep-links to `/briefs/latest`. No-activity briefs stay in-app and
+   never send a "No new content today" alert.
 
-**APIs:** `GET /briefs/latest`, `GET /briefs/:date`, admin `POST /admin/briefs/generate` (manual trigger), `PATCH /admin/briefs/:id/publish`.
+**APIs:** `GET /briefs/latest`, `GET /briefs/:date`, admin `POST /admin/briefs/generate` (manual trigger), `PATCH /admin/briefs/:id/publish` (also suppresses push for evergreen-only briefs).
 
 ---
 

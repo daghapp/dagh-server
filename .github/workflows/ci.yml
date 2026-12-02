@@ -49,6 +49,8 @@ jobs:
     name: Deploy Backend to Hostinger VPS
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment:
+      name: Production – dagh-server
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
