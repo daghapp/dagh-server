@@ -83,17 +83,26 @@ export function curatedItemsFromBrief(
   summary: string,
   stored?: unknown,
 ): CuratedBriefItem[] {
-  if (Array.isArray(stored) && stored.every(isCuratedItem)) {
-    return stored.filter((item) => sourceIds.includes(item.id));
+  const base = curatedBase(new Date());
+  const isEvergreenOnly =
+    sourceIds.length === 0 || sourceIds.every((id) => id.startsWith("evergreen:"));
+
+  if (!isEvergreenOnly) {
+    return Array.isArray(stored) && stored.every(isCuratedItem) ? stored : [];
   }
 
-  const base = curatedBase(new Date());
+  const ids = sourceIds.length > 0 ? sourceIds : Object.keys(base);
+
+  if (Array.isArray(stored) && stored.length > 0 && stored.every(isCuratedItem)) {
+    return stored.filter((item) => ids.includes(item.id));
+  }
+
   const headlines = summary
     .split("\n")
     .filter((line) => line.startsWith("- "))
     .map((line) => line.slice(2).trim());
 
-  return sourceIds.flatMap((id, index) => {
+  return ids.flatMap((id, index) => {
     const item = base[id];
     if (!item) return [];
     return [{ id, title: headlines[index] ?? item.title, body: item.body, route: item.route }];

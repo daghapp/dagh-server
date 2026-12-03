@@ -4,7 +4,13 @@ import * as svc from "./daily-brief.service.js";
 import { curatedItemsFromBrief } from "./curated-content.js";
 
 function withItems<T extends { sourceIds: string[]; summary: string; items?: unknown }>(row: T) {
-  return { ...row, items: curatedItemsFromBrief(row.sourceIds, row.summary, row.items) };
+  const items = curatedItemsFromBrief(row.sourceIds, row.summary, row.items);
+  const isLegacyEmptyBrief =
+    items.length > 0 && /^no new content today\.?$/i.test(row.summary.trim());
+  const summary = isLegacyEmptyBrief
+    ? `Today's guide:\n${items.map((item) => `- ${item.title}`).join("\n")}`
+    : row.summary;
+  return { ...row, summary, items };
 }
 
 export class DailyBriefController {

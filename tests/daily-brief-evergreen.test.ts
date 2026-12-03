@@ -163,4 +163,21 @@ describe("daily brief evergreen fallback", () => {
     expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
     expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
+
+  it("renders evergreen cards for legacy no-activity briefs with no source ids", () => {
+    const items = curatedItemsFromBrief([], "No new content today.", undefined);
+
+    expect(items).toHaveLength(3);
+    expect(items.map((item) => item.route)).toEqual([
+      "/itinerary",
+      "/itinerary",
+      "/dating/discovery",
+    ]);
+  });
+
+  it("does not inject evergreen cards into a brief with real activity", () => {
+    const items = curatedItemsFromBrief(["post-1"], "Today's highlights:\n- Community update");
+
+    expect(items).toEqual([]);
+  });
 });
