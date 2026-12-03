@@ -81,7 +81,7 @@ describe("Apple Sign In configuration", () => {
     vi.stubEnv("APPLE_PRIVATE_KEY", "inline-key");
 
     expect(getAppleSignInConfig()?.callbackURL).toBe(
-      "https://dagh-server-fo64.onrender.com/auth/apple/callback",
+      "https://api.diasporansync.com/auth/apple/callback",
     );
   });
 

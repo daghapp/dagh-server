@@ -28,7 +28,7 @@ describe("Apple authorize URL", () => {
     vi.stubEnv("APPLE_CALLBACK_URL", "diasporansync:///oauth");
     const url = new URL(buildAppleAuthorizeUrl("state-123", "nonce-hash"));
     expect(url.searchParams.get("redirect_uri")).toBe(
-      "https://dagh-server-fo64.onrender.com/auth/apple/callback",
+      "https://api.diasporansync.com/auth/apple/callback",
     );
   });
 });

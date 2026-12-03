@@ -26,7 +26,7 @@ function privateKeyPath(): string | undefined {
 }
 
 export const DEFAULT_APPLE_CALLBACK_URL =
-  "https://dagh-server-fo64.onrender.com/auth/apple/callback";
+  "https://api.diasporansync.com/auth/apple/callback";
 
 let warnedInvalidCallback = false;
 

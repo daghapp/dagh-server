@@ -498,7 +498,7 @@ describe("Callback URL validation", () => {
 
   it("accepts a public HTTPS callback URL", () => {
     const result = validateCallbackUrl(
-      "https://dagh-server-fo64.onrender.com/membership/payment-callback",
+      "https://api.diasporansync.com/membership/payment-callback",
     );
     expect(result.valid).toBe(true);
   });

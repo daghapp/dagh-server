@@ -18,9 +18,9 @@ services:
       - key: JWT_MFA_SECRET
         sync: false
       - key: API_URL
-        value: https://dagh-server-fo64.onrender.com
+        value: https://api.diasporansync.com
       - key: ALLOWED_ORIGINS
-        value: https://dagh-server-fo64.onrender.com
+        value: https://api.diasporansync.com,https://dagh-server-fo64.onrender.com
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FIREBASE_PRIVATE_KEY
@@ -37,7 +37,7 @@ services:
       # Must match the redirect URI registered for this OAuth client in the
       # Google Cloud Console, or the token exchange fails at the callback.
       - key: YOUTUBE_OAUTH_REDIRECT_URI
-        value: https://dagh-server-fo64.onrender.com/community/youtube/callback
+        value: https://api.diasporansync.com/community/youtube/callback
       # Public channel id, so channel resolution needs no API call and no key.
       - key: YOUTUBE_CHANNEL_ID
         value: UCj8dtl0Hf6AZIlfDIq7fHAg
@@ -61,7 +61,7 @@ services:
       - key: APPLE_PRIVATE_KEY
         sync: false
       - key: APPLE_CALLBACK_URL
-        value: https://dagh-server-fo64.onrender.com/auth/apple/callback
+        value: https://api.diasporansync.com/auth/apple/callback
       # App Store Guideline 3.1.1: leave false unless this build carries Apple's
       # External Purchase Link entitlement. Paid memberships are then blocked on
       # iOS while web/Android continue to use Hubtel checkout.
