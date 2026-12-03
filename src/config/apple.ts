@@ -25,8 +25,7 @@ function privateKeyPath(): string | undefined {
   return path && existsSync(path) ? path : undefined;
 }
 
-export const DEFAULT_APPLE_CALLBACK_URL =
-  "https://api.diasporansync.com/auth/apple/callback";
+export const DEFAULT_APPLE_CALLBACK_URL = "https://api.diasporansync.com/auth/apple/callback";
 
 let warnedInvalidCallback = false;
 

@@ -497,9 +497,7 @@ describe("Callback URL validation", () => {
   }
 
   it("accepts a public HTTPS callback URL", () => {
-    const result = validateCallbackUrl(
-      "https://api.diasporansync.com/membership/payment-callback",
-    );
+    const result = validateCallbackUrl("https://api.diasporansync.com/membership/payment-callback");
     expect(result.valid).toBe(true);
   });
 

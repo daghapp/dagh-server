@@ -60,9 +60,7 @@ export function normalizeEthnicity(value: string | null | undefined): Ethnicity 
     return trimmed as Ethnicity;
   }
 
-  const normalized = trimmed
-    .toUpperCase()
-    .replace(/[\s\-/]+/g, "_");
+  const normalized = trimmed.toUpperCase().replace(/[\s\-/]+/g, "_");
 
   return ETHNICITY_ALIASES[normalized] ?? null;
 }

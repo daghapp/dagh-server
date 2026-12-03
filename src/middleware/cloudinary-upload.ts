@@ -1,8 +1,5 @@
 import multer from "multer";
-import {
-  CloudinaryStorage,
-  type CloudinaryStorageOptions,
-} from "multer-storage-cloudinary-v2";
+import { CloudinaryStorage, type CloudinaryStorageOptions } from "multer-storage-cloudinary-v2";
 import cloudinary from "../config/cloudinary.js";
 
 const storage = new CloudinaryStorage({
