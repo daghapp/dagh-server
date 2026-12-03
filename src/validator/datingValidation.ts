@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { genderPreferenceSchema, genderSchema } from "./genderValidation.js";
+import { ethnicitySchema } from "./ethnicityValidation.js";
 
 export const datingProfileSchema = z.object({
   headline: z.string().max(80, "Headline must not exceed 80 characters").optional(),
@@ -51,24 +52,7 @@ export const datingProfileSchema = z.object({
       { message: "You must be at least 18 years old" },
     )
     .optional(),
-  ethnicity: z
-    .enum(
-      [
-        "African",
-        "Asian",
-        "Black_African_American",
-        "Caribbean",
-        "Caucassian_White",
-        "Hispanic_Latino",
-        "Middle_Eastern",
-        "Mixed",
-        "Native_American_Indigenous",
-        "Pacific_Islander",
-        "Other",
-      ],
-      { message: "Invalid ethnicity value" },
-    )
-    .optional(),
+  ethnicity: ethnicitySchema.optional(),
 });
 
 export type DatingProfileInput = z.infer<typeof datingProfileSchema>;

@@ -18,6 +18,7 @@ import {
 } from "../../helpers/index.js";
 import { ok, created, fail } from "../../helpers/response.js";
 import { toAuthUser } from "../../helpers/auth-user.js";
+import { normalizeEthnicity } from "../../helpers/ethnicity.js";
 import { getClientPlatform } from "../../helpers/client-platform.js";
 import { hashPhoneNumber } from "../../helpers/phoneHash.js";
 import { syncPhoneHashVariants } from "../contacts/contacts.service.js";
@@ -66,19 +67,7 @@ export class PasswordAuthController {
           phoneHash: userData.phoneNumber ? hashPhoneNumber(userData.phoneNumber) : null,
           dateOfBirth: userData.dateOfBirth ? new Date(userData.dateOfBirth) : undefined,
           gender: userData.gender,
-          ethnicity: (userData.ethnicity ?? undefined) as
-            | "African"
-            | "Asian"
-            | "Black_African_American"
-            | "Caribbean"
-            | "Caucassian_White"
-            | "Hispanic_Latino"
-            | "Middle_Eastern"
-            | "Mixed"
-            | "Native_American_Indigenous"
-            | "Pacific_Islander"
-            | "Other"
-            | undefined,
+          ethnicity: normalizeEthnicity(userData.ethnicity) ?? undefined,
 
           passwordHash: hashedPassword,
           passwordLastChanged: new Date(),

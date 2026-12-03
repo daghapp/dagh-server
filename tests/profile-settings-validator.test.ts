@@ -28,6 +28,18 @@ describe("profileSettingsSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("normalizes the correct Caucasian spelling to the stored enum value", () => {
+    const result = profileSettingsSchema.safeParse({ ethnicity: "Caucasian_White" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.ethnicity).toBe("Caucassian_White");
+  });
+
+  it("normalizes human-readable ethnicity labels", () => {
+    const result = profileSettingsSchema.safeParse({ ethnicity: "Black/African American" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.ethnicity).toBe("Black_African_American");
+  });
+
   it("rejects an invalid ethnicity", () => {
     const result = profileSettingsSchema.safeParse({ ethnicity: "Martian" });
     expect(result.success).toBe(false);

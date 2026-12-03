@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { genderSchema } from "./genderValidation.js";
+import { ethnicitySchema } from "./ethnicityValidation.js";
 
 export const profileSettingsSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters long").max(120).optional(),
@@ -10,24 +11,7 @@ export const profileSettingsSchema = z.object({
       message: "Date of birth must be in the past",
     })
     .optional(),
-  ethnicity: z
-    .enum(
-      [
-        "African",
-        "Asian",
-        "Black_African_American",
-        "Caribbean",
-        "Caucassian_White",
-        "Hispanic_Latino",
-        "Middle_Eastern",
-        "Mixed",
-        "Native_American_Indigenous",
-        "Pacific_Islander",
-        "Other",
-      ],
-      { message: "Invalid ethnicity value" },
-    )
-    .optional(),
+  ethnicity: ethnicitySchema.optional(),
 });
 
 export type ProfileSettingsInput = z.infer<typeof profileSettingsSchema>;
