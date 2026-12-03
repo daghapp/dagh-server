@@ -1,9 +1,12 @@
 import multer from "multer";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
+import {
+  CloudinaryStorage,
+  type CloudinaryStorageOptions,
+} from "multer-storage-cloudinary-v2";
 import cloudinary from "../config/cloudinary.js";
 
 const storage = new CloudinaryStorage({
-  cloudinary,
+  cloudinary: cloudinary as unknown as CloudinaryStorageOptions["cloudinary"],
   params: async (req, file) => ({
     folder: "dagh/uploads",
     resource_type: "auto",

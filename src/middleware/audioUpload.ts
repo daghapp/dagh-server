@@ -1,10 +1,13 @@
 import multer from "multer";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
+import {
+  CloudinaryStorage,
+  type CloudinaryStorageOptions,
+} from "multer-storage-cloudinary-v2";
 import cloudinary from "../config/cloudinary.js";
 import { Request, Response, NextFunction } from "express";
 
 const audioStorage = new CloudinaryStorage({
-  cloudinary,
+  cloudinary: cloudinary as unknown as CloudinaryStorageOptions["cloudinary"],
   params: async (_req, _file) => ({
     folder: "dagh/voice-notes",
     resource_type: "video",
