@@ -1,6 +1,6 @@
 // E2E verification script for dating contact matching & discovery.
 // Usage:
-//   API_URL=https://dagh-server-fo64.onrender.com \
+//   API_URL=https://api.diasporansync.com \
 //   TEST_EMAIL=user@example.com \
 //   TEST_PASSWORD=YourPass123! \
 //   npx tsx scripts/verify-contact-discovery-e2e.ts

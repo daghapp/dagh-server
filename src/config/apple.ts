@@ -7,6 +7,7 @@
 // APPLE_PRIVATE_KEY wins over APPLE_PRIVATE_KEY_PATH.
 
 import { existsSync } from "node:fs";
+import { canonicalizePublicUrl } from "./public-url.js";
 
 function clean(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -31,8 +32,8 @@ let warnedInvalidCallback = false;
 
 function callbackURL(): string {
   const raw = clean(process.env.APPLE_CALLBACK_URL);
-  if (!raw || /^https:\/\//i.test(raw))
-    return raw?.replace(/\/+$/, "") ?? DEFAULT_APPLE_CALLBACK_URL;
+  if (!raw) return DEFAULT_APPLE_CALLBACK_URL;
+  if (/^https:\/\//i.test(raw)) return canonicalizePublicUrl(raw, "/auth/apple/callback");
 
   if (!warnedInvalidCallback) {
     console.warn(

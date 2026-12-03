@@ -2,6 +2,7 @@ import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { Strategy as FacebookStrategy } from "passport-facebook";
 import { prisma } from "./prisma.js";
+import { canonicalizePublicUrl } from "./public-url.js";
 
 const {
   CLIENTID,
@@ -20,7 +21,7 @@ if (CLIENTID && CLIENTSECRETE && REDIRECTURI) {
       {
         clientID: CLIENTID,
         clientSecret: CLIENTSECRETE,
-        callbackURL: REDIRECTURI || "http://localhost:3000/auth/google/callback",
+        callbackURL: canonicalizePublicUrl(REDIRECTURI, "/auth/google/callback"),
       },
       async (_accessToken, _refreshToken, profile, done) => {
         try {
@@ -69,7 +70,7 @@ if (FACEBOOK_APP_ID && FACEBOOK_APP_SECRET && FACEBOOK_CALLBACK_URL) {
       {
         clientID: FACEBOOK_APP_ID,
         clientSecret: FACEBOOK_APP_SECRET,
-        callbackURL: FACEBOOK_CALLBACK_URL,
+        callbackURL: canonicalizePublicUrl(FACEBOOK_CALLBACK_URL, "/auth/facebook/callback"),
         profileFields: ["id", "displayName", "emails", "photos"],
       },
       async (_accessToken, _refreshToken, profile, done) => {

@@ -48,6 +48,20 @@ services:
       # verified in the Resend dashboard before production sends will succeed.
       - key: EMAIL_FROM
         value: "Diaspora Affairs Ghana <noreply@diasporaadvocacygh.org>"
+      # Google and Facebook sign-in. Callback URLs must match the new canonical
+      # host; the server also rewrites any stale onrender.com callback at boot.
+      - key: CLIENTID
+        sync: false
+      - key: CLIENTSECRETE
+        sync: false
+      - key: REDIRECTURI
+        value: https://api.diasporansync.com/auth/google/callback
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: FACEBOOK_CALLBACK_URL
+        value: https://api.diasporansync.com/auth/facebook/callback
       # Apple Sign In is required by App Store Guideline 4.8 while Google and
       # Facebook remain. /auth/apple returns 503 until every value below is set.
       # Prefer APPLE_PRIVATE_KEY (the .p8 contents, with \n escapes) over a
@@ -65,18 +79,18 @@ services:
       # App Store Guideline 3.1.1: leave false unless this build carries Apple's
       # External Purchase Link entitlement. Paid memberships are then blocked on
       # iOS while web/Android continue to use Hubtel checkout.
-  - key: IOS_EXTERNAL_DIGITAL_PURCHASES
-    value: "false"
-  # Optional OpenSearch cluster for dating name search. Leave unset to use
-  # the Postgres fallback; set NODE/USERNAME/PASSWORD to enable fuzzy search.
-  - key: OPENSEARCH_NODE
-    sync: false
-  - key: OPENSEARCH_USERNAME
-    sync: false
-  - key: OPENSEARCH_PASSWORD
-    sync: false
-  - key: OPENSEARCH_INDEX
-    value: dagh-dating-profiles
-  # Android fallback used by shareable preview links when the app isn't installed.
-  - key: PLAY_STORE_URL
-    value: "https://play.google.com/store/search?q=Diasporan+sync&c=apps&pli=1"
+      - key: IOS_EXTERNAL_DIGITAL_PURCHASES
+        value: "false"
+      # Optional OpenSearch cluster for dating name search. Leave unset to use
+      # the Postgres fallback; set NODE/USERNAME/PASSWORD to enable fuzzy search.
+      - key: OPENSEARCH_NODE
+        sync: false
+      - key: OPENSEARCH_USERNAME
+        sync: false
+      - key: OPENSEARCH_PASSWORD
+        sync: false
+      - key: OPENSEARCH_INDEX
+        value: dagh-dating-profiles
+      # Android fallback used by shareable preview links when the app isn't installed.
+      - key: PLAY_STORE_URL
+        value: "https://play.google.com/store/search?q=Diasporan+sync&c=apps&pli=1"

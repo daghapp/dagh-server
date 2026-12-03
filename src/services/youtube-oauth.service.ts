@@ -40,6 +40,7 @@
 // `items` array, or from nowhere.
 
 import { envNumber } from "../helpers/env-number.js";
+import { canonicalizePublicUrl } from "../config/public-url.js";
 import { YouTubeNotConfiguredError } from "./youtube.service.js";
 
 const OAUTH_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -211,10 +212,14 @@ export function getYouTubeOAuthClientId(): string {
  */
 export function getYouTubeOAuthRedirectUri(): string {
   const explicit = process.env.YOUTUBE_OAUTH_REDIRECT_URI?.trim();
-  if (explicit) return explicit;
+  if (explicit) return canonicalizePublicUrl(explicit, "/community/youtube/callback");
 
   const apiUrl = process.env.API_URL?.trim();
-  if (apiUrl) return `${apiUrl.replace(/\/$/, "")}/community/youtube/callback`;
+  if (apiUrl)
+    return canonicalizePublicUrl(
+      `${apiUrl.replace(/\/+$/, "")}/community/youtube/callback`,
+      "/community/youtube/callback",
+    );
 
   throw new YouTubeNotConfiguredError(
     "No OAuth redirect URI — set YOUTUBE_OAUTH_REDIRECT_URI or API_URL",
