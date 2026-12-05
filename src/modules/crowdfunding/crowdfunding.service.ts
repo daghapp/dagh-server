@@ -8,8 +8,6 @@ import {
 } from "../../../generated/prisma/client.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 import { getAccountId } from "../../helpers/ledger.js";
-import { isStripeConfigured, createStripeCheckout } from "../../services/stripe.service.js";
-import { createPaypalOrder } from "../../services/paypal.service.js";
 
 export async function createCampaign(creatorId: string, data: any) {
   return prisma.campaign.create({
@@ -162,6 +160,7 @@ export async function initiateContribution(
   const fc = await fraudCheck(contributorId, data.amount, campaignId);
   if (!fc.ok) throw new Error("Fraud check failed: " + fc.flags.join(","));
   const provider = data.provider as PPE;
+  if (provider !== PPE.HUBTEL_MOMO) throw new Error("Only Hubtel is supported");
   const providerRef = `${provider}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const contribution = await prisma.contribution.create({
     data: {
@@ -176,24 +175,8 @@ export async function initiateContribution(
     },
   });
 
-  let checkoutUrl: string;
-  if (provider === PPE.STRIPE) {
-    checkoutUrl = await createStripeCheckout({
-      reference: providerRef,
-      amount: data.amount,
-      currency: data.currency ?? campaign.currency,
-      description: `Contribution to ${campaign.title}`,
-    });
-  } else if (provider === PPE.PAYPAL) {
-    checkoutUrl = await createPaypalOrder({
-      reference: providerRef,
-      amount: data.amount,
-      currency: data.currency ?? campaign.currency,
-    });
-  } else {
-    checkoutUrl = `/payment/processing?ref=${providerRef}`;
-  }
-  return { contribution, checkoutUrl, stripeConfigured: isStripeConfigured() };
+  const checkoutUrl = `/payment/processing?ref=${providerRef}`;
+  return { contribution, checkoutUrl };
 }
 
 export async function handleWebhook(providerRef: string, success: boolean) {

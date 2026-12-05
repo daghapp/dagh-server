@@ -16,9 +16,6 @@ export function dataRetentionJob() {
             await prisma.identityVerification.update({
               where: { id: row.id },
               data: {
-                idFrontUrl: null,
-                idBackUrl: null,
-                selfieUrl: null,
                 idNumberHash: null,
                 livenessScore: null,
                 faceMatchScore: null,

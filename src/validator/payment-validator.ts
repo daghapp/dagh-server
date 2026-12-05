@@ -7,7 +7,7 @@ export const initializePaymentSchema_momo = z.object({
   amount: z.number().positive("Amount must be greater than 0"),
   currency: z.string().default("GHS"),
   method: z.enum(["MTN_MOMO", "TELECEL_MOMO", "AT_MOMO"]),
-  provider: z.enum(["HUBTEL", "PAYSTACK", "STRIPE", "FLUTTERWAVE"]),
+  provider: z.literal("HUBTEL"),
   callbackUrl: z.string().url("Invalid callback URL"),
   description: z.string().optional(),
   customerPhone: z.string().regex(/^233\d{9}$/, "Phone must be a valid Ghana MSISDN"),
@@ -20,7 +20,7 @@ export const initializePaymentSchema_card = z.object({
   amount: z.number().positive("Amount must be greater than 0"),
   currency: z.string().default("GHS"),
   method: z.literal("CARD"), // must be card
-  provider: z.enum(["HUBTEL", "PAYSTACK", "STRIPE", "FLUTTERWAVE"]),
+  provider: z.literal("HUBTEL"),
   //   callbackUrl: z.string().url("Invalid callback URL"),
   description: z.string().optional(),
 
