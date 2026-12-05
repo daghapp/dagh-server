@@ -55,13 +55,13 @@ services:
       - key: CLIENTSECRETE
         sync: false
       - key: REDIRECTURI
-        value: https://api.diasporansync.com/auth/google/callback
+        value: https://dagh-server-fo64.onrender.com/auth/google/callback
       - key: FACEBOOK_APP_ID
         sync: false
       - key: FACEBOOK_APP_SECRET
         sync: false
       - key: FACEBOOK_CALLBACK_URL
-        value: https://api.diasporansync.com/auth/facebook/callback
+        value: https://dagh-server-fo64.onrender.com/auth/facebook/callback
       # Apple Sign In is required by App Store Guideline 4.8 while Google and
       # Facebook remain. /auth/apple returns 503 until every value below is set.
       # Prefer APPLE_PRIVATE_KEY (the .p8 contents, with \n escapes) over a
@@ -75,7 +75,7 @@ services:
       - key: APPLE_PRIVATE_KEY
         sync: false
       - key: APPLE_CALLBACK_URL
-        value: https://api.diasporansync.com/auth/apple/callback
+        value: https://dagh-server-fo64.onrender.com/auth/apple/callback
       # App Store Guideline 3.1.1: leave false unless this build carries Apple's
       # External Purchase Link entitlement. Paid memberships are then blocked on
       # iOS while web/Android continue to use Hubtel checkout.
