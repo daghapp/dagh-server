@@ -32,6 +32,43 @@ export interface DatingContactSyncResult {
   invite: Awaited<ReturnType<typeof buildInviteLink>> | null;
 }
 
+export interface DatingContactSummary {
+  matches: DatingContactMatch[];
+  matchedCount: number;
+  contactsOnAppCount: number;
+  totalContacts: number;
+  unmatchedCount: number;
+  banner: string;
+}
+
+const datingContactUserSelect = { ...contactUserSelect, gender: true } as const;
+type DatingContactUser = ContactUser & { gender: string | null };
+
+/**
+ * Display copy for contact matches. Distinguishes "none of your contacts have
+ * joined yet" from "they joined, but none pass the opposite-gender dating
+ * filter", so the dating screen never contradicts the general contact book.
+ */
+export function buildDatingContactBanner(params: {
+  matchedCount: number;
+  contactsOnAppCount: number;
+  firstName?: string | null;
+}): string {
+  const { matchedCount, contactsOnAppCount, firstName } = params;
+  if (matchedCount > 0) {
+    const name = firstName || "someone";
+    return matchedCount === 1
+      ? `1 person in your contact list (${name}) is on Diaspora Sync. Tap to connect.`
+      : `${matchedCount} people in your contact list (including ${name}) are on Diaspora Sync. Tap to connect.`;
+  }
+  if (contactsOnAppCount > 0) {
+    return contactsOnAppCount === 1
+      ? "1 of your contacts is on Diaspora Sync but isn't in your dating preferences. Switch to People to see them."
+      : `${contactsOnAppCount} of your contacts are on Diaspora Sync but none match your dating preferences. Switch to People to see them.`;
+  }
+  return "No contacts found on Diaspora Sync yet. Invite them to join.";
+}
+
 function toPublicMatch(user: ContactUser): DatingContactMatch {
   return {
     userId: user.id,
@@ -98,13 +135,11 @@ export async function syncDatingContacts(
   const compatibleUsers = users.filter((user) => compatibleIds.has(user.id));
   const publicMatches = compatibleUsers.map(toPublicMatch);
   const unmatchedCount = Math.max(totalContacts - publicMatches.length, 0);
-  const firstName = publicMatches[0]?.fullName || "someone";
-  const banner =
-    publicMatches.length === 0
-      ? "No contacts found on Diaspora Sync yet. Invite them to join."
-      : publicMatches.length === 1
-        ? `1 person in your contact list (${firstName}) is on Diaspora Sync. Tap to connect.`
-        : `${publicMatches.length} people in your contact list (including ${firstName}) are on Diaspora Sync. Tap to connect.`;
+  const banner = buildDatingContactBanner({
+    matchedCount: publicMatches.length,
+    contactsOnAppCount: users.length,
+    firstName: publicMatches[0]?.fullName || "someone",
+  });
 
   let invite: Awaited<ReturnType<typeof buildInviteLink>> | null = null;
   try {
@@ -174,6 +209,85 @@ export async function getDatingContactMatches(
     console.warn("[dating.contacts] failed to read contact matches", { userId, error });
     return [];
   }
+}
+
+/**
+ * Like {@link getDatingContactMatches}, but also reports how many synced
+ * contacts are on the platform at all, so callers can tell "nobody joined yet"
+ * apart from "nobody matches your dating preferences". The People view
+ * (`allGenders`) includes contacts whose gender is not set.
+ */
+export async function getDatingContactSummary(
+  userId: string,
+  options: { allGenders?: boolean } = {},
+): Promise<DatingContactSummary> {
+  try {
+    await refreshContactMatches(userId);
+  } catch (error) {
+    console.warn("[dating.contacts] failed to refresh contact matches", { userId, error });
+  }
+
+  const includeAllGenders = options.allGenders === true;
+  let contactsOnAppCount = 0;
+  let matches: DatingContactMatch[] = [];
+
+  try {
+    const viewer = includeAllGenders
+      ? null
+      : await prisma.user.findUnique({ where: { id: userId }, select: { gender: true } });
+
+    const rows = await prisma.contactMatch.findMany({
+      where: {
+        userId,
+        matchedUser: {
+          isDeleted: false,
+          accountStatus: {
+            notIn: ["SUSPENDED" as const, "TERMINATED" as const, "DEACTIVATED" as const] as (
+              "SUSPENDED" | "TERMINATED" | "DEACTIVATED"
+            )[],
+          },
+          blockedUsers: { none: { blockedId: userId } },
+          blockedBy: { none: { blockerId: userId } },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { matchedUser: { select: datingContactUserSelect } },
+      take: 2000,
+    });
+
+    const users = rows
+      .map((row) => row.matchedUser)
+      .filter((user): user is DatingContactUser => user !== null);
+    contactsOnAppCount = users.length;
+    const visible = includeAllGenders
+      ? users
+      : users.filter((user) => canDatingInteract(viewer?.gender, user.gender));
+    matches = visible.map(toPublicMatch);
+  } catch (error) {
+    console.warn("[dating.contacts] failed to read contact matches", { userId, error });
+  }
+
+  let totalContacts = 0;
+  try {
+    const consent = await getContactSyncConsent(userId);
+    totalContacts = consent?.contactCount ?? 0;
+  } catch {
+    // consent table may be unavailable before migration
+  }
+
+  const firstName = matches.map((match) => match.fullName).find(Boolean) ?? null;
+  return {
+    matches,
+    matchedCount: matches.length,
+    contactsOnAppCount,
+    totalContacts,
+    unmatchedCount: Math.max(totalContacts - matches.length, 0),
+    banner: buildDatingContactBanner({
+      matchedCount: matches.length,
+      contactsOnAppCount,
+      firstName,
+    }),
+  };
 }
 
 /** User ids in the caller's synced contacts that are on the platform. */

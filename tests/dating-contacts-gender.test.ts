@@ -51,8 +51,12 @@ vi.mock("../src/modules/contacts/contacts.service.js", () => ({
   contactUserSelect: { id: true },
 }));
 
-const { syncDatingContacts, getDatingContactMatches, revokeDatingContactConsent } =
-  await import("../src/services/dating-contacts.service.js");
+const {
+  syncDatingContacts,
+  getDatingContactMatches,
+  getDatingContactSummary,
+  revokeDatingContactConsent,
+} = await import("../src/services/dating-contacts.service.js");
 const { friendlyDatingContactError } =
   await import("../src/modules/dating/dating-contacts.controller.js");
 
@@ -182,6 +186,67 @@ describe("dating contacts enforce the opposite-gender rule", () => {
       expect.objectContaining({ granted: false, contactCount: 0 }),
     );
     expect(prismaMock.contactSyncConsent.upsert).not.toHaveBeenCalled();
+  });
+
+  it("explains that matched contacts exist but fail the dating filter", async () => {
+    prismaMock.contactMatch.findMany.mockResolvedValue([
+      { matchedUser: { ...MALE_CONTACT, gender: "MALE" } },
+      { matchedUser: { ...contact("unknown-1", "Unknown One"), gender: null } },
+      { matchedUser: { ...contact("unknown-2", "Unknown Two"), gender: null } },
+    ]);
+
+    const summary = await getDatingContactSummary("caller");
+
+    expect(summary.matches).toEqual([]);
+    expect(summary.matchedCount).toBe(0);
+    expect(summary.contactsOnAppCount).toBe(3);
+    expect(summary.banner).toBe(
+      "3 of your contacts are on Diaspora Sync but none match your dating preferences. Switch to People to see them.",
+    );
+  });
+
+  it("shows every matched gender, including contacts with no gender, in the People view", async () => {
+    const unknown = { ...contact("unknown-1", "Unknown One"), gender: null };
+    prismaMock.contactMatch.findMany.mockResolvedValue([
+      { matchedUser: { ...MALE_CONTACT, gender: "MALE" } },
+      { matchedUser: { ...FEMALE_CONTACT, gender: "FEMALE" } },
+      { matchedUser: unknown },
+    ]);
+
+    const summary = await getDatingContactSummary("caller", { allGenders: true });
+
+    expect(summary.matches.map((match) => match.userId)).toEqual([
+      "male-user",
+      "female-user",
+      "unknown-1",
+    ]);
+    expect(summary.contactsOnAppCount).toBe(3);
+    expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("keeps the invite copy when no synced contact is on the app", async () => {
+    prismaMock.contactMatch.findMany.mockResolvedValue([]);
+
+    const summary = await getDatingContactSummary("caller");
+
+    expect(summary.contactsOnAppCount).toBe(0);
+    expect(summary.banner).toBe("No contacts found on Diaspora Sync yet. Invite them to join.");
+  });
+
+  it("does not say nobody joined when synced matches are only same-gender", async () => {
+    contactsMock.findContactUsers.mockResolvedValue({
+      users: [MALE_CONTACT],
+      totalContacts: 1,
+      lookupHashes: ["hash-1"],
+    });
+    prismaMock.user.findMany.mockResolvedValue([{ id: MALE_CONTACT.id, gender: "MALE" }]);
+
+    const result = await syncDatingContacts("caller", ["0244000000"], true);
+
+    expect(result.matchedCount).toBe(0);
+    expect(result.banner).toBe(
+      "1 of your contacts is on Diaspora Sync but isn't in your dating preferences. Switch to People to see them.",
+    );
   });
 
   describe("friendlyDatingContactError", () => {

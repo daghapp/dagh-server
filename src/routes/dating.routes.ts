@@ -503,7 +503,10 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *     description: |
  *       Includes opposite-gender active accounts by default; dating fields are null
  *       when the user has no dating profile. Pass `allGenders=true` (or
- *       `scope=people`) for the unfiltered “People You May Know” list.
+ *       `scope=people`) for the unfiltered “People You May Know” list, which
+ *       includes contacts whose gender is not set. When no opposite-gender
+ *       contacts match, the banner reports how many contacts are on the platform
+ *       rather than claiming none joined.
  *     tags: [Dating]
  *     security:
  *       - bearerAuth: []
@@ -533,6 +536,13 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *                   type: object
  *                   properties:
  *                     matchedCount:
+ *                       type: integer
+ *                     contactsOnAppCount:
+ *                       type: integer
+ *                       description: Synced contacts on the platform, regardless of gender.
+ *                     totalContacts:
+ *                       type: integer
+ *                     unmatchedCount:
  *                       type: integer
  *                     banner:
  *                       type: string

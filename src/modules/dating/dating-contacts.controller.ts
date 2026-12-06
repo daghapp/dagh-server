@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
 import {
   getContactSyncStatus,
-  getDatingContactMatches,
+  getDatingContactSummary,
   revokeDatingContactConsent,
   syncDatingContacts,
 } from "../../services/dating-contacts.service.js";
@@ -121,19 +121,15 @@ export const getContactsForDating = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const allGenders = req.query.allGenders === "true" || req.query.scope === "people";
-    const matches = await getDatingContactMatches(userId, { allGenders });
+    const summary = await getDatingContactSummary(userId, { allGenders });
     let invite: Awaited<ReturnType<typeof buildInviteLink>> | null = null;
     try {
       invite = await buildInviteLink(userId);
     } catch (error) {
       console.warn("[dating.contacts.matches] failed to build invite link", error);
     }
-    const banner =
-      matches.length === 0
-        ? "No contacts found on Diaspora Sync yet. Invite them to join."
-        : `${matches.length} people in your contact list are on Diaspora Sync. Tap to connect.`;
 
-    return ok(res, { matches, matchedCount: matches.length, banner, invite });
+    return ok(res, { ...summary, ...(invite ? { invite } : {}) });
   } catch (error) {
     return respondWithDatingContactError(res, "[dating.contacts.matches]", error, {
       error: "We couldn't load your contact matches right now. Please try again.",

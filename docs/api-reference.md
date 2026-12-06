@@ -1451,13 +1451,16 @@ has never been granted and `consent` is not `true`.
 ### GET /dating/contacts/matches
 
 Refreshes matches from the stored phone lookup hashes, then returns persisted
-contact matches (`matchedCount`, `banner`, `matches[]`, `invite`). Dating
-responses cover opposite-gender active accounts only, including users without a
-dating profile; blocks are excluded and dating-specific fields may be empty.
-General `/contacts/*` still covers all active accounts regardless of gender.
-Pass `?allGenders=true` (or `?scope=people`) to use the unfiltered “People You
-May Know” list through this endpoint. Invite generation is best-effort, so
-`invite` may be `null` without failing the request.
+contact matches (`matchedCount`, `contactsOnAppCount`, `totalContacts`,
+`unmatchedCount`, `banner`, `matches[]`, `invite`). Dating responses cover
+opposite-gender active accounts only, including users without a dating profile;
+blocks are excluded and dating-specific fields may be empty. When no contacts
+match the dating filter but some are on the platform, `banner` reports the
+`contactsOnAppCount` instead of saying nobody joined. General `/contacts/*`
+still covers all active accounts regardless of gender. Pass `?allGenders=true`
+(or `?scope=people`) to use the unfiltered “People You May Know” list through
+this endpoint; it includes contacts whose gender is not set. Invite generation
+is best-effort, so `invite` may be `null` without failing the request.
 
 ### GET /dating/contacts/status
 
