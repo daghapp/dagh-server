@@ -7,6 +7,7 @@ const prismaMock = {
   forumThread: { findMany: vi.fn() },
   propertyListing: { findMany: vi.fn() },
   comment: { findMany: vi.fn() },
+  communityVideo: { findMany: vi.fn() },
   user: { count: vi.fn() },
   dailyBrief: { upsert: vi.fn(), update: vi.fn() },
   announcement: { create: vi.fn() },
@@ -30,6 +31,7 @@ beforeEach(() => {
   prismaMock.forumThread.findMany.mockResolvedValue([]);
   prismaMock.propertyListing.findMany.mockResolvedValue([]);
   prismaMock.comment.findMany.mockResolvedValue([]);
+  prismaMock.communityVideo.findMany.mockResolvedValue([]);
   prismaMock.user.count.mockResolvedValue(12);
   prismaMock.dailyBrief.upsert.mockImplementation(async ({ create }) => ({
     id: "brief-1",
@@ -91,11 +93,13 @@ describe("daily brief evergreen fallback", () => {
     ]);
   });
 
-  it("does not send a push announcement when there is no user activity", async () => {
+  it("sends a daily push announcement even when there is no user activity", async () => {
     await runDailyBrief(NOW);
 
-    expect(prismaMock.announcement.create).not.toHaveBeenCalled();
-    expect(enqueueMock).not.toHaveBeenCalled();
+    expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.announcement.create.mock.calls[0][0].data.category).toBe("DAILY_BRIEF");
+    expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
+    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
 
   it("uses a rolling 24-hour window and announces real activity", async () => {
@@ -121,6 +125,22 @@ describe("daily brief evergreen fallback", () => {
     expect(prismaMock.user.count).not.toHaveBeenCalled();
     expect(prismaMock.dailyBrief.upsert.mock.calls[0][0].create.sourceIds).toEqual(["comment-1"]);
     expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a newly published community video as real activity", async () => {
+    prismaMock.communityVideo.findMany.mockResolvedValue([
+      { id: "video-1", title: "Relocating to Ghana", description: "Tips from returnees" },
+    ]);
+
+    await runDailyBrief(NOW);
+
+    const where = prismaMock.communityVideo.findMany.mock.calls[0][0].where;
+    expect(where.isPublished).toBe(true);
+    expect(where.publishedAt.gte.toISOString()).toBe("2026-11-27T06:00:00.000Z");
+    expect(prismaMock.user.count).not.toHaveBeenCalled();
+    expect(prismaMock.dailyBrief.upsert.mock.calls[0][0].create.sourceIds).toEqual(["video-1"]);
+    expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
 
   it("only claims Accra members with a recently refreshed location", async () => {
@@ -149,11 +169,12 @@ describe("daily brief evergreen fallback", () => {
     );
   });
 
-  it("does not push when an admin publishes an evergreen-only brief", async () => {
+  it("pushes when an admin publishes an evergreen-only brief", async () => {
     await publishBrief("curated");
 
-    expect(prismaMock.announcement.create).not.toHaveBeenCalled();
-    expect(enqueueMock).not.toHaveBeenCalled();
+    expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
+    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
   });
 
   it("deep-links an admin-published brief with real activity", async () => {

@@ -12,6 +12,7 @@
     "db:sync-allowed-countries": "tsx scripts/sync-allowed-countries.ts",
     "db:sync-community-videos": "tsx scripts/sync-community-videos.ts",
     "db:sync-membership-plans": "tsx scripts/sync-membership-plans.ts",
+    "db:sync-forums": "tsx scripts/seed-forums.ts",
     "db:sync-dating-approvals": "tsx scripts/backfill-dating-verification-sync.ts",
     "db:sync-tour-packages": "tsx scripts/sync-tour-packages.ts",
     "admin:bootstrap": "tsx scripts/bootstrap-super-admin.ts",

@@ -7,6 +7,7 @@ import { deriveTransitProfile } from "./helpers/transit-profile.js";
 import { tourSiteCatalogue } from "./seed-data/tour-catalogue.js";
 import { uniqueSiteImages } from "./seed-data/ghana-tour-site-images-unique.js";
 import { allowedCountries } from "./seed-data/allowed-countries.js";
+import { forumSeeds } from "./seed-data/forums.js";
 import {
   AccountStatus,
   AccountType,
@@ -2198,6 +2199,25 @@ async function seedSitePhotoGalleries() {
   console.log(`Site photo gallery: ${created} created across ${sites.length} sites.`);
 }
 
+// ── Forums ────────────────────────────────────────────────────────────────
+// Seeds the default discussion forums so verified users have somewhere to post
+// threads. Idempotent: keyed by the unique forum slug.
+async function seedForums() {
+  console.log("Seeding forums...");
+
+  let created = 0;
+  for (const forum of forumSeeds) {
+    const existing = await prisma.forum.findUnique({ where: { slug: forum.slug } });
+    if (existing) continue;
+    await prisma.forum.create({ data: forum });
+    created += 1;
+  }
+
+  console.log(
+    `Forums: ${created} created, ${forumSeeds.length - created} already present (${forumSeeds.length} total).`,
+  );
+}
+
 async function main() {
   console.log("Seeding tour sites...");
   const existingSites = await prisma.tourSite.findMany({
@@ -2418,6 +2438,7 @@ async function main() {
 
   await seedDatingData();
 
+  await seedForums();
   await seedDemoUsers();
   await seedTours();
   await seedTourBookings();

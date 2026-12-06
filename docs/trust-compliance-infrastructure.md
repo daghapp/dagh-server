@@ -34,10 +34,10 @@ All eight phases are wired into `src/server.ts` and documented in
 - **Webinars:** atomic capacity checks, paid registration, LiveKit tokens when
   configured, and gated recording access.
 - **Daily brief:** rolling 24-hour generation from approved posts/threads/comments/
-  verified listings, publishing, and announcement fan-out. With no user activity
-  the 06:00 brief is still published with structured curated evergreen cards
-  (`/itinerary`, `/dating/discovery`) exposed as `items`, but the push
-  announcement is suppressed.
+  verified listings/published videos, publishing, and daily announcement fan-out.
+  With no user activity the 06:00 brief is still published with structured
+  curated evergreen cards (`/itinerary`, `/dating/discovery`) exposed as `items`,
+  and the push announcement is still sent.
 - **Permissions:** `IDENTITY.*`, `CONTENT.*`, `LISTINGS.*`, `FUNDRAISING.*`,
   `WEBINARS.*` scopes in `src/middleware/permissions.ts`; SUPER_ADMIN holds all.
 
@@ -441,16 +441,15 @@ model DailyBrief {
 **Job:** `src/jobs/daily-brief.ts` runs daily at 06:00 Africa/Accra under a
 Redis distributed lock:
 
-1. Collect approved posts/threads/comments and verified listings from the last
-   24 hours (rolling window).
+1. Collect approved posts/threads/comments, verified listings, and published
+   community videos from the last 24 hours (rolling window).
 2. Generate a summary via OpenAI (or a local heuristic). With no activity, build
    curated evergreen cards instead, with date-aware weekend/week copy.
 3. Store `DailyBrief` with `items` so clients do not parse `summary`.
-4. Fan out an `Announcement` to active users only when there is real activity;
-   the push deep-links to `/briefs/latest`. No-activity briefs stay in-app and
-   never send a "No new content today" alert.
+4. Fan out an `Announcement` to active users every day, including evergreen
+   fallback days; the push deep-links to `/briefs/latest`.
 
-**APIs:** `GET /briefs/latest`, `GET /briefs/:date`, admin `POST /admin/briefs/generate` (manual trigger), `PATCH /admin/briefs/:id/publish` (also suppresses push for evergreen-only briefs).
+**APIs:** `GET /briefs/latest`, `GET /briefs/:date`, admin `POST /admin/briefs/generate` (manual trigger), `PATCH /admin/briefs/:id/publish` (fan-out on every publish).
 
 ---
 

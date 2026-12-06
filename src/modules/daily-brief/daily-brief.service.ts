@@ -11,10 +11,6 @@ function dailyBriefTitle(date: Date) {
   return `Daily Brief - ${date.toISOString().slice(0, 10)}`;
 }
 
-function isEvergreenSource(id: string) {
-  return id.startsWith("evergreen:");
-}
-
 type BriefSource = {
   id: string;
   title: string | null;
@@ -28,7 +24,7 @@ function formatHeadlines(sources: BriefSource[]) {
 }
 
 export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
-  const [posts, threads, listings, comments] = await Promise.all([
+  const [posts, threads, listings, comments, videos] = await Promise.all([
     prisma.contentPost.findMany({
       where: { status: "APPROVED", publishedAt: { gte: since } },
       select: { id: true, title: true, body: true },
@@ -53,6 +49,12 @@ export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
       orderBy: { createdAt: "desc" },
       take: 25,
     }),
+    prisma.communityVideo.findMany({
+      where: { isPublished: true, publishedAt: { gte: since } },
+      select: { id: true, title: true, description: true },
+      orderBy: { publishedAt: "desc" },
+      take: 25,
+    }),
   ]);
 
   return [
@@ -64,6 +66,7 @@ export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
       body: listing.description,
     })),
     ...comments.map((comment) => ({ id: comment.id, title: null, body: comment.body })),
+    ...videos.map((video) => ({ id: video.id, title: video.title, body: video.description })),
   ];
 }
 
@@ -120,6 +123,21 @@ export async function generateSummary(
   }
 }
 
+async function announceBrief(title: string, summary: string) {
+  const ann = await prisma.announcement.create({
+    data: {
+      title,
+      body: summary,
+      category: "DAILY_BRIEF",
+      audience: "ACTIVE",
+      status: "DRAFT",
+      createdBy: "system",
+      route: DAILY_BRIEF_ROUTE,
+    },
+  });
+  await enqueueAnnouncement(ann.id);
+}
+
 export async function runDailyBrief(date?: Date) {
   const d = date ?? new Date();
   const dayStart = new Date(d);
@@ -151,23 +169,10 @@ export async function runDailyBrief(date?: Date) {
       publishedAt: new Date(),
     },
   });
-  if (hasUserActivity) {
-    try {
-      const ann = await prisma.announcement.create({
-        data: {
-          title,
-          body: summary,
-          category: "DAILY_BRIEF",
-          audience: "ACTIVE",
-          status: "DRAFT",
-          createdBy: "system",
-          route: DAILY_BRIEF_ROUTE,
-        },
-      });
-      await enqueueAnnouncement(ann.id);
-    } catch {
-      return brief;
-    }
+  try {
+    await announceBrief(title, summary);
+  } catch {
+    return brief;
   }
   return brief;
 }
@@ -177,20 +182,8 @@ export async function publishBrief(id: string) {
     where: { id },
     data: { status: "PUBLISHED", publishedAt: new Date() },
   });
-  if (brief.sourceIds.every(isEvergreenSource)) return brief;
   try {
-    const ann = await prisma.announcement.create({
-      data: {
-        title: brief.title,
-        body: brief.summary,
-        category: "DAILY_BRIEF",
-        audience: "ACTIVE",
-        status: "DRAFT",
-        createdBy: "system",
-        route: DAILY_BRIEF_ROUTE,
-      },
-    });
-    await enqueueAnnouncement(ann.id);
+    await announceBrief(brief.title, brief.summary);
   } catch {
     return brief;
   }
