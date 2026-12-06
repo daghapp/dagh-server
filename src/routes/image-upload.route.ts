@@ -18,10 +18,14 @@ const handleUploadError: expres.ErrorRequestHandler = (err, _req, res, next) => 
     }
     return fail(res, 400, `Upload error: ${err.message}`);
   }
-  if (err instanceof Error && err.message?.includes("Only JPG, PNG images and PDFs are allowed")) {
-    return fail(res, 400, err.message);
+  const message = err instanceof Error ? err.message : "";
+  if (message.includes("Only image files")) {
+    return fail(res, 400, message);
   }
-  if (err instanceof Error && err.message?.includes("cloudinary")) {
+  // Cloudinary reports unsupported/undecodable files with varied wording
+  // ("Invalid image file", "Format ... not allowed", etc.). Treat any of those
+  // as a 400 so clients get an actionable error instead of a generic 500.
+  if (/cloudinary|invalid image|not allowed|unsupported/i.test(message)) {
     return fail(res, 400, "Upload failed. Please provide a valid image or PDF.");
   }
   next(err);
