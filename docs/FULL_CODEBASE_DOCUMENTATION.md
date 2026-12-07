@@ -1108,7 +1108,6 @@ Client connects with: io(url, { auth: { token: "<JWT>" } })
 | `REDIS_URL`                      | No       | Redis URL (enables multi-instance support)                                             |
 | `ALLOWED_ORIGINS`                | Yes      | Comma-separated CORS origins                                                           |
 | `API_URL`                        | Yes      | Public API URL                                                                         |
-| `RENDER_EXTERNAL_URL`            | Yes      | Render deployment URL                                                                  |
 | `CLOUDINARY_*`                   | Yes      | Cloudinary credentials                                                                 |
 | `HUBTEL_*`                       | Yes      | Hubtel payment credentials                                                             |
 | `RESEND_API_KEY`                 | Yes      | Resend email service key                                                               |
@@ -1120,7 +1119,7 @@ Client connects with: io(url, { auth: { token: "<JWT>" } })
 | `APPLE_KEY_ID`                   | Apple    | Apple private key ID                                                                   |
 | `APPLE_PRIVATE_KEY`              | Apple*   | Inline `.p8` key (use `\n` escapes)                                                    |
 | `APPLE_PRIVATE_KEY_PATH`         | Apple*   | Mounted `.p8` file path (alternative to inline)                                        |
-| `APPLE_CALLBACK_URL`             | Apple    | HTTPS `{API_URL}/auth/apple/callback` (non-HTTPS falls back to Render URL)             |
+| `APPLE_CALLBACK_URL`             | Apple    | HTTPS `{API_URL}/auth/apple/callback` (non-HTTPS falls back to the default API URL)             |
 | `APP_OAUTH_REDIRECTS`            | No       | Comma-separated allowlisted app return URLs                                            |
 | `APPLE_OAUTH_STATE_SECRET`       | No       | Signs Apple OAuth state; falls back to `JWT_ACCESS_SECRET`                             |
 | `IOS_EXTERNAL_DIGITAL_PURCHASES` | No       | Set `true` only with Apple's external-purchase entitlement                             |

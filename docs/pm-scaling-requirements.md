@@ -13,7 +13,7 @@ Everything the PM/owner must provide or decide so the scaling work lands. The ba
 | 1.3 | Confirm who owns the account for billing access | PM |
 | 1.4 | Choose the **region** for each instance (closest to the app, e.g. Frankfurt for Ghana → `eu-west`; affects latency + data residency) | PM |
 
-- [ ] **Decision needed:** Redis provider — Render's built-in Redis, Redis Cloud, Upstash, or self-hosted?
+- [ ] **Decision needed:** Redis provider — Redis Cloud, Upstash, or self-hosted on the VPS?
 - [ ] **Decision needed:** which plan for staging and which for prod (see costs below).
 
 ## 2. Hand over the connection string (blocker)
@@ -25,7 +25,7 @@ Everything the PM/owner must provide or decide so the scaling work lands. The ba
 - [ ] Provide `REDIS_URL` for **staging**
 - [ ] Provide `REDIS_URL` for **prod**
 
-The backend adds them to `.env` locally and to the Render environment once received. **Never commit a real `REDIS_URL`** — the value in `render.yaml` must reference a Render env var, not the literal credentials.
+The backend adds them to `.env` locally and to the production env file on the VPS (`/docker/dagh-server/.env`) once received. **Never commit a real `REDIS_URL`.**
 
 ## 3. Deployment shape decision (PM decision)
 
@@ -39,9 +39,9 @@ The backend adds them to `.env` locally and to the Render environment once recei
 - [ ] If B/C: **how many replicas** to start with? (recommendation: 2 for staging, 2–3 for prod)
 - [ ] If B/C: confirm Socket.IO transport — we recommend **WebSocket-only** on the client (`transports: ["websocket"]`) to avoid needing sticky sessions. If HTTP long-polling must be supported, the load balancer needs **sticky sessions** enabled.
 
-## 4. Env-var wiring on Render
+## 4. Env-var wiring in production
 
-- [ ] Add `REDIS_URL` to the Render service env vars for staging and prod.
+- [ ] Add `REDIS_URL` to the staging and prod env files.
 - [ ] Confirm `DATABASE_URL` remains set (sessions now live in the `session` table, which Postgres auto-creates on first boot — no migration run needed).
 - [ ] Optional tuning vars (defaults are fine to start): `DATABASE_POOL_MAX` (default 10), `DATABASE_*_TIMEOUT_MS`, `DATABASE_*_STATEMENT_TIMEOUT_MS`.
 - [ ] Confirm which instance(s) run the cron jobs. With Redis, the lock ensures only **one** replica runs them, so it's safe to leave them on all replicas.
@@ -52,10 +52,10 @@ The backend adds them to `.env` locally and to the Render environment once recei
 |------|-------|
 | Redis (staging) | Tiny instance (128 MB, ~$0–15/mo depending on provider). Dev traffic only |
 | Redis (prod) | Sizing depends on connected users + realtime load. Start small, monitor `maxmemory` / evictions |
-| Replicas | Render charges per running web service instance |
+| Replicas | More containers on the VPS use more CPU/RAM; beyond one box, more VPS cost |
 
 - [ ] Approve the projected spend before launch.
-- [ ] Assign who receives Redis + Render billing alerts.
+- [ ] Assign who receives Redis + hosting billing alerts.
 
 ## 6. Verification plan (what to test after go-live)
 
@@ -76,6 +76,6 @@ The backend adds them to `.env` locally and to the Render environment once recei
 - [ ] Deployment shape chosen (single vs multi-instance) for staging and prod
 - [ ] Replica count confirmed
 - [ ] Socket.IO transport / sticky-sessions decision confirmed
-- [ ] Render env vars updated (`REDIS_URL` + optional pool tuning)
+- [ ] Production env vars updated (`REDIS_URL` + optional pool tuning)
 - [ ] Spend approved and billing alerts assigned
 - [ ] Verification checklist run after go-live

@@ -21,7 +21,7 @@ identifiers:
 - Key ID: `48ZFS4U4JV`
 - App bundle ID: `com.simplymark.diasporansync`
 - App callback scheme: `diasporansync:///oauth`
-- Backend HTTPS callback: `https://dagh-server-fo64.onrender.com/auth/apple/callback`
+- Backend HTTPS callback: `https://api.diasporansync.com/auth/apple/callback`
 
 ## What is needed
 
@@ -48,23 +48,23 @@ Create one in Apple Developer → Identifiers → Services IDs, e.g.
 register the server callback URL as an authorized redirect URI:
 
 ```
-https://dagh-server-fo64.onrender.com/auth/apple/callback
+https://api.diasporansync.com/auth/apple/callback
 ```
 
 The bundle ID (`com.simplymark.diasporansync`) cannot be used as the
 `APPLE_CLIENT_ID` for this server's web OAuth flow — Apple requires a
 Services ID for web-based Sign in with Apple.
 
-### 3. Environment variables on Render
+### 3. Environment variables on the VPS
 
-Set these in the Render dashboard (they are `sync: false`):
+Set these in the production env file on the VPS (`/docker/dagh-server/.env`), then redeploy:
 
 Sign in with Apple:
 
 - `APPLE_CLIENT_ID` = the Services ID (step 2)
 - `APPLE_TEAM_ID` = `8RV3T6S895`
 - `APPLE_KEY_ID` = `48ZFS4U4JV`
-- `APPLE_CALLBACK_URL` = `https://dagh-server-fo64.onrender.com/auth/apple/callback`
+- `APPLE_CALLBACK_URL` = `https://api.diasporansync.com/auth/apple/callback`
 - `APPLE_PRIVATE_KEY` = the `.p8` PEM (with `\n` escapes for newlines)
 - `APP_OAUTH_REDIRECTS` = `diasporansync:///oauth` (exact allowlisted app return destinations)
 - `APPLE_OAUTH_STATE_SECRET` = optional secret for stateless Apple OAuth state; `JWT_ACCESS_SECRET` is used if omitted

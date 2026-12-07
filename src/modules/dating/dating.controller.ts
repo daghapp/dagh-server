@@ -512,7 +512,7 @@ export const getDatingProfileByName = async (req: Request, res: Response) => {
       return fail(res, 404, "Profile not found or not created yet.");
     }
 
-    const base = (process.env.API_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+    const base = (process.env.API_URL || "").replace(/\/$/, "");
     const ogUrl = `${base}/dating/profile/search?username=${encodeURIComponent(user.username || name)}`;
     const ogImage =
       profile.photos?.[0] || user.profile?.bio_profile_image_url || user.profileImageUrl || null;
@@ -551,7 +551,7 @@ export const getDatingProfileShare = async (req: Request, res: Response) => {
     const primaryImage =
       profile.photos?.[0] || user.profile?.bio_profile_image_url || user.profileImageUrl || null;
 
-    const base = (process.env.API_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/$/, "");
+    const base = (process.env.API_URL || "").replace(/\/$/, "");
     const shareUrl = `${base}/dating/profile/share`;
 
     return ok(res, {

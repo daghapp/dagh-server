@@ -29,7 +29,7 @@ blocking deletion).
 
 `GET /auth/apple` previously sent Apple `redirect_uri=diasporansync:///oauth`,
 which Apple rejects. The manual stateless OAuth flow now sends
-`redirect_uri=https://dagh-server-fo64.onrender.com/auth/apple/callback` with
+`redirect_uri=https://api.diasporansync.com/auth/apple/callback` with
 `response_mode=form_post`, verifies the `id_token` against Apple's JWKS, and
 returns app tokens in the deep-link fragment. See
 `docs/app-store-review-remediation.md`.
@@ -45,17 +45,17 @@ npx eslint src/modules/payment-management/payment.controller.ts src/modules/prof
 
 Blocking (config / app side):
 
-- Apple Sign In env vars unset on Render → `GET /auth/apple` returns `503`.
+- Apple Sign In env vars unset in production → `GET /auth/apple` returns `503`.
   Set `APPLE_CLIENT_ID` (Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID`,
-  `APPLE_CALLBACK_URL=https://dagh-server-fo64.onrender.com/auth/apple/callback`,
+  `APPLE_CALLBACK_URL=https://api.diasporansync.com/auth/apple/callback`,
   and `APPLE_PRIVATE_KEY` (or `APPLE_PRIVATE_KEY_PATH`), plus
   `APP_OAUTH_REDIRECTS=diasporansync:///oauth` and optionally
   `APPLE_OAUTH_STATE_SECRET`, plus APNs vars for VoIP pushes. See
   `docs/apple-setup-requirements.md`.
 - After redeploy, test Apple sign-in on the TestFlight build: Share My Email,
   Hide My Email, cancel once, then sign in again with the same Apple ID.
-- Render free-tier cold starts during review — warm the instance or use an
-  always-on host.
+- Render free-tier cold starts during review — resolved by moving to the
+  always-on VPS.
 - 1024×1024 marketing icon exported with transparency — re-export opaque PNG
   in the app project.
 - iOS client must hide/redirect paid membership purchase (or implement

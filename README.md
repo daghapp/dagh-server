@@ -104,7 +104,7 @@ See `.env.example` for the full template. Key categories (all read directly from
 # Server
 PORT=5000
 NODE_ENV=production
-API_URL=https://dagh-server-fo64.onrender.com
+API_URL=https://api.diasporansync.com
 
 # Database
 # Note: the server pins DB connections to IPv4 to avoid hangs on hosts (e.g. Neon)
@@ -1239,10 +1239,20 @@ docker build -t dagh-server .
 docker run -p 5000:5000 dagh-server
 ```
 
-Deployed on Render via `render.yaml` (native Node). Build command:
-`npm ci && npm run build`; a `preDeployCommand` (`npx prisma migrate deploy`) applies
-pending database migrations before each deploy. Current live instance: <https://dagh-server-fo64.onrender.com>
-(`/health` for a status check, `/api-docs` for Swagger).
+Production runs on a Hostinger VPS at <https://api.diasporansync.com>
+(`/health` for a status check, `/api-docs` for Swagger):
+
+- **nginx** terminates TLS (Let's Encrypt, auto-renewed by certbot) and proxies
+  to the container on `127.0.0.1:5000`.
+- **Docker Compose** runs the app from `/docker/dagh-server`, with secrets in
+  `/docker/dagh-server/.env` (root-only). The container's `CMD` runs
+  `prisma migrate deploy` before starting the server.
+- **Deploys** come from the `deploy` job in `.github/workflows/ci.yml` on every
+  push to `main`, after a reviewer approves the `Production – dagh-server`
+  environment. The job SSHes in as the restricted `deploy` user, which may only
+  run `/usr/local/sbin/deploy-dagh-server`. That script fast-forwards to the
+  approved commit, builds the image, checks `prisma migrate status`, swaps the
+  container, and rolls back to the previous image if health checks fail.
 
 Migrations are written to be **re-runnable** — DDL is guarded with
 `IF NOT EXISTS`, so a partially-applied previous attempt can be recovered by

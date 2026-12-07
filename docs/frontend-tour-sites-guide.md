@@ -6,7 +6,7 @@ long-form history, hero images with attribution, the moderated photo gallery,
 and user-submitted tour sites.
 
 All endpoints are relative to the API host (for example
-`https://dagh-server-fo64.onrender.com`). Responses use the standard envelope:
+`https://api.diasporansync.com`). Responses use the standard envelope:
 
 ```ts
 // success

@@ -71,7 +71,7 @@ responds `503`. See `docs/oauth-deployment-config.md`.
 - `APPLE_CLIENT_ID` = Services ID (e.g. `com.example.service.signin`).
 - `APPLE_BUNDLE_ID` = app bundle id; PushKit topic is `<bundle-id>.voip`.
 - `APPLE_CALLBACK_URL` = `https://<host>/auth/apple/callback`; non-HTTPS values
-  are ignored and `https://dagh-server-fo64.onrender.com/auth/apple/callback`
+  are ignored and `https://api.diasporansync.com/auth/apple/callback`
   is used.
 - `APP_OAUTH_REDIRECTS` = comma-separated exact app return destinations.
 - `APPLE_OAUTH_STATE_SECRET` = optional state signing secret (falls back to

@@ -1,7 +1,7 @@
 # OAuth Deployment & Provider Configuration Runbook
 
 How to configure Google, Facebook, and Apple Sign-In so the mobile OAuth flow
-works against the production backend (`https://dagh-server-fo64.onrender.com`).
+works against the production backend (`https://api.diasporansync.com`).
 This is the **deployment/config** companion to `docs/frontend-oauth-integration.md`;
 the backend code itself already implements the required flow.
 
@@ -16,9 +16,9 @@ the backend code itself already implements the required flow.
 
 | Provider | Initiation           | Callback (must be registered)                                      |
 | -------- | -------------------- | ------------------------------------------------------------------ |
-| Google   | `GET /auth/google`   | `https://dagh-server-fo64.onrender.com/auth/google/callback`       |
-| Facebook | `GET /auth/facebook` | `https://dagh-server-fo64.onrender.com/auth/facebook/callback`     |
-| Apple    | `GET /auth/apple`    | `https://dagh-server-fo64.onrender.com/auth/apple/callback` (POST) |
+| Google   | `GET /auth/google`   | `https://api.diasporansync.com/auth/google/callback`       |
+| Facebook | `GET /auth/facebook` | `https://api.diasporansync.com/auth/facebook/callback`     |
+| Apple    | `GET /auth/apple`    | `https://api.diasporansync.com/auth/apple/callback` (POST) |
 
 The app never calls the callback; the provider's browser does. After the
 backend exchanges the code, Google/Facebook redirect to
@@ -28,11 +28,11 @@ Failures use the query string: `diasporansync:///oauth?error=…`.
 
 ---
 
-## 2. Required env vars (Render / host)
+## 2. Required env vars (production `.env` on the VPS)
 
 ```
-REDIRECTURI=https://dagh-server-fo64.onrender.com/auth/google/callback
-FACEBOOK_CALLBACK_URL=https://dagh-server-fo64.onrender.com/auth/facebook/callback
+REDIRECTURI=https://api.diasporansync.com/auth/google/callback
+FACEBOOK_CALLBACK_URL=https://api.diasporansync.com/auth/facebook/callback
 APPLE_CLIENT_ID=<Services ID bundle id>
 APPLE_TEAM_ID=<10-char Team ID>
 APPLE_KEY_ID=<10-char Key ID>
@@ -40,7 +40,7 @@ APPLE_KEY_ID=<10-char Key ID>
 APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
 # ... OR as a file mounted on the host. Inline wins; a missing path counts as unconfigured.
 # APPLE_PRIVATE_KEY_PATH=/etc/secrets/AuthKey_<keyid>.p8
-APPLE_CALLBACK_URL=https://dagh-server-fo64.onrender.com/auth/apple/callback
+APPLE_CALLBACK_URL=https://api.diasporansync.com/auth/apple/callback
 APP_OAUTH_REDIRECTS=diasporansync:///oauth
 APPLE_OAUTH_STATE_SECRET=<optional; falls back to JWT_ACCESS_SECRET>
 ```
@@ -68,7 +68,7 @@ Observed bug: the deployed app pointed its callback at the **old** domain
 
 1. **Backend env:** `FACEBOOK_CALLBACK_URL` → current domain (see section 1).
 2. **Facebook Developer Console → App → Facebook Login → Settings:**
-   add `https://dagh-server-fo64.onrender.com/auth/facebook/callback` to
+   add `https://api.diasporansync.com/auth/facebook/callback` to
    **Valid OAuth Redirect URIs**.
 3. The app needs the `email` permission; if users deny it the backend redirects
    back with `error`.
@@ -94,7 +94,7 @@ Steps:
    - **Register a Services ID** (this is `APPLE_CLIENT_ID`, e.g. `com.example.service.signin`).
    - In the Services ID, enable **Sign in with Apple**, configured as a **web app**,
      and for the first save **re-enter** the Redirect URL
-     `https://dagh-server-fo64.onrender.com/auth/apple/callback` (Apple requires it
+     `https://api.diasporansync.com/auth/apple/callback` (Apple requires it
      to be typed twice) and click **Save**.
    - Under **Keys → Create a key**, enable **Sign in with Apple**, associate the
      Services ID, and download the `.p8` file (`APPLE_KEY_ID` is on the file:
@@ -120,7 +120,7 @@ Steps:
 Run from any machine; these are read-only and do not complete a login.
 
 ```bash
-BASE=https://dagh-server-fo64.onrender.com
+BASE=https://api.diasporansync.com
 REDIRECT='diasporansync:///oauth'
 
 # 1. Initiation must 302 to the provider and carry a state param.
@@ -128,7 +128,7 @@ curl -si "$BASE/auth/google?redirect=$REDIRECT"   # -> accounts.google.com ... s
 curl -si "$BASE/auth/facebook?redirect=$REDIRECT" # -> www.facebook.com ... state=...
 curl -si "$BASE/auth/apple?redirect=$REDIRECT"    # 302 (or 503 if Apple unconfigured)
 
-# 2. Apple 302 Location must include redirect_uri=https://dagh-server-fo64.onrender.com/auth/apple/callback
+# 2. Apple 302 Location must include redirect_uri=https://api.diasporansync.com/auth/apple/callback
 #    and response_mode=form_post. A custom redirect must be allowlisted via APP_OAUTH_REDIRECTS.
 
 # 3. Callback without a real code cannot be tested; it fails state/auth on purpose.

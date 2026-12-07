@@ -15,7 +15,7 @@ the web OAuth redirect flow. Password login uses `POST /auth/login`.
 2. Server validates the redirect against the allow-list, issues a signed,
    short-lived stateless state token containing the app redirect and nonce hash,
    and redirects to Apple with `redirect_uri` set to the backend HTTPS callback
-   (`https://dagh-server-fo64.onrender.com/auth/apple/callback`) and
+   (`https://api.diasporansync.com/auth/apple/callback`) and
    `response_mode=form_post`.
 3. Apple authenticates the user and POSTs `code` + `state` to
    `/auth/apple/callback`.
@@ -73,7 +73,7 @@ Required for Apple Sign In:
 - `APPLE_TEAM_ID`
 - `APPLE_KEY_ID`
 - `APPLE_PRIVATE_KEY` or `APPLE_PRIVATE_KEY_PATH`
-- `APPLE_CALLBACK_URL` = `https://<host>/auth/apple/callback` (non-HTTPS values are ignored and the Render URL is used)
+- `APPLE_CALLBACK_URL` = `https://<host>/auth/apple/callback` (non-HTTPS values are ignored and the default API URL is used)
 - `APP_OAUTH_REDIRECTS` = `diasporansync:///oauth`
 - `APPLE_BUNDLE_ID` (bundle id; PushKit topic is `<bundle-id>.voip`)
 

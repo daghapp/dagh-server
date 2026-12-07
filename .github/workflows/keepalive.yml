@@ -1,10 +1,9 @@
 name: Keep production warm
 
-# Render free-tier web services spin down after ~15 minutes without traffic,
-# which makes the first App Review request wait through a cold start (F-025).
-# A 5-minute ping keeps the instance up. Scheduled GitHub Actions can be
-# delayed, so this is a mitigation, not a guarantee — use a paid instance for
-# the review window if cold starts still appear.
+# Production runs on an always-on Hostinger VPS, so there is no cold start to
+# prevent. This ping now serves as a basic uptime check: the run fails when
+# /health stops answering. Scheduled GitHub Actions can be delayed, so treat it
+# as a coarse signal, not real monitoring.
 on:
   schedule:
     - cron: "*/5 * * * *"

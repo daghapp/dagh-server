@@ -19,7 +19,7 @@ export interface SmartLink {
 }
 
 const APP_SCHEME = (process.env.APP_DEEP_LINK_SCHEME || "diasporansync").trim();
-const API_BASE_URL = (process.env.API_URL || process.env.RENDER_EXTERNAL_URL || "").replace(
+const API_BASE_URL = (process.env.API_URL || "").replace(
   /\/$/,
   "",
 );

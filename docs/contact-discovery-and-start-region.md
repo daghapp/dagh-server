@@ -270,7 +270,7 @@ generation is best-effort: if deep-link configuration is missing, `invite` is
 4. To regenerate the link later, call `GET /contacts/invite-link`.
 
 The invite page is the existing public `/share/app?inviter=<name>` preview and
-requires `API_URL` or `RENDER_EXTERNAL_URL` to be configured for absolute URLs.
+requires `API_URL` to be configured for absolute URLs.
 
 ### 2.6 Client checklist
 
@@ -288,7 +288,7 @@ requires `API_URL` or `RENDER_EXTERNAL_URL` to be configured for absolute URLs.
 | --------------------------------- | ----------------------------- | --------------------------------------------------------------- |
 | `DEFAULT_PHONE_COUNTRY_CODES`     | `233`                         | Comma-separated country codes for expanding local phone numbers |
 | `DEFAULT_PHONE_COUNTRY_CODE`      | `233`                         | Legacy singular fallback for one country code                   |
-| `API_URL` / `RENDER_EXTERNAL_URL` | —                             | Base URL for invite/share links                                 |
+| `API_URL`                         | —                             | Base URL for invite/share links                                 |
 | `PLAY_STORE_URL`                  | configured Play Store listing | Android invite fallback                                         |
 | `APP_STORE_URL`                   | —                             | iOS invite fallback                                             |
 | `APP_DEEP_LINK_SCHEME`            | `diasporansync`               | Deep-link scheme in `invite.deepLink`                           |
