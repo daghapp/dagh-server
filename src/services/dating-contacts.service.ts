@@ -158,7 +158,11 @@ export async function syncDatingContacts(
   };
 }
 
-/** Persisted contact matches, including contacts without a dating profile. */
+/**
+ * Persisted contact matches, including contacts without a dating profile.
+ * Returns every matched account by default; pass `allGenders: false` for the
+ * opposite-gender dating list.
+ */
 export async function getDatingContactMatches(
   userId: string,
   options: { allGenders?: boolean } = {},
@@ -169,7 +173,7 @@ export async function getDatingContactMatches(
     console.warn("[dating.contacts] failed to refresh contact matches", { userId, error });
   }
 
-  const includeAllGenders = options.allGenders === true;
+  const includeAllGenders = options.allGenders !== false;
 
   try {
     let allowedGenders: ReturnType<typeof oppositeGenderPreference> | undefined;
@@ -214,8 +218,11 @@ export async function getDatingContactMatches(
 /**
  * Like {@link getDatingContactMatches}, but also reports how many synced
  * contacts are on the platform at all, so callers can tell "nobody joined yet"
- * apart from "nobody matches your dating preferences". The People view
- * (`allGenders`) includes contacts whose gender is not set.
+ * apart from "nobody matches your dating preferences".
+ *
+ * Every matched contact is returned by default (the contact book / "People You
+ * May Know" surface). Pass `allGenders: false` for the dating-only,
+ * opposite-gender list.
  */
 export async function getDatingContactSummary(
   userId: string,

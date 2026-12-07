@@ -501,12 +501,12 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *   get:
  *     summary: List contacts who are on the platform
  *     description: |
- *       Includes opposite-gender active accounts by default; dating fields are null
- *       when the user has no dating profile. Pass `allGenders=true` (or
- *       `scope=people`) for the unfiltered “People You May Know” list, which
- *       includes contacts whose gender is not set. When no opposite-gender
- *       contacts match, the banner reports how many contacts are on the platform
- *       rather than claiming none joined.
+ *       Returns every matched active account by default, including contacts
+ *       whose gender is not set, so “From your contacts” / “People You May Know”
+ *       never reports no contacts while contacts are actually on the app. Dating
+ *       fields are null when the user has no dating profile. Pass
+ *       `scope=dating` (or `allGenders=false`) to apply the opposite-gender
+ *       dating rule.
  *     tags: [Dating]
  *     security:
  *       - bearerAuth: []
@@ -515,13 +515,13 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *         name: allGenders
  *         schema:
  *           type: boolean
- *         description: Return every matched account regardless of gender.
+ *         description: Set to false for the opposite-gender dating list. Defaults to true.
  *       - in: query
  *         name: scope
  *         schema:
  *           type: string
- *           enum: [people]
- *         description: Alias for allGenders=true.
+ *           enum: [people, dating]
+ *         description: Use `people` (default) for the full contact book or `dating` for opposite-gender matches.
  *     responses:
  *       200:
  *         description: Contact matches

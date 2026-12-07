@@ -118,10 +118,10 @@ describe("dating contacts enforce the opposite-gender rule", () => {
     expect(result.matches.map((match) => match.userId)).toEqual(["male-user"]);
   });
 
-  it("filters persisted matches by the viewer's opposite gender", async () => {
+  it("filters persisted matches when the dating scope is requested", async () => {
     prismaMock.contactMatch.findMany.mockResolvedValue([{ matchedUser: FEMALE_CONTACT }]);
 
-    const matches = await getDatingContactMatches("caller");
+    const matches = await getDatingContactMatches("caller", { allGenders: false });
 
     expect(matches.map((match) => match.userId)).toEqual(["female-user"]);
     const args = prismaMock.contactMatch.findMany.mock.calls[0][0];
@@ -131,8 +131,23 @@ describe("dating contacts enforce the opposite-gender rule", () => {
   it("returns no dating contacts for an unknown viewer gender", async () => {
     prismaMock.user.findUnique.mockResolvedValue({ gender: null });
 
-    await expect(getDatingContactMatches("caller")).resolves.toEqual([]);
+    await expect(getDatingContactMatches("caller", { allGenders: false })).resolves.toEqual([]);
     expect(prismaMock.contactMatch.findMany).not.toHaveBeenCalled();
+  });
+
+  it("returns every matched contact by default for the contact book", async () => {
+    prismaMock.contactMatch.findMany.mockResolvedValue([
+      { matchedUser: { ...MALE_CONTACT, gender: "MALE" } },
+      { matchedUser: { ...FEMALE_CONTACT, gender: "FEMALE" } },
+      { matchedUser: { ...contact("unknown-1", "Unknown One"), gender: null } },
+    ]);
+
+    const matches = await getDatingContactMatches("caller");
+
+    expect(matches.map((match) => match.userId)).toEqual(["male-user", "female-user", "unknown-1"]);
+    expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+    const args = prismaMock.contactMatch.findMany.mock.calls[0][0];
+    expect(args.where.matchedUser.gender).toBeUndefined();
   });
 
   it("returns every matched gender for People You May Know", async () => {
@@ -195,7 +210,7 @@ describe("dating contacts enforce the opposite-gender rule", () => {
       { matchedUser: { ...contact("unknown-2", "Unknown Two"), gender: null } },
     ]);
 
-    const summary = await getDatingContactSummary("caller");
+    const summary = await getDatingContactSummary("caller", { allGenders: false });
 
     expect(summary.matches).toEqual([]);
     expect(summary.matchedCount).toBe(0);

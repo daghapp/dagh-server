@@ -70,12 +70,12 @@ availability; proximity/geofence adds score.
 ## Contact discovery
 
 Users can opt in to compare their contacts against **active accounts**, not only
-users with a dating profile. The matching engine persists every match, but
-`/dating/contacts/*` responses apply the dating opposite-gender rule: male
-viewers see only female contacts and female viewers see only male contacts.
-General `/contacts/*` (“People You May Know”) remains unfiltered. Clients using
-the dating endpoint for that surface can pass `allGenders=true` (or
-`scope=people`) to bypass the dating filter. Phone numbers are matched across
+users with a dating profile. The matching engine persists every match. The
+matches endpoint (`GET /dating/contacts/matches`) lists every matched account by
+default, so the “From your contacts” / “People You May Know” surface never shows
+fewer people than the app reports. Pass `scope=dating` (or `allGenders=false`)
+to apply the dating opposite-gender rule there; the sync response still applies
+it. Phone numbers are matched across
 local/E.164 and national-suffix formats, and contacts may include an optional
 email (useful for social sign-ups with no phone hash). Only SHA-256 phone lookup
 hashes are stored; raw contacts are never persisted. Responses include
@@ -86,8 +86,8 @@ hashes are stored; raw contacts are never persisted. Responses include
 | -------- | ------------------------------------------ | ------------------------------------------------- |
 | `GET`    | `/dating/contacts/status`                  | Consent state + last sync/match counts            |
 | `POST`   | `/dating/contacts/sync`                    | Sync contacts (`consent: true` on first call)     |
-| `GET`    | `/dating/contacts/matches`                 | List familiar users (dating fields where present) |
-| `GET`    | `/dating/contacts/matches?allGenders=true` | Unfiltered “People You May Know” list             |
+| `GET`    | `/dating/contacts/matches`                 | List all familiar users (dating fields where present) |
+| `GET`    | `/dating/contacts/matches?scope=dating`    | Opposite-gender dating list                       |
 | `DELETE` | `/dating/contacts`                         | Revoke consent, delete matches, and clear hashes  |
 
 Candidates from the contact book are marked with `isContactMatch` (and the

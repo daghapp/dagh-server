@@ -1344,7 +1344,7 @@ exists so the backfill does not need shell access to the database. Idempotent.
 | PUT    | `/dating/location`                  | Bearer | Refresh dating coordinates for proximity alerts.                                                                                                                                                                          |
 | GET    | `/dating/contacts/status`           | Bearer | Contact-sync consent + last sync/match counts.                                                                                                                                                                            |
 | POST   | `/dating/contacts/sync`             | Bearer | Sync phone contacts (`consent: true` on first call); returns public matches.                                                                                                                                              |
-| GET    | `/dating/contacts/matches`          | Bearer | List opposite-gender contacts on the platform (dating fields where present); `?allGenders=true` / `?scope=people` returns the unfiltered “People You May Know” list.                                                      |
+| GET    | `/dating/contacts/matches`          | Bearer | List contacts on the platform (dating fields where present). Returns every matched contact by default; `?scope=dating` / `?allGenders=false` applies the opposite-gender dating filter.                                   |
 | DELETE | `/dating/contacts`                  | Bearer | Revoke contact consent, delete derived matches, and clear stored lookup hashes.                                                                                                                                           |
 | POST   | `/dating/swipe`                     | Bearer | Swipe LIKE / SUPER_LIKE / PASS; mutual LIKE creates a match + conversation.                                                                                                                                               |
 | GET    | `/dating/recommendations`           | Bearer | Ranked candidates (excludes passed/blocked/hidden; likes stay in the queue). KYC-gated; `?tourRequestId=<uuid>` restricts to a tour's geofence + schedule window; `?contactsOnly=true` limits results to synced contacts. |
@@ -1452,15 +1452,15 @@ has never been granted and `consent` is not `true`.
 
 Refreshes matches from the stored phone lookup hashes, then returns persisted
 contact matches (`matchedCount`, `contactsOnAppCount`, `totalContacts`,
-`unmatchedCount`, `banner`, `matches[]`, `invite`). Dating responses cover
-opposite-gender active accounts only, including users without a dating profile;
-blocks are excluded and dating-specific fields may be empty. When no contacts
-match the dating filter but some are on the platform, `banner` reports the
-`contactsOnAppCount` instead of saying nobody joined. General `/contacts/*`
-still covers all active accounts regardless of gender. Pass `?allGenders=true`
-(or `?scope=people`) to use the unfiltered “People You May Know” list through
-this endpoint; it includes contacts whose gender is not set. Invite generation
-is best-effort, so `invite` may be `null` without failing the request.
+`unmatchedCount`, `banner`, `matches[]`, `invite`). Every matched active account
+is returned by default, including contacts without a dating profile, contacts
+whose gender is not set, and contacts of the same gender as the caller, so the
+“From your contacts” / “People You May Know” list matches the
+`contactsOnAppCount` total. Blocks are excluded and dating-specific fields may
+be empty. Pass `?scope=dating` (or `?allGenders=false`) for the
+opposite-gender dating list; when that filter hides matches, `banner` reports
+the `contactsOnAppCount` instead of saying nobody joined. Invite generation is
+best-effort, so `invite` may be `null` without failing the request.
 
 ### GET /dating/contacts/status
 
@@ -1514,12 +1514,14 @@ can show the name and compute age from `dateOfBirth`.
 > **Opposite-gender rule (legal compliance):** MALE viewers see only FEMALE
 > profiles and FEMALE viewers see only MALE profiles. The rule is enforced in
 > discovery and for swipes, likes/matches, direct profile lookup/search,
-> suggestions, `/dating/contacts/*`, tour dating selections, and proximity
-> alerts. It overrides any `genderPreference` saved via `PUT /dating/preferences`.
-> General `/contacts/*` is exempt so “People You May Know” shows every matched
-> contact. `OTHER`, `NON_BINARY`, `PREFER_NOT_TO_SAY`, `null`, and unknown genders
-> get an empty dating queue. Incompatible swipe targets return `403`; protected
-> profile and like/match views are hidden.
+> suggestions, tour dating selections, and proximity alerts. It overrides any
+> `genderPreference` saved via `PUT /dating/preferences`. Contact discovery is
+> exempt for the contact-book surface: general `/contacts/*` and
+> `GET /dating/contacts/matches` (unless `?scope=dating` / `?allGenders=false`)
+> list every matched contact so “People You May Know” matches
+> `contactsOnAppCount`. `OTHER`, `NON_BINARY`, `PREFER_NOT_TO_SAY`, `null`, and
+> unknown genders get an empty dating queue. Incompatible swipe targets return
+> `403`; protected profile and like/match views are hidden.
 
 ---
 
@@ -1966,8 +1968,9 @@ Device-aware smart link creation and resolution for contextual onboarding.
 Securely match a user's hashed device contacts against existing users.
 
 - General `/contacts/*` covers **all active accounts**, regardless of gender.
-  `/dating/contacts/*` applies the opposite-gender dating rule to its responses;
-  every match is still persisted so the general contact book stays complete.
+  `GET /dating/contacts/matches` also returns every match by default; pass
+  `?scope=dating` (or `?allGenders=false`) to apply the opposite-gender dating
+  rule. Every match is persisted either way, so the contact book stays complete.
   Check `hasDatingProfile` to decide whether to show dating-specific UI.
 - Phone numbers are compared across local (`0244000000`), E.164 (`+233244000000`),
   country-code-only, raw formatted (`+233 24 400 0000`), national-suffix and

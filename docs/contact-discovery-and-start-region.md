@@ -224,19 +224,18 @@ app”. `totalContacts` comes from the last successful sync.
 
 The same matching engine powers the dating contact endpoints. General
 `/contacts/*` is “People You May Know” and includes **all active accounts**,
-regardless of gender. `/dating/contacts/*` persists every match but shows only
-**opposite-gender active accounts** in dating responses, consistent with the
-rest of the dating module. Clients that already use the dating contact endpoint
-for “People You May Know” can pass `allGenders=true` (or `scope=people`) to get
-the unfiltered list without losing the dating default.
+regardless of gender. `/dating/contacts/*` persists every match, and the matches
+endpoint lists **all matched active accounts by default** so its rows always add
+up to `contactsOnAppCount`. Pass `scope=dating` (or `allGenders=false`) to apply
+the opposite-gender dating rule; the sync response still applies that rule.
 
-| Method | Endpoint                                   | What it does                                                      |
-| ------ | ------------------------------------------ | ----------------------------------------------------------------- |
-| POST   | `/dating/contacts/sync`                    | Same matching/persistence; requires `consent: true` on first sync |
-| GET    | `/dating/contacts/matches`                 | Opposite-gender matches + banner + invite                         |
-| GET    | `/dating/contacts/matches?allGenders=true` | Unfiltered “People You May Know” list                             |
-| GET    | `/dating/contacts/status`                  | Consent, last sync, contact/match counts                          |
-| DELETE | `/dating/contacts`                         | Revoke consent, delete matches, and clear stored lookup hashes    |
+| Method | Endpoint                                | What it does                                                      |
+| ------ | --------------------------------------- | ----------------------------------------------------------------- |
+| POST   | `/dating/contacts/sync`                 | Same matching/persistence; requires `consent: true` on first sync |
+| GET    | `/dating/contacts/matches`              | All matched contacts + banner + invite                            |
+| GET    | `/dating/contacts/matches?scope=dating` | Opposite-gender matches + banner + invite                         |
+| GET    | `/dating/contacts/status`               | Consent, last sync, contact/match counts                          |
+| DELETE | `/dating/contacts`                      | Revoke consent, delete matches, and clear stored lookup hashes    |
 
 Dating match shape:
 
@@ -302,7 +301,7 @@ requires `API_URL` to be configured for absolute URLs.
 | `src/modules/contacts/contacts.service.ts`                     | Lookup candidates, email matching, persistence, invite builder, DB-backed matches |
 | `src/modules/contacts/contacts.controller.ts`                  | Async matches/clear, invite handler, invite in sync responses                     |
 | `src/routes/contacts.routes.ts`                                | Added `/invite-link` and `/invite`                                                |
-| `src/services/dating-contacts.service.ts`                      | Uses shared matching; persists all matches; dating responses opposite-gender only |
+| `src/services/dating-contacts.service.ts`                      | Uses shared matching; persists all matches; sync response opposite-gender only |
 | `src/modules/dating/dating-contacts.controller.ts`             | Includes invite in matches response                                               |
 | `src/validator/datingValidation.ts`                            | Contact entries accept `email`                                                    |
 | `src/config/swagger-schemas.ts`, `src/routes/dating.routes.ts` | Schema/docs updated                                                               |

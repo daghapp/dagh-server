@@ -120,8 +120,12 @@ export const syncContactsForDating = async (req: Request, res: Response) => {
 export const getContactsForDating = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const allGenders = req.query.allGenders === "true" || req.query.scope === "people";
-    const summary = await getDatingContactSummary(userId, { allGenders });
+    const scope = typeof req.query.scope === "string" ? req.query.scope.toLowerCase() : "";
+    // This endpoint powers the contact book / "People You May Know" list, so it
+    // returns every matched contact by default. Dating-only callers opt into the
+    // opposite-gender rule with `scope=dating` (or `allGenders=false`).
+    const datingOnly = scope === "dating" || req.query.allGenders === "false";
+    const summary = await getDatingContactSummary(userId, { allGenders: !datingOnly });
     let invite: Awaited<ReturnType<typeof buildInviteLink>> | null = null;
     try {
       invite = await buildInviteLink(userId);

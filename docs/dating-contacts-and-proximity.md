@@ -108,12 +108,12 @@ Google sign-ups that have no phone hash.
 | `403`  | `consent` was not `true` and no previous consent exists |
 | `500`  | Unexpected server error                                 |
 
-> Dating contact responses include only **opposite-gender active accounts**, not
-> just users with a dating profile. Every matched contact is persisted, but male
-> viewers see only female contacts and female viewers see only male contacts in
-> dating endpoints. General `/contacts/*` remains unfiltered, and
-> `/dating/contacts/matches?allGenders=true` (or `?scope=people`) returns the
-> same unfiltered list through the dating endpoint. Dating-specific fields
+> The **sync** response applies the **opposite-gender dating rule** (male viewers
+> see female contacts and female viewers see male contacts). The **matches list**
+> returns every matched active account by default so “From your contacts” /
+> “People You May Know” shows the same people counted in `contactsOnAppCount`.
+> Pass `?scope=dating` (or `?allGenders=false`) for the opposite-gender dating
+> list. General `/contacts/*` is also unfiltered. Dating-specific fields
 > (`headline`, `photos`) are `null`/empty when the matched user has no dating
 > profile; check `hasDatingProfile`. Blocked contacts are excluded. Responses
 > also include `unmatchedCount` and a best-effort `invite` object (may be
@@ -124,8 +124,10 @@ Google sign-ups that have no phone hash.
 `GET /dating/contacts/matches`
 
 Returns the persisted matches (same `DatingContactMatch` shape as above) plus
-`matchedCount`, a display-ready `banner`, and `invite`. Add `?allGenders=true`
-(or `?scope=people`) for the unfiltered “People You May Know” list.
+`matchedCount`, `contactsOnAppCount`, `totalContacts`, `unmatchedCount`, a
+display-ready `banner`, and `invite`. Every matched active account is returned
+by default (the contact book / “People You May Know” list). Add `?scope=dating`
+(or `?allGenders=false`) for the opposite-gender dating list.
 
 ```json
 {
@@ -279,9 +281,11 @@ consent-aware recommendations.
 - [ ] Send `consent: true` on the first sync.
 - [ ] Re-sync when the user taps "Refresh contacts" (manual is enough; avoid
       syncing on every app launch).
-- [ ] Show a "From your contacts" row using `/dating/contacts/matches`.
-- [ ] For a People You May Know screen, use `/contacts/suggestions` or
-      `/dating/contacts/matches?allGenders=true` instead of the filtered default.
+- [ ] Show a "From your contacts" row using `/dating/contacts/matches` (returns
+      every matched contact by default; pass `?scope=dating` for opposite-gender
+      only).
+- [ ] For a People You May Know screen, `/contacts/suggestions` or
+      `/dating/contacts/matches` both return the full contact book.
 - [ ] Render `familiar` / `isContactMatch` badges from recommendations.
 - [ ] Add a "Remove imported contacts" action calling `DELETE /dating/contacts`.
 - [ ] Refresh `/dating/location` while the Dating tab is active.
@@ -297,8 +301,8 @@ consent-aware recommendations.
 | -------- | ------------------------------------------- | -------------------------------------------- |
 | `GET`    | `/dating/contacts/status`                   | Consent + last sync/match counts             |
 | `POST`   | `/dating/contacts/sync`                     | Upload contacts and persist matches          |
-| `GET`    | `/dating/contacts/matches`                  | List familiar users (opposite gender)        |
-| `GET`    | `/dating/contacts/matches?allGenders=true`  | Unfiltered “People You May Know” list        |
+| `GET`    | `/dating/contacts/matches`                  | List familiar users (all genders by default) |
+| `GET`    | `/dating/contacts/matches?scope=dating`     | Opposite-gender dating list                  |
 | `DELETE` | `/dating/contacts`                          | Revoke consent, matches, and lookup hashes   |
 | `PUT`    | `/dating/location`                          | Refresh dating location for proximity alerts |
 | `GET`    | `/dating/recommendations?contactsOnly=true` | Only familiar candidates                     |
