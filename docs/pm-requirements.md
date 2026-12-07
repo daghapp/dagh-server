@@ -40,11 +40,11 @@ From the dashboard: **project → Settings → Keys**. Hand over these three val
 - [ ] Provide the three values for **staging**
 - [ ] Provide the three values for **prod**
 
-Backend adds them to `.env` locally and to the Render environment (`render.yaml` envVars) once received.
+Backend adds them to `.env` locally and to the production env file on the VPS (`/docker/dagh-server/.env`) once received.
 
-## 4. Confirm env-var wiring on Render
+## 4. Confirm env-var wiring in production
 
-- [ ] Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` to the Render service env vars (or commit them in `render.yaml`).
+- [ ] Add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` to the production env file on the VPS (`/docker/dagh-server/.env`).
 - [ ] Confirm `API_URL` stays set (used as fallback `serviceUrl` when LiveKit is unconfigured).
 - [ ] Decide whether `CALL_SERVICE_URL` is still needed — it is **not**, once LiveKit is live (LiveKit takes precedence).
 
@@ -66,6 +66,6 @@ Backend adds them to `.env` locally and to the Render environment (`render.yaml`
 - [ ] LiveKit account owner identified
 - [ ] Plan chosen for staging and prod
 - [ ] `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` handed over for staging and prod
-- [ ] Render env vars updated
+- [ ] Production env vars updated
 - [ ] Region selected
 - [ ] 1:1-only calls confirmed for v1

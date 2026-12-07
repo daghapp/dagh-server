@@ -1,10 +1,10 @@
 # Profile Share Image Fix Documentation
 
 ## Issue
-When sharing a user profile via `https://dagh-server-fo64.onrender.com/share/profile/{userId}`, the user's profile image was not displaying. Instead, a placeholder SVG or broken image was shown.
+When sharing a user profile via `https://api.diasporansync.com/share/profile/{userId}`, the user's profile image was not displaying. Instead, a placeholder SVG or broken image was shown.
 
 ## Root Cause
-The `API_URL` environment variable was incorrectly set to `http://localhost:5000` in the `.env` file, but the application is deployed on Render at `https://dagh-server-fo64.onrender.com`.
+The `API_URL` environment variable was incorrectly set to `http://localhost:5000` in the `.env` file, but the application is deployed at `https://api.diasporansync.com`.
 
 The `API_URL` is used by the share controller (`src/modules/share/share.controller.ts`) to:
 1. Build image proxy URLs for profile pictures
@@ -25,7 +25,7 @@ API_URL="http://localhost:5000"
 
 **After:**
 ```
-API_URL=https://dagh-server-fo64.onrender.com
+API_URL=https://api.diasporansync.com
 ```
 
 ### 2. How It Works
@@ -52,7 +52,7 @@ After the fix, sharing a profile now correctly displays:
 
 **Example Share Link:**
 ```
-https://dagh-server-fo64.onrender.com/share/profile/58d61c0a-e53a-4f4b-92c6-ede96ab604a2
+https://api.diasporansync.com/share/profile/58d61c0a-e53a-4f4b-92c6-ede96ab604a2
 ```
 
 ### 2. No Code Changes Required
@@ -61,8 +61,7 @@ This was purely an **environment configuration fix**. No TypeScript or runtime c
 ### 3. Related Settings
 Ensure these are also correctly set in your `.env`:
 ```
-RENDER_EXTERNAL_URL=https://dagh-server-fo64.onrender.com
-API_URL=https://dagh-server-fo64.onrender.com
+API_URL=https://api.diasporansync.com
 ```
 
 ### 4. Cache Clearing

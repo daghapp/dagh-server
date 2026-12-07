@@ -4,7 +4,7 @@ Everything a frontend needs to implement the **Identity Verification** flow
 (phone → face/liveness → documents → admin review) against the DAGH backend.
 
 Base URL (dev): `http://localhost:5000`
-Base URL (prod): `https://dagh-server-fo64.onrender.com`
+Base URL (prod): `https://api.diasporansync.com`
 
 ---
 

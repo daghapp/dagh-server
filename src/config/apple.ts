@@ -2,7 +2,7 @@
 // Apple Sign In configuration
 // ─────────────────────────────────────────
 // The manual Apple OAuth flow accepts either a path to the .p8 key or the key
-// string itself. Render (and most container hosts) make it easier to paste the
+// string itself. Most container hosts make it easier to paste the
 // key as a secret env var than to mount a file, so support both. An inline
 // APPLE_PRIVATE_KEY wins over APPLE_PRIVATE_KEY_PATH.
 

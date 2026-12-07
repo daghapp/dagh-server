@@ -106,7 +106,7 @@ Opens the Google consent screen. On approval, Google redirects to
 ```typescript
 import * as WebBrowser from "expo-web-browser";
 
-const BASE_URL = "https://dagh-server-fo64.onrender.com";
+const BASE_URL = "https://api.diasporansync.com";
 const REDIRECT = "diasporansync:///oauth";
 
 async function signInWithGoogle() {
@@ -538,7 +538,7 @@ default `sameSite: "lax"` is sufficient.
 
 | Environment | URL                                     |
 | ----------- | --------------------------------------- |
-| Production  | `https://dagh-server-fo64.onrender.com` |
+| Production  | `https://api.diasporansync.com` |
 | Development | `http://localhost:5000`                 |
 
 ---
@@ -553,6 +553,6 @@ default `sameSite: "lax"` is sufficient.
 | Email always provided | Yes                                                                                 | Yes (if permitted)              | Optional (relay possible)                                                          |
 | Name always provided  | Yes (display name)                                                                  | Yes (display name)              | First login only                                                                   |
 | Session cookie needed | Yes (Lax)                                                                           | Yes (Lax)                       | No (stateless signed state)                                                        |
-| Provider callback URL | `{BASE}/auth/google/callback`                                                       | `{BASE}/auth/facebook/callback` | `https://dagh-server-fo64.onrender.com/auth/apple/callback`                        |
+| Provider callback URL | `{BASE}/auth/google/callback`                                                       | `{BASE}/auth/facebook/callback` | `https://api.diasporansync.com/auth/apple/callback`                        |
 | Deep link on success  | `diasporansync:///oauth?accessToken=...&refreshToken=...&provider=google&email=...` | Same, `provider=facebook`       | `diasporansync:///oauth#accessToken=...&refreshToken=...&provider=apple&email=...` |
 | Deep link on failure  | `diasporansync:///oauth?error=...`                                                  | Same                            | Same                                                                               |

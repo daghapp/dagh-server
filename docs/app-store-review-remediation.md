@@ -10,7 +10,7 @@ what still has to happen in the app, and an acceptance check.
 | 2   | Apple Sign In returns 503                         | 4.8                             | **Done** — inline `.p8` support; config still required | Keep Apple button visible                  | Yes, until env set |
 | 3   | OAuth-only users cannot delete account            | 5.1.1(v)                        | **Already compliant**                                  | Expose in-app delete                       | No                 |
 | 4   | 1024×1024 marketing icon has transparency         | 2.3.1 / ASC validation          | N/A (no assets in repo)                                | Re-export opaque PNG                       | Yes                |
-| 5   | Render free-tier cold starts during review        | Review reliability (F-025)      | **Mitigated** — health check + keep-alive              | None                                       | Yes, until warmed  |
+| 5   | Cold starts during review (former Render host)    | Review reliability (F-025)      | **Mitigated** — health check + keep-alive              | None                                       | Yes, until warmed  |
 
 ---
 
@@ -106,7 +106,7 @@ Google/Facebook cannot remain without Apple under 4.8.
 ### Backend change (implemented)
 
 `GET /auth/apple` now redirects to Apple with the backend HTTPS callback
-(`redirect_uri=https://dagh-server-fo64.onrender.com/auth/apple/callback`) and
+(`redirect_uri=https://api.diasporansync.com/auth/apple/callback`) and
 `response_mode=form_post`. The app deep link is never sent to Apple. The POST
 callback validates signed stateless state, exchanges the code, verifies the
 `id_token` against Apple's JWKS, and returns tokens in the app URL fragment.
@@ -131,7 +131,7 @@ later at the callback. See `src/config/apple.ts`.
 - [ ] `APPLE_TEAM_ID` — 10-character Team ID.
 - [ ] `APPLE_KEY_ID` — 10-character Key ID from the `.p8` filename.
 - [ ] `APPLE_PRIVATE_KEY` **or** a valid `APPLE_PRIVATE_KEY_PATH`.
-- [ ] `APPLE_CALLBACK_URL=https://<host>/auth/apple/callback` (HTTPS only; non-HTTPS values fall back to the Render callback).
+- [ ] `APPLE_CALLBACK_URL=https://<host>/auth/apple/callback` (HTTPS only; non-HTTPS values fall back to the default API callback).
 - [ ] `APP_OAUTH_REDIRECTS=diasporansync:///oauth`.
 - [ ] Services ID has Sign in with Apple enabled and the callback URL saved
       (Apple requires re-entering the URL on first save).
@@ -142,7 +142,7 @@ later at the callback. See `src/config/apple.ts`.
 
 ```bash
 curl -si "$API_URL/auth/apple?redirect=diasporansync:///oauth" | head -20
-# Expect 302 to appleid.apple.com with redirect_uri=https://dagh-server-fo64.onrender.com/auth/apple/callback
+# Expect 302 to appleid.apple.com with redirect_uri=https://api.diasporansync.com/auth/apple/callback
 # and response_mode=form_post plus state= and nonce= parameters.
 # 503 means configuration is still incomplete.
 ```
@@ -203,29 +203,21 @@ identify -format '%[channels]\n' icon-1024.png
 
 ---
 
-## 5. F-025 — Render cold starts during review
+## 5. F-025 — Cold starts during review
 
-### Implemented mitigation
+### Resolution
 
-- `render.yaml` now declares `healthCheckPath: /health`, so Render can use the
-  DB-free endpoint for deploy health checks.
-- `.github/workflows/keepalive.yml` pings `GET /health` every 5 minutes to keep
-  a free-tier instance from spinning down. It uses the repository variable
-  `PRODUCTION_API_URL` when set, otherwise the documented production host.
-- Manual warm-up before review: `curl -fsS "$API_URL/health"`.
-
-### Limits
-
-GitHub scheduled workflows can be delayed, and a free Render instance can still
-spin down if the ping is skipped. For the review window, the reliable fix is a
-paid Render instance (or any always-on host). Do not rely solely on the ping for
-a time-critical review.
+Production moved from Render's free tier to an always-on Hostinger VPS, so the
+instance no longer spins down. `GET /health` stays DB-free and backs the
+container health check and the deploy script's post-deploy check.
+`.github/workflows/keepalive.yml` still pings it every 5 minutes as a coarse
+uptime check.
 
 ### Acceptance
 
 - `curl -w '%{time_total}\n' "$API_URL/health"` returns 200 in under ~2 seconds
   from cold after a warm-up.
-- Render dashboard shows the service healthy and no recent spin-down.
+- `docker ps` on the VPS shows `dagh-server` as `healthy`.
 - The app's first request during review does not hit a cold-start timeout.
 
 ---

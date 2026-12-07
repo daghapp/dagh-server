@@ -130,7 +130,6 @@ const allowedOrigins = Array.from(
       ...(process.env.ALLOWED_ORIGINS
         ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
         : []),
-      process.env.RENDER_EXTERNAL_URL,
       process.env.API_URL,
       APPLE_OAUTH_ORIGIN,
     ].filter((o): o is string => Boolean(o)),

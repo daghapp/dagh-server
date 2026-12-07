@@ -38,7 +38,7 @@ export function normalizePrivateKey(raw: string): string {
 
 /**
  * Load Firebase credentials from JSON file or environment variables.
- * JSON file at /etc/secrets/firebase-service-account.json is tried first (Render Secret Files).
+ * JSON file at /etc/secrets/firebase-service-account.json is tried first (mounted secret file).
  * Falls back to individual FIREBASE_* env vars for backward compatibility.
  */
 function loadCredentials(): { projectId: string; privateKey: string; clientEmail: string } | null {

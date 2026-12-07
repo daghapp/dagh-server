@@ -742,7 +742,7 @@ A thin wrapper covering the envelope quirks from §3.
 // api/paymentGateway.ts
 import type { SanitizedGatewayConfig, GatewayEnvironment } from "../types/paymentGateway";
 
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? "https://dagh-server-fo64.onrender.com";
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? "https://api.diasporansync.com";
 
 async function request<T>(path: string, init: RequestInit = {}) {
   const res = await fetch(`${BASE}${path}`, {

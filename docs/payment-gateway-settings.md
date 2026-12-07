@@ -34,7 +34,7 @@ supported as a fallback).
 ### Problems it solves
 
 1. **Credentials lived only in `.env`.** Rotating a Hubtel secret meant editing
-   Render's dashboard and restarting — a window where the app is down, and no
+   the server's env file and restarting — a window where the app is down, and no
    record of who changed what.
 2. **No way to confirm credentials before taking money.** A misconfigured
    secret surfaced as a failed checkout, discovered by a customer.
@@ -554,7 +554,7 @@ an audit row.
 ### Required
 
 ```bash
-npx prisma migrate deploy   # runs automatically via Render preDeployCommand
+npx prisma migrate deploy   # runs automatically when the container starts
 ```
 
 **`PAYMENT_GATEWAY_ENCRYPTION_KEY` must be set in the environment before

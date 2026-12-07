@@ -4,7 +4,7 @@ Full listing of every endpoint in the `dagh-server` API, grouped by module, with
 what each one does, its request payload, and key response/error details.
 
 - Base URL (dev): `http://localhost:5000`
-- Base URL (prod): `https://dagh-server-fo64.onrender.com`
+- Base URL (prod): `https://api.diasporansync.com`
 - Interactive docs: `GET /api-docs` (Swagger UI)
 - Health check: `GET /health`
 
@@ -59,7 +59,7 @@ Apple accounts are linked by Apple's stable `sub` claim (`User.appleId`). A new
 Apple user must provide an email; existing linked accounts may sign in without
 one. Hiding the email still works via Apple's `@privaterelay.appleid.com` relay
 address. `/auth/apple` redirects to Apple with the backend HTTPS callback
-(`redirect_uri=https://dagh-server-fo64.onrender.com/auth/apple/callback`) and
+(`redirect_uri=https://api.diasporansync.com/auth/apple/callback`) and
 `response_mode=form_post`; the app return destination is allowlisted via
 `APP_OAUTH_REDIRECTS`. Successful Apple login redirects to
 `diasporansync:///oauth#accessToken=...&refreshToken=...&provider=apple`.
@@ -1996,4 +1996,4 @@ Securely match a user's hashed device contacts against existing users.
 - `PLAY_STORE_URL` — Play Store listing URL used as the Android fallback. Defaults to `https://play.google.com/store/apps/details?id=com.simplymark.diasporansync`.
 - `APP_STORE_URL` — App Store listing URL used as the iOS fallback.
 - `APP_DEEP_LINK_SCHEME` — app scheme used for deep links (default `diasporansync`).
-- `API_URL` / `RENDER_EXTERNAL_URL` — base URL used to build share URLs.
+- `API_URL` — base URL used to build share URLs.
