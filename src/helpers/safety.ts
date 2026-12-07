@@ -11,3 +11,18 @@ export const isUserBlocked = async (userA: string, userB: string): Promise<boole
   });
   return !!block;
 };
+
+/** True only when both users have a mutual, currently-active dating match. */
+export const areUsersMatched = async (userA: string, userB: string): Promise<boolean> => {
+  const match = await prisma.userMatch.findFirst({
+    where: {
+      status: "MATCHED",
+      OR: [
+        { userId: userA, matchedId: userB },
+        { userId: userB, matchedId: userA },
+      ],
+    },
+    select: { id: true },
+  });
+  return Boolean(match);
+};

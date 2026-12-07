@@ -205,6 +205,19 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
     res.setHeader("Cache-Control", "public, max-age=300");
     return res.status(200).send(html);
   }
+
+  async download(req: Request, res: Response) {
+    const token = String(req.query.token || "").trim();
+    const platform = deepLinkService.detectPlatform(req.headers["user-agent"] || "");
+    const storeUrl = token
+      ? deepLinkService.buildStoreUrl(platform === "ios" ? "ios" : "android", token)
+      : platform === "ios"
+        ? deepLinkService.getAppStoreUrl()
+        : deepLinkService.getPlayStoreUrl();
+    res.setHeader("Cache-Control", "no-store");
+    return res.redirect(302, storeUrl || deepLinkService.getPlayStoreUrl());
+  }
+
   async preview(req: Request, res: Response) {
     const type = String(req.params.type) as ShareType;
     const id = String(req.params.id);
@@ -234,14 +247,14 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         select: { fullName: true, username: true, profileImageUrl: true },
       });
       const name = user?.fullName || user?.username || "Diaspora Sync member";
-      const shareUrl = `${API_BASE_URL || ""}/share/app?inviter=${encodeURIComponent(name)}`;
       const smart = await deepLinkService.createSmartLink({
         type: "app",
         id: userId,
         inviterId: userId,
+        inviterName: name,
       });
       return ok(res, {
-        shareUrl,
+        shareUrl: smart.shareUrl,
         title: `${name} wants to connect with you on Diaspora Sync 💖`,
         imageUrl: user?.profileImageUrl || null,
         token: smart.token,

@@ -92,7 +92,8 @@ export const DATING_CONTACT_SYNC_RESULT_SCHEMA = {
     },
     invite: {
       type: "object",
-      description: "Shareable invite link for contacts who are not on the platform yet.",
+      description:
+        "Shareable app-download link for contacts who are not on the platform yet. Routes to the correct store based on the visitor's device.",
     },
   },
 };

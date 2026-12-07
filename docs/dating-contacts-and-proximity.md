@@ -156,7 +156,9 @@ contacts). Contacts without a dating profile return a basic fallback card built
 from their account data, flagged with `hasDatingProfile: false`,
 `isContactFallback: true`, `notOnDatingPlatform: true`, and
 `profileStatus: "NOT_ON_DATING_PLATFORM"`, plus a message stating that the
-contact is not on the dating platform yet.
+contact is not on the dating platform yet. Opening a contact profile does not
+grant chat access: sending a message or voice note still requires a mutual
+dating match.
 
 ### 1.4 Revoke access
 

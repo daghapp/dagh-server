@@ -598,6 +598,9 @@ generated itinerary as `socialBlocks` on each touring day, plus a flat `datingSe
 | GET    | `/messages/conversations/:conversationId` | Bearer | Get messages in a conversation (marks unread as read)                                            |
 | PATCH  | `/messages/:messageId/read`               | Bearer | Mark a specific message as read                                                                  |
 
+Only mutually matched users can send text messages or voice notes. Sending to an
+unmatched user returns `403` with `{ "code": "NOT_MATCHED" }`.
+
 ### Safety (Block & Report)
 
 | Method | Endpoint                     | Auth   | Description                                          |

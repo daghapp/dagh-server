@@ -24,6 +24,8 @@ const PLAY_STORE_URL =
   process.env.PLAY_STORE_URL?.trim() ||
   "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync";
 const APP_STORE_URL = process.env.APP_STORE_URL?.trim() || "";
+const SHARE_DOWNLOAD_URL =
+  process.env.SHARE_DOWNLOAD_URL?.trim() || "https://diasporansync.com/download";
 const DEEP_LINK_SECRET =
   process.env.DEEP_LINK_SECRET ||
   process.env.JWT_ACCESS_SECRET ||
@@ -99,14 +101,25 @@ export function buildDeferredDeepLink(token: string): string {
   return `${APP_SCHEME}://deferred?token=${encodeURIComponent(token)}`;
 }
 
+export function buildDownloadUrl(params: { token?: string; inviterName?: string } = {}): string {
+  const url = new URL(SHARE_DOWNLOAD_URL);
+  if (params.token) url.searchParams.set("token", params.token);
+  if (params.inviterName) url.searchParams.set("inviter", params.inviterName);
+  return url.toString();
+}
+
 export async function createSmartLink(params: {
   type: ShareType;
   id: string;
   inviterId?: string;
+  inviterName?: string;
 }): Promise<SmartLink> {
   const target: DeepLinkTarget = { type: params.type, id: params.id };
   const token = createDeepLinkToken(target, params.inviterId);
-  const shareUrl = `${API_BASE_URL}/share/${params.type}/${encodeURIComponent(params.id)}?token=${encodeURIComponent(token)}`;
+  const shareUrl =
+    params.type === "app"
+      ? buildDownloadUrl({ token, inviterName: params.inviterName })
+      : `${API_BASE_URL}/share/${params.type}/${encodeURIComponent(params.id)}?token=${encodeURIComponent(token)}`;
   return {
     token,
     shareUrl,

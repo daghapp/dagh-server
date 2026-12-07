@@ -1607,7 +1607,7 @@ notifications (`NEW_MESSAGE`). `200` → `{ success, data: { messagesEnabled } }
 - `type` ∈ `TEXT | VOICE_NOTE | IMAGE | VIDEO`.
 - `content` required for plaintext `TEXT` (max 2000); `mediaUrl` required for `IMAGE`/`VIDEO`.
 - Optional E2E fields: `ciphertext`, `nonce`, `aad`, `encryptionVersion`. If `encryptionVersion` is set, `ciphertext` and `nonce` are required and `content` is omitted; the server stores ciphertext only.
-- `403` if the two users are blocked from each other.
+- `403` if the users are blocked from each other (`USER_BLOCKED`-style error) or are not mutually matched (`NOT_MATCHED`). Only matched users can chat.
 
 **Responses:** the message is saved, the conversation's last-message fields are
 updated, and the recipient's push notification is scheduled — all in one database
@@ -1945,7 +1945,8 @@ configured in the environment.
 | GET      | `/share/profile/:id`    | Public | Preview page for a user profile.                                                                                                                                                                                            |
 | GET      | `/share/event/:id`      | Public | Preview page for a group event (tour package).                                                                                                                                                                              |
 | GET      | `/share/post/:id`       | Public | Preview page for a community post (video card).                                                                                                                                                                             |
-| GET      | `/share/app`            | Public | Preview page for an app invite; `?inviter=Name` sets the inviter.                                                                                                                                                           |
+| GET      | `/share/app`            | Public | Legacy preview page for an app invite; `?inviter=Name` sets the inviter. New invites use `SHARE_DOWNLOAD_URL`.                                                                                                               |
+| GET      | `/download`             | Public | Device-aware app download redirect (Android → Play Store, iOS → App Store). Preserves an invite `?token=` for attribution. Also available at `/share/download`.                                                             |
 | POST     | `/share/links`          | Bearer | Generate a share URL + title + image for a given `{ type, id }` (`type` may be `profile`, `event`, `post`, or `app`). Also returns `token`, `deepLink`, `deferredDeepLink`, and `storeUrl` for smart/deferred deep linking. |
 | POST     | `/share/smart-links`    | Bearer | Alias of `/share/links`.                                                                                                                                                                                                    |
 | GET/POST | `/share/resolve`        | Public | Resolve a deferred deep-link token (`?token=` or `{ token }`) to its `{ type, id }` target.                                                                                                                                 |
@@ -1957,7 +1958,7 @@ Device-aware smart link creation and resolution for contextual onboarding.
 
 | Method   | Endpoint                     | Auth   | What it does                                                                                                             |
 | -------- | ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
-| POST     | `/deep-links/links`          | Bearer | Create a smart link (`{ type, id }`); returns `token`, `shareUrl`, `deepLink`, `deferredDeepLink`, `storeUrl`, `target`. |
+| POST     | `/deep-links/links`          | Bearer | Create a smart link (`{ type, id }`); for `type: "app"` `shareUrl` is the branded download link; other types return their preview page. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `target`. |
 | GET/POST | `/deep-links/resolve`        | Public | Resolve a token (`?token=` or `{ token }`) to its target.                                                                |
 | GET      | `/deep-links/resolve/:token` | Public | Resolve a token to its target.                                                                                           |
 | POST     | `/deep-links/claim`          | Public | Alias of resolve (install-lifecycle claim).                                                                              |
@@ -1997,6 +1998,7 @@ Securely match a user's hashed device contacts against existing users.
 ### Environment
 
 - `PLAY_STORE_URL` — Play Store listing URL used as the Android fallback. Defaults to `https://play.google.com/store/apps/details?id=com.simplymark.diasporansync`.
-- `APP_STORE_URL` — App Store listing URL used as the iOS fallback.
+- `APP_STORE_URL` — App Store listing URL used as the iOS fallback. When unset, iOS download links fall back to the Play Store.
+- `SHARE_DOWNLOAD_URL` — branded public app-invite URL shared with users. Defaults to `https://diasporansync.com/download`; route it to `GET /download` on the API.
 - `APP_DEEP_LINK_SCHEME` — app scheme used for deep links (default `diasporansync`).
-- `API_URL` — base URL used to build share URLs.
+- `API_URL` — base URL used to build profile/event/post preview share URLs.

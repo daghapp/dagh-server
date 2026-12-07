@@ -200,7 +200,7 @@ Each contact may be a string or an object:
     "banner": "2 people in your contact list (including Ama Mensah) are already on Diaspora Sync!",
     "invite": {
       "inviterName": "Kojo",
-      "shareUrl": "https://api.example.com/share/app?inviter=Kojo",
+      "shareUrl": "https://diasporansync.com/download?token=<jwt>&inviter=Kojo",
       "title": "Kojo wants to connect with you on Diaspora Sync",
       "imageUrl": "https://…",
       "token": "<jwt>",
@@ -264,12 +264,17 @@ generation is best-effort: if deep-link configuration is missing, `invite` is
 2. Compare the returned `contactsOnAppCount` (alias `appUserCount`) with
    `totalContacts`/`unmatchedCount`.
 3. If there are unmatched contacts, present “Invite to Diaspora Sync” using the
-   returned `invite.shareUrl` (rich preview page) or `invite.deepLink` (in-app
-   navigation). The client can forward the link through the OS share sheet / SMS.
+   returned `invite.shareUrl` (branded store redirect) or `invite.deepLink`
+   (in-app navigation). The client can forward the link through the OS share
+   sheet / SMS.
 4. To regenerate the link later, call `GET /contacts/invite-link`.
 
-The invite page is the existing public `/share/app?inviter=<name>` preview and
-requires `API_URL` to be configured for absolute URLs.
+`invite.shareUrl` points at `SHARE_DOWNLOAD_URL` (default
+`https://diasporansync.com/download`) with the invite `token` and `inviter` name.
+That public endpoint detects the visitor's device and redirects Android to the
+Play Store and iOS to the App Store, falling back to the Play Store while
+`APP_STORE_URL` is unset. Set `SHARE_DOWNLOAD_URL` to the public branded URL and
+route that path to `GET /download` on the API.
 
 ### 2.6 Client checklist
 
@@ -287,9 +292,10 @@ requires `API_URL` to be configured for absolute URLs.
 | --------------------------------- | ----------------------------- | --------------------------------------------------------------- |
 | `DEFAULT_PHONE_COUNTRY_CODES`     | `233`                         | Comma-separated country codes for expanding local phone numbers |
 | `DEFAULT_PHONE_COUNTRY_CODE`      | `233`                         | Legacy singular fallback for one country code                   |
-| `API_URL`                         | —                             | Base URL for invite/share links                                 |
+| `API_URL`                         | —                             | Base URL for profile/event/post preview links                   |
+| `SHARE_DOWNLOAD_URL`              | `https://diasporansync.com/download` | Branded app-invite URL; must route to `GET /download` |
 | `PLAY_STORE_URL`                  | configured Play Store listing | Android invite fallback                                         |
-| `APP_STORE_URL`                   | —                             | iOS invite fallback                                             |
+| `APP_STORE_URL`                   | —                             | iOS invite fallback (Play Store fallback when unset)            |
 | `APP_DEEP_LINK_SCHEME`            | `diasporansync`               | Deep-link scheme in `invite.deepLink`                           |
 
 ### 2.8 Files

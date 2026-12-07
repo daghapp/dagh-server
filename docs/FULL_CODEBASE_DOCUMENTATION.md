@@ -506,7 +506,7 @@ live in `UserNotificationPreference`, read/written via
 
 ### Potential Problems
 
-- **Conversation auto-creation:** Messaging conversations are auto-created on dating match — don't create them manually
+- **Match required:** Only mutually matched users can send messages or voice notes; unmatched sends return `403 { code: "NOT_MATCHED" }`. Conversations are auto-created on dating match.
 - **Voice note upload:** Must upload audio file to Cloudinary first, get URL, then send
 - **Call races:** Answer/cancel/decline/expiry are compared-and-set — a competing request returns `409 CALL_EXPIRED`/`CALL_ALREADY_ACTIVE`/`RECIPIENT_BUSY`; always re-fetch state on `409`
 - **Push nuance:** A `POST /calls` 2xx only guarantees the outbox row was enqueued. Delivery is confirmed asynchronously: Expo receipts determine true APNs/FCM acceptance, and Android incoming-call delivery uses a high-priority data-only FCM push consumed by the app's native call receiver, with TTL bounded to the ring window (state changes — `CALL_STATE_CHANGED` — remain data-only and are never sent over VoIP)

@@ -6,6 +6,9 @@ import protectedRoute from "../../middleware/protected.js";
 const router = express.Router();
 const controller = new ShareController();
 
+export const appDownload = controller.download.bind(controller);
+
+router.get("/download", appDownload);
 router.get("/app", controller.appPreview.bind(controller));
 
 // Public preview pages (no auth) for crawlers and browsers.

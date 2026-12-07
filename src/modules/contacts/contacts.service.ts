@@ -156,8 +156,6 @@ export async function getContactSyncConsent(
   return (await getContactSyncConsentWithCapabilities(userId)).consent;
 }
 
-const API_BASE_URL = (process.env.API_URL || "").replace(/\/$/, "");
-
 export function hashPhone(phone: string | null | undefined): string {
   return hashPhoneNumber(phone);
 }
@@ -837,12 +835,12 @@ export async function buildInviteLink(userId: string): Promise<{
     type: "app",
     id: userId,
     inviterId: userId,
+    inviterName,
   });
-  const shareUrl = `${API_BASE_URL}/share/app?inviter=${encodeURIComponent(inviterName)}&token=${encodeURIComponent(smart.token)}`;
 
   return {
     inviterName,
-    shareUrl,
+    shareUrl: smart.shareUrl,
     title: `${inviterName} wants to connect with you on Diaspora Sync`,
     imageUrl: user?.profileImageUrl ?? null,
     token: smart.token,

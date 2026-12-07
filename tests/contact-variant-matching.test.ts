@@ -24,7 +24,7 @@ vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 const deepLinkMock = {
   createSmartLink: vi.fn(async () => ({
     token: "invite-token",
-    shareUrl: "https://api.example.com/share/app/u1?token=invite-token",
+    shareUrl: "https://diasporansync.com/download?token=invite-token&inviter=Kojo",
     deepLink: "diasporansync://share/app/u1?token=invite-token",
     deferredDeepLink: "diasporansync://deferred?token=invite-token",
     storeUrl: "https://play.google.com/store/apps/details?id=app",
@@ -238,8 +238,13 @@ describe("invite link", () => {
 
     const invite = await buildInviteLink("u1");
 
-    expect(invite.shareUrl).toContain("token=invite-token");
-    expect(invite.shareUrl).toContain("inviter=Kojo");
+    expect(invite.shareUrl).toBe(
+      "https://diasporansync.com/download?token=invite-token&inviter=Kojo",
+    );
+    expect(invite.shareUrl).not.toContain("/share/app");
+    expect(deepLinkMock.createSmartLink).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "app", inviterName: "Kojo" }),
+    );
     expect(invite.token).toBe("invite-token");
   });
 });

@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/index.js";
 import { Server } from "socket.io";
 import { ok, created, fail } from "../../helpers/response.js";
-import { isUserBlocked } from "../../helpers/safety.js";
+import { areUsersMatched, isUserBlocked } from "../../helpers/safety.js";
 import { MessageType } from "../../../generated/prisma/client.js";
 import { dispatchNotificationOutbox } from "../../helpers/pushNotifications.js";
 
@@ -38,6 +38,13 @@ export const sendMessage = async (req: Request, res: Response) => {
     } = req.body;
     if (await isUserBlocked(senderId, receiverId)) {
       return fail(res, 403, "Cannot send message. Communication is blocked between users.");
+    }
+
+    if (!(await areUsersMatched(senderId, receiverId))) {
+      return fail(res, 403, {
+        code: "NOT_MATCHED",
+        message: "You must be matched to chat with this user",
+      });
     }
 
     const encrypted = encryptionVersion !== undefined && encryptionVersion !== null;
@@ -158,6 +165,13 @@ export const sendVoiceNote = async (req: Request, res: Response) => {
 
     if (await isUserBlocked(senderId, receiverId)) {
       return fail(res, 403, "Cannot send voice note. User is blocked.");
+    }
+
+    if (!(await areUsersMatched(senderId, receiverId))) {
+      return fail(res, 403, {
+        code: "NOT_MATCHED",
+        message: "You must be matched to chat with this user",
+      });
     }
 
     const audioUrl = req.file.path;
