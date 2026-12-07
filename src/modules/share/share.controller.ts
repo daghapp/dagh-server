@@ -8,10 +8,7 @@ const PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync";
 const APP_STORE_URL = process.env.APP_STORE_URL?.trim() || "";
 const APP_SCHEME = process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync";
-const API_BASE_URL = (process.env.API_URL || "").replace(
-  /\/$/,
-  "",
-);
+const API_BASE_URL = (process.env.API_URL || "").replace(/\/$/, "");
 
 type ShareType = "profile" | "event" | "post" | "app";
 

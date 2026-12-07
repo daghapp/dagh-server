@@ -19,10 +19,7 @@ export interface SmartLink {
 }
 
 const APP_SCHEME = (process.env.APP_DEEP_LINK_SCHEME || "diasporansync").trim();
-const API_BASE_URL = (process.env.API_URL || "").replace(
-  /\/$/,
-  "",
-);
+const API_BASE_URL = (process.env.API_URL || "").replace(/\/$/, "");
 const PLAY_STORE_URL =
   process.env.PLAY_STORE_URL?.trim() ||
   "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync";
