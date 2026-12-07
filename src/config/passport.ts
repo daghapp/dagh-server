@@ -4,23 +4,21 @@ import { Strategy as FacebookStrategy } from "passport-facebook";
 import { prisma } from "./prisma.js";
 import { canonicalizePublicUrl } from "./public-url.js";
 
-const {
-  CLIENTID,
-  CLIENTSECRETE,
-  REDIRECTURI,
-  FACEBOOK_APP_ID,
-  FACEBOOK_APP_SECRET,
-  FACEBOOK_CALLBACK_URL,
-} = process.env;
+const { CLIENTID, REDIRECTURI, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, FACEBOOK_CALLBACK_URL } =
+  process.env;
+
+// CLIENTSECRETE is the old misspelled name, still read so a server whose env
+// file predates the rename keeps Google sign-in working.
+const CLIENTSECRET = process.env.CLIENTSECRET || process.env.CLIENTSECRETE;
 
 // Google OAuth Strategy (registered only when credentials are configured,
 // so tests/CI can run without OAuth env vars)
-if (CLIENTID && CLIENTSECRETE && REDIRECTURI) {
+if (CLIENTID && CLIENTSECRET && REDIRECTURI) {
   passport.use(
     new GoogleStrategy(
       {
         clientID: CLIENTID,
-        clientSecret: CLIENTSECRETE,
+        clientSecret: CLIENTSECRET,
         callbackURL: canonicalizePublicUrl(REDIRECTURI, "/auth/google/callback"),
       },
       async (_accessToken, _refreshToken, profile, done) => {
