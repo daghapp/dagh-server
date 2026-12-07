@@ -45,7 +45,7 @@ APP_OAUTH_REDIRECTS=diasporansync:///oauth
 APPLE_OAUTH_STATE_SECRET=<optional; falls back to JWT_ACCESS_SECRET>
 ```
 
-`CLIENTID` / `CLIENTSECRETE` (Google) and `FACEBOOK_APP_ID` /
+`CLIENTID` / `CLIENTSECRET` (Google) and `FACEBOOK_APP_ID` /
 `FACEBOOK_APP_SECRET` are the provider secrets from the developer consoles.
 
 ---
@@ -54,7 +54,7 @@ APPLE_OAUTH_STATE_SECRET=<optional; falls back to JWT_ACCESS_SECRET>
 
 1. Google Cloud Console → **APIs & Services → Credentials** → OAuth 2.0 Client IDs.
 2. Authorized redirect URI must be exactly `…/auth/google/callback`.
-3. On the server: `CLIENTID`, `CLIENTSECRETE`, `REDIRECTURI`.
+3. On the server: `CLIENTID`, `CLIENTSECRET`, `REDIRECTURI`.
 
 If `REDIRECTURI` is unset the server still registers Google with a
 localhost fallback (see `src/config/passport.ts`); set it for production.

@@ -174,7 +174,7 @@ ALLOWED_ORIGINS=http://localhost:3000
 
 # OAuth
 CLIENTID=              # Google OAuth client ID
-CLIENTSECRETE=         # Google OAuth client secret
+CLIENTSECRET=          # Google OAuth client secret
 REDIRECTURI=           # Google OAuth callback URL
 FACEBOOK_APP_ID=
 FACEBOOK_APP_SECRET=
