@@ -72,6 +72,67 @@ const datingProfileInclude = {
   },
 } as const;
 
+const contactProfileUserSelect = {
+  ...datingProfileInclude.user.select,
+  createdAt: true,
+} as const;
+
+interface ContactProfileUser {
+  id: string;
+  fullName: string | null;
+  username: string | null;
+  dateOfBirth: Date | null;
+  gender: string | null;
+  ethnicity: Ethnicity | null;
+  profileImageUrl: string | null;
+  profile: { bio_profile_image_url: string | null; profileUrl: string | null } | null;
+  createdAt: Date;
+}
+
+/**
+ * Contacts without a dating profile still need an openable profile card. Build
+ * the same shape as a dating profile from account data so the client can render
+ * it without special-casing the response.
+ */
+function buildContactFallbackProfile(user: ContactProfileUser) {
+  const photos = [
+    user.profile?.bio_profile_image_url,
+    user.profileImageUrl,
+    user.profile?.profileUrl,
+  ].filter((url): url is string => typeof url === "string" && url.length > 0);
+
+  return {
+    id: `contact-${user.id}`,
+    userId: user.id,
+    headline: null,
+    about: null,
+    photos,
+    heightCm: null,
+    interests: [],
+    lookingFor: null,
+    location: null,
+    degree: null,
+    university: null,
+    profession: null,
+    industry: null,
+    workLocation: null,
+    languages: [],
+    religion: null,
+    hometown: null,
+    travelLocationLat: null,
+    travelLocationLng: null,
+    availableFrom: null,
+    availableTo: null,
+    createdAt: user.createdAt,
+    updatedAt: user.createdAt,
+    user,
+    hasDatingProfile: false,
+    isContactFallback: true,
+    notOnDatingPlatform: true,
+    profileStatus: "NOT_ON_DATING_PLATFORM",
+  };
+}
+
 /**
  * Get the authenticated user's dating profile (+ discovery preferences).
  */
@@ -235,15 +296,47 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
       include: datingProfileInclude,
     });
 
-    if (!profile) {
-      return fail(res, 404, "Profile not found or not created yet.");
-    }
+    const isContact = async (): Promise<boolean> =>
+      Boolean(
+        await prisma.contactMatch.findUnique({
+          where: {
+            userId_matchedUserId: {
+              userId: viewerId,
+              matchedUserId: targetUserId,
+            },
+          },
+          select: { id: true },
+        }),
+      );
 
-    if (!viewer || !canDatingInteract(viewer.gender, profile.user.gender)) {
+    if (profile) {
+      const canViewByGender = Boolean(
+        viewer && canDatingInteract(viewer.gender, profile.user.gender),
+      );
+      if (canViewByGender || (await isContact())) {
+        return ok(res, profile);
+      }
       return fail(res, 403, "Cannot view this profile.");
     }
 
-    return ok(res, profile);
+    // No dating profile: a synced contact still gets a basic account card.
+    if (!(await isContact())) {
+      return fail(res, 404, "Profile not found or not created yet.");
+    }
+
+    const contact = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: contactProfileUserSelect,
+    });
+    if (!contact) {
+      return fail(res, 404, "Profile not found or not created yet.");
+    }
+
+    return ok(
+      res,
+      buildContactFallbackProfile(contact),
+      "This contact is not on the dating platform yet.",
+    );
   } catch (error) {
     console.error("Get dating profile by id error:", error);
     return fail(res, 500, "Failed to fetch dating profile");

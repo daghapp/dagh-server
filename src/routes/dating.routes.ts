@@ -297,6 +297,14 @@ router.get("/profile/status", getDatingProfileStatus);
  * /dating/profile/{userId}:
  *   get:
  *     summary: Get a public dating profile by user id
+ *     description: |
+ *       Opposite-gender profiles are returned normally. Same-gender profiles are
+ *       also returned when the target is in the caller's synced contacts. Contacts
+ *       without a dating profile get a basic fallback card built from their
+ *       account data, flagged with `hasDatingProfile: false`,
+ *       `isContactFallback: true`, `notOnDatingPlatform: true`, and
+ *       `profileStatus: "NOT_ON_DATING_PLATFORM"`; the response message states
+ *       that the contact is not on the dating platform yet.
  *     tags: [Dating]
  *     security:
  *       - bearerAuth: []
@@ -308,9 +316,9 @@ router.get("/profile/status", getDatingProfileStatus);
  *           type: string
  *     responses:
  *       200:
- *         description: The public dating profile
+ *         description: The public dating profile, or a basic contact fallback profile
  *       403:
- *         description: Cannot view this profile (blocked)
+ *         description: Cannot view this profile (blocked or same-gender non-contact)
  *       404:
  *         description: Profile not found
  *       500:

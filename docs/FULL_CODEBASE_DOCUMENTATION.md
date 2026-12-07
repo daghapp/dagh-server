@@ -277,7 +277,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 | PATCH  | `/dating/profile`             | Yes  | Update dating profile                                        |
 | DELETE | `/dating/profile/deactivate`  | Yes  | Deactivate (soft-delete) dating profile                      |
 | GET    | `/dating/profile/status`      | Yes  | Check profile existence + completeness                       |
-| GET    | `/dating/profile/:userId`     | Yes  | View another user's dating profile (block/same-gender aware) |
+| GET    | `/dating/profile/:userId`     | Yes  | View another user's profile; same-gender contacts are allowed, non-contacts blocked |
 | GET    | `/dating/profile/search`      | Yes  | Find an opposite-gender profile by name (OG metadata)        |
 | GET    | `/dating/profile/suggestions` | Yes  | Opposite-gender typeahead suggestions                        |
 | GET    | `/dating/profile/share`       | Yes  | Generate a shareable profile link                            |
