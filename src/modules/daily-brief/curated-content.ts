@@ -75,9 +75,7 @@ export function themeForDay(now: Date): BriefTheme {
 }
 
 function dayNumber(now: Date): number {
-  return Math.floor(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / DAY_MS,
-  );
+  return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / DAY_MS);
 }
 
 function positiveMod(value: number, mod: number): number {
@@ -189,7 +187,8 @@ async function pickSpotlight(now: Date): Promise<CuratedBriefItem | null> {
   });
   if (listings.length > 0) {
     const listing = listings[positiveMod(dayNumber(now), listings.length)];
-    const typeLabel = listing.type === "RENT" ? "rental" : listing.type === "LEASE" ? "lease" : "property";
+    const typeLabel =
+      listing.type === "RENT" ? "rental" : listing.type === "LEASE" ? "lease" : "property";
     return {
       id: `spotlight:listing:${listing.id}`,
       title: `New ${typeLabel} in ${listing.region}: ${listing.title}`,
@@ -286,8 +285,7 @@ function legacyFallback(): CuratedBriefItem[] {
   return [
     {
       id: "evergreen:heritage-weekend",
-      title:
-        "3 hidden heritage spots in Nkonya Tepo, Cape Coast & Volta worth a weekend trip",
+      title: "3 hidden heritage spots in Nkonya Tepo, Cape Coast & Volta worth a weekend trip",
       body: "Open the directory/itinerary tab to plan a weekend route.",
       route: "/itinerary",
     },
@@ -299,8 +297,7 @@ function legacyFallback(): CuratedBriefItem[] {
     },
     {
       id: "evergreen:diaspora-nearby",
-      title:
-        "New diaspora members joined near Accra this week — say hello or spark a casual date.",
+      title: "New diaspora members joined near Accra this week — say hello or spark a casual date.",
       body: "Say hello or spark a casual date.",
       route: "/dating/discovery",
     },
@@ -318,12 +315,9 @@ export function curatedItemsFromBrief(
   stored?: unknown,
 ): CuratedBriefItem[] {
   const validStored =
-    Array.isArray(stored) && stored.length > 0 && stored.every(isCuratedItem)
-      ? stored
-      : null;
+    Array.isArray(stored) && stored.length > 0 && stored.every(isCuratedItem) ? stored : null;
 
-  const syntheticOnly =
-    sourceIds.length === 0 || sourceIds.every((id) => isSyntheticSourceId(id));
+  const syntheticOnly = sourceIds.length === 0 || sourceIds.every((id) => isSyntheticSourceId(id));
 
   if (!syntheticOnly) {
     return validStored ?? [];

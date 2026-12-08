@@ -3,16 +3,86 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 delete process.env.OPENAI_API_KEY;
 
 const SITES = [
-  { id: "site-beach-1", name: "Labadi Beach", region: "Greater Accra", description: "Sunset walks by the sea.", imageUrl: "https://img/1.jpg", category: "BEACH" },
-  { id: "site-beach-2", name: "Ada Foah", region: "Greater Accra", description: "Estuary boat rides.", imageUrl: null, category: "BEACH" },
-  { id: "site-beach-3", name: "Kokrobite", region: "Central", description: "Live drumming on the sand.", imageUrl: null, category: "BEACH" },
-  { id: "site-cult-1", name: "Cape Coast Castle", region: "Central", description: "A moving history tour.", imageUrl: null, category: "CULTURAL" },
-  { id: "site-cult-2", name: "Elmina Castle", region: "Central", description: "The oldest European building.", imageUrl: null, category: "CULTURAL" },
-  { id: "site-cult-3", name: "Bonwire Kente", region: "Ashanti", description: "Watch kente being woven.", imageUrl: null, category: "CULTURAL" },
-  { id: "site-urban-1", name: "Jamestown", region: "Greater Accra", description: "Colourful streets and art.", imageUrl: null, category: "URBAN" },
-  { id: "site-urban-2", name: "Makola Market", region: "Greater Accra", description: "The city's beating heart.", imageUrl: null, category: "URBAN" },
-  { id: "site-urban-3", name: "Osu", region: "Greater Accra", description: "Food, music and nightlife.", imageUrl: null, category: "URBAN" },
-  { id: "site-nature-1", name: "Wli Waterfalls", region: "Volta", description: "The highest fall in West Africa.", imageUrl: null, category: "NATURE" },
+  {
+    id: "site-beach-1",
+    name: "Labadi Beach",
+    region: "Greater Accra",
+    description: "Sunset walks by the sea.",
+    imageUrl: "https://img/1.jpg",
+    category: "BEACH",
+  },
+  {
+    id: "site-beach-2",
+    name: "Ada Foah",
+    region: "Greater Accra",
+    description: "Estuary boat rides.",
+    imageUrl: null,
+    category: "BEACH",
+  },
+  {
+    id: "site-beach-3",
+    name: "Kokrobite",
+    region: "Central",
+    description: "Live drumming on the sand.",
+    imageUrl: null,
+    category: "BEACH",
+  },
+  {
+    id: "site-cult-1",
+    name: "Cape Coast Castle",
+    region: "Central",
+    description: "A moving history tour.",
+    imageUrl: null,
+    category: "CULTURAL",
+  },
+  {
+    id: "site-cult-2",
+    name: "Elmina Castle",
+    region: "Central",
+    description: "The oldest European building.",
+    imageUrl: null,
+    category: "CULTURAL",
+  },
+  {
+    id: "site-cult-3",
+    name: "Bonwire Kente",
+    region: "Ashanti",
+    description: "Watch kente being woven.",
+    imageUrl: null,
+    category: "CULTURAL",
+  },
+  {
+    id: "site-urban-1",
+    name: "Jamestown",
+    region: "Greater Accra",
+    description: "Colourful streets and art.",
+    imageUrl: null,
+    category: "URBAN",
+  },
+  {
+    id: "site-urban-2",
+    name: "Makola Market",
+    region: "Greater Accra",
+    description: "The city's beating heart.",
+    imageUrl: null,
+    category: "URBAN",
+  },
+  {
+    id: "site-urban-3",
+    name: "Osu",
+    region: "Greater Accra",
+    description: "Food, music and nightlife.",
+    imageUrl: null,
+    category: "URBAN",
+  },
+  {
+    id: "site-nature-1",
+    name: "Wli Waterfalls",
+    region: "Volta",
+    description: "The highest fall in West Africa.",
+    imageUrl: null,
+    category: "NATURE",
+  },
 ];
 
 const prismaMock = {
@@ -36,9 +106,8 @@ vi.mock("../src/services/announcement.service.js", () => ({ enqueueAnnouncement:
 
 const { runDailyBrief, publishBrief } =
   await import("../src/modules/daily-brief/daily-brief.service.js");
-const { curatedItemsFromBrief, themeForDay } = await import(
-  "../src/modules/daily-brief/curated-content.js"
-);
+const { curatedItemsFromBrief, themeForDay } =
+  await import("../src/modules/daily-brief/curated-content.js");
 
 // 2026-11-28 is a Saturday.
 const SATURDAY = new Date("2026-11-28T06:00:00.000Z");
@@ -134,7 +203,9 @@ describe("daily brief rotating fallback", () => {
       id: string;
       route: string;
     }>;
-    expect(items.find((item) => item.id === "spotlight:webinar:web-1")?.route).toBe("/webinars/web-1");
+    expect(items.find((item) => item.id === "spotlight:webinar:web-1")?.route).toBe(
+      "/webinars/web-1",
+    );
   });
 
   it("sends a daily push announcement even when there is no user activity", async () => {

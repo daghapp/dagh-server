@@ -122,10 +122,7 @@ function rankSources(sources: BriefSource[]): BriefSource[] {
   // richer content types (posts and videos) first.
   return deduped
     .map((source, index) => ({ source, index }))
-    .sort(
-      (a, b) =>
-        KIND_WEIGHT[b.source.kind] - KIND_WEIGHT[a.source.kind] || a.index - b.index,
-    )
+    .sort((a, b) => KIND_WEIGHT[b.source.kind] - KIND_WEIGHT[a.source.kind] || a.index - b.index)
     .map(({ source }) => source);
 }
 
@@ -152,9 +149,7 @@ async function renderActivitySummary(items: CuratedBriefItem[]): Promise<string>
   const fallback = fallbackActivitySummary(items);
   if (!OPENAI_KEY || items.length === 0) return fallback;
 
-  const text = items
-    .map((item) => (item.title ? `${item.title}: ` : "") + item.body)
-    .join("\n");
+  const text = items.map((item) => (item.title ? `${item.title}: ` : "") + item.body).join("\n");
   try {
     const res = await axios.post(
       "https://api.openai.com/v1/chat/completions",
@@ -193,9 +188,7 @@ export async function generateSummary(
   const theme = themeForDay(date);
 
   if (curated || sources.length === 0) {
-    const items = curatedItems.length
-      ? curatedItems
-      : await buildCuratedBriefItems(date, theme);
+    const items = curatedItems.length ? curatedItems : await buildCuratedBriefItems(date, theme);
     return {
       title: themeTitle(date, theme),
       summary: renderCuratedSummary(theme, items),
