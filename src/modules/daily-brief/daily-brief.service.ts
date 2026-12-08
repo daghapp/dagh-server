@@ -1,26 +1,50 @@
 import { prisma } from "../../config/index.js";
 import axios from "axios";
 import { enqueueAnnouncement } from "../../services/announcement.service.js";
-import { buildCuratedBriefItems, type CuratedBriefItem } from "./curated-content.js";
+import {
+  buildCuratedBriefItems,
+  themeForDay,
+  type BriefTheme,
+  type CuratedBriefItem,
+} from "./curated-content.js";
 
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_BRIEF_ROUTE = "/briefs/latest";
 
-function dailyBriefTitle(date: Date) {
-  return `Daily Brief - ${date.toISOString().slice(0, 10)}`;
+function themeTitle(date: Date, theme: BriefTheme) {
+  return `${theme.label} — Daily Brief ${date.toISOString().slice(0, 10)}`;
 }
+
+type SourceKind = "post" | "thread" | "listing" | "comment" | "video";
 
 type BriefSource = {
   id: string;
   title: string | null;
   body: string;
+  kind: SourceKind;
 };
 
-function formatHeadlines(sources: BriefSource[]) {
-  return sources
-    .slice(0, 5)
-    .map((source) => `- ${(source.title ?? source.body.slice(0, 60)).trim()}`);
+const KIND_WEIGHT: Record<SourceKind, number> = {
+  post: 5,
+  video: 4,
+  thread: 3,
+  listing: 2,
+  comment: 1,
+};
+
+const KIND_ROUTE: Record<SourceKind, (id: string) => string> = {
+  post: (id) => `/content/posts/${id}`,
+  thread: () => "/community",
+  listing: (id) => `/listings/${id}`,
+  comment: () => "/community",
+  video: (id) => `/community/videos/${id}`,
+};
+
+function truncate(value: string | null | undefined, max: number): string {
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1).trimEnd()}…`;
 }
 
 export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
@@ -58,43 +82,79 @@ export async function collectSourceIds(since: Date): Promise<BriefSource[]> {
   ]);
 
   return [
-    ...posts,
-    ...threads,
+    ...posts.map((post) => ({ ...post, kind: "post" as const })),
+    ...threads.map((thread) => ({ ...thread, kind: "thread" as const })),
     ...listings.map((listing) => ({
       id: listing.id,
       title: listing.title,
       body: listing.description,
+      kind: "listing" as const,
     })),
-    ...comments.map((comment) => ({ id: comment.id, title: null, body: comment.body })),
-    ...videos.map((video) => ({ id: video.id, title: video.title, body: video.description })),
+    ...comments.map((comment) => ({
+      id: comment.id,
+      title: null,
+      body: comment.body,
+      kind: "comment" as const,
+    })),
+    ...videos.map((video) => ({
+      id: video.id,
+      title: video.title,
+      body: video.description,
+      kind: "video" as const,
+    })),
   ];
 }
 
-export async function generateSummary(
-  sources: BriefSource[],
-  curated = false,
-  date = new Date(),
-  curatedItems: CuratedBriefItem[] = [],
-) {
-  if (curated || sources.length === 0) {
-    const items = sources.length
-      ? sources
-      : curatedItems.length
-        ? curatedItems
-        : await buildCuratedBriefItems(date);
-    return {
-      title: dailyBriefTitle(date),
-      summary: `Today's guide:\n${formatHeadlines(items).join("\n")}`,
-    };
-  }
+function sourceHeadline(source: BriefSource): string {
+  return source.title?.trim() || truncate(source.body, 90) || "Community update";
+}
 
-  const text = sources.map((s) => (s.title ? s.title + ": " : "") + s.body).join("\n");
-  if (!OPENAI_KEY) {
-    return {
-      title: dailyBriefTitle(date),
-      summary: `Today's highlights:\n${formatHeadlines(sources).join("\n")}`,
-    };
+function rankSources(sources: BriefSource[]): BriefSource[] {
+  const seen = new Set<string>();
+  const deduped: BriefSource[] = [];
+  for (const source of sources) {
+    const key = sourceHeadline(source).toLowerCase().slice(0, 80);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(source);
   }
+  // Stable sort keeps recency order within each kind while surfacing the
+  // richer content types (posts and videos) first.
+  return deduped
+    .map((source, index) => ({ source, index }))
+    .sort(
+      (a, b) =>
+        KIND_WEIGHT[b.source.kind] - KIND_WEIGHT[a.source.kind] || a.index - b.index,
+    )
+    .map(({ source }) => source);
+}
+
+function toActivityItem(source: BriefSource): CuratedBriefItem {
+  const title = sourceHeadline(source);
+  return {
+    id: source.id,
+    title,
+    body: truncate(source.body, 160),
+    route: KIND_ROUTE[source.kind](source.id),
+  };
+}
+
+function renderCuratedSummary(theme: BriefTheme, items: CuratedBriefItem[]): string {
+  const bullets = items.map((item) => `- ${item.title}`).join("\n");
+  return `${theme.label}: ${theme.angle}.\n${bullets}`;
+}
+
+function fallbackActivitySummary(items: CuratedBriefItem[]): string {
+  return `Today's highlights:\n${items.map((item) => `- ${item.title}`).join("\n")}`;
+}
+
+async function renderActivitySummary(items: CuratedBriefItem[]): Promise<string> {
+  const fallback = fallbackActivitySummary(items);
+  if (!OPENAI_KEY || items.length === 0) return fallback;
+
+  const text = items
+    .map((item) => (item.title ? `${item.title}: ` : "") + item.body)
+    .join("\n");
   try {
     const res = await axios.post(
       "https://api.openai.com/v1/chat/completions",
@@ -104,7 +164,7 @@ export async function generateSummary(
           {
             role: "system",
             content:
-              "You are an editor. Summarize the day's community content into a concise daily brief (title + 3-5 bullet summary).",
+              "You are an editor. Turn these community headlines into a concise 3-5 bullet daily brief. Return only bullet lines, each starting with '- '. No title, no preamble.",
           },
           { role: "user", content: text.slice(0, 8000) },
         ],
@@ -112,15 +172,40 @@ export async function generateSummary(
       },
       { headers: { Authorization: `Bearer ${OPENAI_KEY}`, "Content-Type": "application/json" } },
     );
-    const content = res.data.choices?.[0]?.message?.content ?? "";
-    const lines = content.split("\n").filter(Boolean);
-    return { title: lines[0] ?? `Daily Brief`, summary: lines.slice(1).join("\n") || content };
+    const content: string = String(res.data.choices?.[0]?.message?.content ?? "").trim();
+    const bullets = content
+      .split("\n")
+      .map((line: string) => line.trim())
+      .filter(Boolean)
+      .map((line: string) => (line.startsWith("- ") ? line : `- ${line.replace(/^[-*•]\s*/, "")}`));
+    return bullets.length > 0 ? `Today's highlights:\n${bullets.join("\n")}` : fallback;
   } catch {
+    return fallback;
+  }
+}
+
+export async function generateSummary(
+  sources: BriefSource[],
+  curated = false,
+  date = new Date(),
+  curatedItems: CuratedBriefItem[] = [],
+): Promise<{ title: string; summary: string; items: CuratedBriefItem[] }> {
+  const theme = themeForDay(date);
+
+  if (curated || sources.length === 0) {
+    const items = curatedItems.length
+      ? curatedItems
+      : await buildCuratedBriefItems(date, theme);
     return {
-      title: dailyBriefTitle(date),
-      summary: `Today's highlights:\n${formatHeadlines(sources).join("\n")}`,
+      title: themeTitle(date, theme),
+      summary: renderCuratedSummary(theme, items),
+      items,
     };
   }
+
+  const items = rankSources(sources).slice(0, 5).map(toActivityItem);
+  const summary = await renderActivitySummary(items);
+  return { title: themeTitle(date, theme), summary, items };
 }
 
 async function announceBrief(title: string, summary: string) {
@@ -145,17 +230,25 @@ export async function runDailyBrief(date?: Date) {
   const since = new Date(d.getTime() - DAY_MS);
   const sources = await collectSourceIds(since);
   const hasUserActivity = sources.length > 0;
-  const curatedItems = hasUserActivity ? [] : await buildCuratedBriefItems(d);
-  const briefSources = hasUserActivity ? sources : curatedItems;
-  const sourceIds = briefSources.map((s) => s.id);
-  const { title, summary } = await generateSummary(briefSources, !hasUserActivity, d, curatedItems);
+  const theme = themeForDay(d);
+  const curatedItems = hasUserActivity ? [] : await buildCuratedBriefItems(d, theme);
+  const briefSources = hasUserActivity ? sources : [];
+  const sourceIds = hasUserActivity
+    ? sources.map((source) => source.id)
+    : curatedItems.map((item) => item.id);
+  const { title, summary, items } = await generateSummary(
+    briefSources,
+    !hasUserActivity,
+    d,
+    curatedItems,
+  );
   const brief = await prisma.dailyBrief.upsert({
     where: { date: dayStart },
     update: {
       title,
       summary,
       sourceIds,
-      items: curatedItems,
+      items,
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
@@ -164,7 +257,7 @@ export async function runDailyBrief(date?: Date) {
       title,
       summary,
       sourceIds,
-      items: curatedItems,
+      items,
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
