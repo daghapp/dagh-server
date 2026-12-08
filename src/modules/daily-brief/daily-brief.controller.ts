@@ -1,16 +1,34 @@
 import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
+import { CANONICAL_PUBLIC_ORIGIN } from "../../config/public-url.js";
 import * as svc from "./daily-brief.service.js";
 import { curatedItemsFromBrief } from "./curated-content.js";
 
-function withItems<T extends { sourceIds: string[]; summary: string; items?: unknown }>(row: T) {
+const PUBLIC_BASE = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN).replace(/\/$/, "");
+const APP_SCHEME = (process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync").trim();
+
+function briefDateString(value: unknown): string {
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
+
+function withItems<
+  T extends { sourceIds: string[]; summary: string; items?: unknown; date?: unknown },
+>(row: T) {
   const items = curatedItemsFromBrief(row.sourceIds, row.summary, row.items);
   const isLegacyEmptyBrief =
     items.length > 0 && /^no new content today\.?$/i.test(row.summary.trim());
   const summary = isLegacyEmptyBrief
     ? `Today's guide:\n${items.map((item) => `- ${item.title}`).join("\n")}`
     : row.summary;
-  return { ...row, summary, items };
+  const dateStr = briefDateString(row.date);
+  const share = dateStr
+    ? {
+        shareUrl: `${PUBLIC_BASE}/share/brief/${dateStr}`,
+        shareDeepLink: `${APP_SCHEME}://share/brief/${dateStr}`,
+      }
+    : {};
+  return { ...row, summary, items, ...share };
 }
 
 export class DailyBriefController {

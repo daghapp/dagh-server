@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken";
 
-export type ShareType = "profile" | "event" | "post" | "app";
+export type ShareType = "profile" | "event" | "post" | "brief" | "app";
 
 export interface DeepLinkTarget {
   type: ShareType;
