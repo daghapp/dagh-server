@@ -319,7 +319,7 @@ router.get("/profile/status", getDatingProfileStatus);
  *       200:
  *         description: The public dating profile, or a basic contact fallback profile
  *       403:
- *         description: Cannot view this profile (blocked or same-gender)
+ *         description: Couldn't load profile (blocked or same-gender)
  *       404:
  *         description: Profile not found
  *       500:

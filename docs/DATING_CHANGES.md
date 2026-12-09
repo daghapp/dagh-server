@@ -195,7 +195,7 @@ Authorization: Bearer <token>
 
 **Response (400):** Name is required or empty
 **Response (404):** User not found or profile not created
-**Response (403):** Cannot view this profile (blocked or same gender)
+**Response (403):** Couldn't load profile (blocked or same gender)
 
 **Implementation:**
 

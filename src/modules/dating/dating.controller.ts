@@ -288,7 +288,7 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
     ]);
 
     if (block) {
-      return fail(res, 403, "Cannot view this profile.");
+      return fail(res, 403, "Couldn't load profile.");
     }
 
     const profile = await prisma.datingProfile.findUnique({
@@ -315,7 +315,7 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
       }
       // Dating profiles stay gender-gated even for synced contacts, so the
       // "People You May Know" list can never expose a same-gender dating profile.
-      return fail(res, 403, "Cannot view this profile.");
+      return fail(res, 403, "Couldn't load profile.");
     }
 
     // No dating profile: a synced contact still gets a basic account card.
@@ -579,7 +579,7 @@ export const getDatingProfileByName = async (req: Request, res: Response) => {
     }
 
     if (!canDatingInteract(viewer?.gender, user.gender)) {
-      return fail(res, 403, "Cannot view this profile.");
+      return fail(res, 403, "Couldn't load profile.");
     }
 
     const block = await prisma.userBlock.findFirst({
@@ -592,7 +592,7 @@ export const getDatingProfileByName = async (req: Request, res: Response) => {
     });
 
     if (block) {
-      return fail(res, 403, "Cannot view this profile.");
+      return fail(res, 403, "Couldn't load profile.");
     }
 
     const profile = await prisma.datingProfile.findUnique({
