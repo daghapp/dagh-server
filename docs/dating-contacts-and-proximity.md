@@ -150,10 +150,11 @@ by default (the contact book / “People You May Know” list). Add `?scope=dati
 
 Use this for a **"From your contacts"** horizontal row or a dedicated screen.
 
-Opening a contact with `GET /dating/profile/:userId` also works for same-gender
-contacts in this list (the dating opposite-gender check is waived for synced
-contacts). Contacts without a dating profile return a basic fallback card built
-from their account data, flagged with `hasDatingProfile: false`,
+Opening a contact with `GET /dating/profile/:userId` still enforces the dating
+opposite-gender rule: a same-gender contact's dating profile returns `403`, even
+when the target is in your synced contacts. Contacts without a dating profile
+return a basic fallback card built from their account data, flagged with
+`hasDatingProfile: false`,
 `isContactFallback: true`, `notOnDatingPlatform: true`, and
 `profileStatus: "NOT_ON_DATING_PLATFORM"`, plus a message stating that the
 contact is not on the dating platform yet. Opening a contact profile does not

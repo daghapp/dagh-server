@@ -310,12 +310,11 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
       );
 
     if (profile) {
-      const canViewByGender = Boolean(
-        viewer && canDatingInteract(viewer.gender, profile.user.gender),
-      );
-      if (canViewByGender || (await isContact())) {
+      if (viewer && canDatingInteract(viewer.gender, profile.user.gender)) {
         return ok(res, profile);
       }
+      // Dating profiles stay gender-gated even for synced contacts, so the
+      // "People You May Know" list can never expose a same-gender dating profile.
       return fail(res, 403, "Cannot view this profile.");
     }
 

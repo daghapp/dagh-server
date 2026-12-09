@@ -81,15 +81,15 @@ describe("GET /dating/profile/:userId contact access", () => {
     expect(prismaMock.contactMatch.findUnique).not.toHaveBeenCalled();
   });
 
-  it("returns a same-gender profile when the target is a synced contact", async () => {
+  it("rejects a same-gender dating profile even when the target is a synced contact", async () => {
     prismaMock.datingProfile.findUnique.mockResolvedValue(datingProfile("MALE"));
     prismaMock.contactMatch.findUnique.mockResolvedValue({ id: "match" });
 
     const res = makeRes();
     await getDatingProfileById(makeReq(), res as never);
 
-    expect(res.statusCode).toBe(200);
-    expect((res.body as { success: boolean }).success).toBe(true);
+    expect(res.statusCode).toBe(403);
+    expect((res.body as { success: boolean }).success).toBe(false);
   });
 
   it("rejects a same-gender profile that is not a synced contact", async () => {
