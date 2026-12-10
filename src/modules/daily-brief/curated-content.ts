@@ -1,4 +1,5 @@
 import { prisma } from "../../config/index.js";
+import { isBriefTopic, type BriefTopic } from "./brief-topics.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
@@ -10,6 +11,8 @@ export type CuratedBriefItem = {
   body: string;
   route: string;
   imageUrl?: string;
+  /** Which brief topic this card belongs to. Used for per-user re-ranking. */
+  topic?: BriefTopic;
 };
 
 /**
@@ -144,8 +147,22 @@ function memberPulse(count: number): CuratedBriefItem {
         : "New diaspora members are joining near Accra — say hello or spark a casual date.",
     body: "Say hello or spark a casual date.",
     route: "/dating/discovery",
+    topic: "DATING",
   };
 }
+
+const SITE_CATEGORY_TOPIC: Record<string, BriefTopic> = {
+  BEACH: "TRAVEL",
+  NATURE: "TRAVEL",
+  SCENIC: "TRAVEL",
+  ADVENTURE: "TRAVEL",
+  WILDLIFE: "TRAVEL",
+  HISTORICAL: "TRAVEL",
+  HERITAGE: "TRAVEL",
+  CULTURAL: "COMMUNITY",
+  URBAN: "COMMUNITY",
+  RELIGIOUS: "COMMUNITY",
+};
 
 async function pickSpotlight(now: Date): Promise<CuratedBriefItem | null> {
   const webinar = await prisma.webinar.findFirst({
@@ -159,6 +176,7 @@ async function pickSpotlight(now: Date): Promise<CuratedBriefItem | null> {
       title: `Upcoming webinar: ${webinar.title}`,
       body: truncate(webinar.description, 160) || "Reserve your spot for this week's live session.",
       route: `/webinars/${webinar.id}`,
+      topic: "EVENTS",
     };
   }
 
@@ -175,6 +193,7 @@ async function pickSpotlight(now: Date): Promise<CuratedBriefItem | null> {
       title: `Watch: ${video.title}`,
       body: truncate(video.description, 160),
       route: `/community/videos/${video.id}`,
+      topic: "COMMUNITY",
       ...(video.thumbnailUrl ? { imageUrl: video.thumbnailUrl } : {}),
     };
   }
@@ -194,6 +213,7 @@ async function pickSpotlight(now: Date): Promise<CuratedBriefItem | null> {
       title: `New ${typeLabel} in ${listing.region}: ${listing.title}`,
       body: truncate(listing.description, 160),
       route: `/listings/${listing.id}`,
+      topic: "PROPERTY",
     };
   }
 
@@ -206,18 +226,21 @@ const TRAVEL_TIPS: Array<Omit<CuratedBriefItem, "id"> & { id: string }> = [
     title: "Arriving at Kotoka (ACC) this week? Here's how to book a vetted driver safely.",
     body: "Compare verified transport options before you travel.",
     route: "/itinerary",
+    topic: "TRAVEL",
   },
   {
     id: "tip:packing",
     title: "Packing for Ghana this week? Build a smarter itinerary with vetted stops.",
     body: "Open the itinerary planner to map your route.",
     route: "/itinerary",
+    topic: "TRAVEL",
   },
   {
     id: "tip:diaspora",
     title: "New to the diaspora? Meet members near you and settle in faster.",
     body: "Browse members near you and say hello.",
     route: "/dating/discovery",
+    topic: "DATING",
   },
 ];
 
@@ -239,7 +262,8 @@ function isCuratedItem(value: unknown): value is CuratedBriefItem {
     typeof item.title === "string" &&
     typeof item.body === "string" &&
     typeof item.route === "string" &&
-    (typeof item.imageUrl === "undefined" || typeof item.imageUrl === "string")
+    (typeof item.imageUrl === "undefined" || typeof item.imageUrl === "string") &&
+    (typeof item.topic === "undefined" || isBriefTopic(item.topic))
   );
 }
 
@@ -268,6 +292,7 @@ export async function buildCuratedBriefItems(
       title: `${destination.name}, ${destination.region} — ${theme.label} pick`,
       body: truncate(destination.description, 160),
       route: "/itinerary",
+      topic: SITE_CATEGORY_TOPIC[destination.category] ?? "TRAVEL",
       ...(destination.imageUrl ? { imageUrl: destination.imageUrl } : {}),
     });
   }
@@ -288,18 +313,21 @@ function legacyFallback(): CuratedBriefItem[] {
       title: "3 hidden heritage spots in Nkonya Tepo, Cape Coast & Volta worth a weekend trip",
       body: "Open the directory/itinerary tab to plan a weekend route.",
       route: "/itinerary",
+      topic: "TRAVEL",
     },
     {
       id: "evergreen:acc-driver",
       title: "Arriving at Kotoka (ACC)? Here's how to book a vetted driver safely.",
       body: "Compare verified transport options before you travel.",
       route: "/itinerary",
+      topic: "TRAVEL",
     },
     {
       id: "evergreen:diaspora-nearby",
       title: "New diaspora members joined near Accra this week — say hello or spark a casual date.",
       body: "Say hello or spark a casual date.",
       route: "/dating/discovery",
+      topic: "DATING",
     },
   ];
 }

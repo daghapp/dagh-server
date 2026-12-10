@@ -46,6 +46,7 @@ interface DeliveryRow {
   status: string;
   attemptCount: number;
   providerMessageId: string | null;
+  payload: unknown;
 }
 
 interface DeviceRow {
@@ -71,10 +72,30 @@ function announcementPayload(row: AnnouncementRow): PushPayload {
   });
 }
 
+/**
+ * Optional per-recipient payload builder. When provided, the fan-out asks it
+ * for a tailored payload per user (the Daily Brief is curated per member) and
+ * stores it on the delivery row. Returning null keeps the announcement payload.
+ */
+export type RecipientPayloadBuilder = (userId: string) => Promise<PushPayload | null>;
+
 function tokenForProvider(device: DeviceRow, provider: string): string | null {
   if (provider === "EXPO") return device.expoPushToken;
   if (provider === "FCM") return device.fcmToken;
   return null;
+}
+
+/**
+ * The payload to send for one delivery row: the per-recipient override when the
+ * fan-out stored one (curated Daily Brief), otherwise the announcement payload.
+ */
+function payloadForRow(row: DeliveryRow, fallback: PushPayload): PushPayload {
+  const override = row.payload;
+  if (!override || typeof override !== "object" || Array.isArray(override)) return fallback;
+  const entries = Object.entries(override as Record<string, unknown>).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string",
+  );
+  return entries.length > 0 ? Object.fromEntries(entries) : fallback;
 }
 
 async function invalidateDeviceToken(deviceId: string, provider: PushProvider): Promise<void> {
@@ -233,6 +254,7 @@ export async function previewAnnouncementAudience(
  */
 export async function enqueueAnnouncement(
   announcementId: string,
+  buildRecipientPayload?: RecipientPayloadBuilder,
 ): Promise<{ recipientCount: number; deviceCount: number; skippedCount: number }> {
   const announcement = await prisma.announcement.findUnique({ where: { id: announcementId } });
   if (!announcement) throw new Error("Announcement not found");
@@ -244,6 +266,8 @@ export async function enqueueAnnouncement(
 
   const payload = announcementPayload(announcement);
   const recipients = new Set<string>();
+  // Personalized payloads are computed once per user, not once per device.
+  const payloadByUser = new Map<string, PushPayload | null>();
   let deviceCount = 0;
   let skippedCount = 0;
   let cursor: string | undefined;
@@ -274,6 +298,7 @@ export async function enqueueAnnouncement(
       userId: string;
       deviceId: string;
       provider: string;
+      payload?: Prisma.InputJsonValue;
     }> = [];
 
     for (const device of devices) {
@@ -289,11 +314,20 @@ export async function enqueueAnnouncement(
         continue;
       }
 
+      let recipientPayload: PushPayload | null = null;
+      if (buildRecipientPayload) {
+        if (!payloadByUser.has(device.userId)) {
+          payloadByUser.set(device.userId, await buildRecipientPayload(device.userId));
+        }
+        recipientPayload = payloadByUser.get(device.userId) ?? null;
+      }
+
       deliveries.push({
         announcementId,
         userId: device.userId,
         deviceId: device.id,
         provider: target.provider,
+        ...(recipientPayload ? { payload: recipientPayload } : {}),
       });
       recipients.add(device.userId);
       deviceCount += 1;
@@ -412,7 +446,9 @@ async function sendExpoRows(
 
   for (let start = 0; start < ready.length; start += EXPO_CHUNK_SIZE) {
     const chunk = ready.slice(start, start + EXPO_CHUNK_SIZE);
-    const messages = chunk.map((item) => buildExpoMessage(item.token, payload));
+    const messages = chunk.map((item) =>
+      buildExpoMessage(item.token, payloadForRow(item.row, payload)),
+    );
 
     let tickets;
     try {
@@ -483,7 +519,7 @@ async function sendFcmRows(
     }
 
     try {
-      const messageId = await messaging.send(buildFcmMessage(token, payload));
+      const messageId = await messaging.send(buildFcmMessage(token, payloadForRow(row, payload)));
       await updateDelivery(row.id, {
         status: "SENT",
         providerMessageId: messageId,

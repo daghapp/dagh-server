@@ -214,7 +214,9 @@ describe("daily brief rotating fallback", () => {
     expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
     expect(prismaMock.announcement.create.mock.calls[0][0].data.category).toBe("DAILY_BRIEF");
     expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
-    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
+    expect(enqueueMock.mock.calls[0][0]).toBe("ann-1");
+    // Structured items enable per-member curation, so a payload builder is passed.
+    expect(typeof enqueueMock.mock.calls[0][1]).toBe("function");
   });
 
   it("only claims Accra members with a recently refreshed location", async () => {
@@ -254,7 +256,7 @@ describe("daily brief activity summary", () => {
     expect(prismaMock.dailyBrief.upsert.mock.calls[0][0].create.sourceIds).toEqual(["post-1"]);
     expect(prismaMock.announcement.create).toHaveBeenCalledTimes(1);
     expect(prismaMock.announcement.create.mock.calls[0][0].data.route).toBe("/briefs/latest");
-    expect(enqueueMock).toHaveBeenCalledWith("ann-1");
+    expect(enqueueMock.mock.calls[0][0]).toBe("ann-1");
   });
 
   it("ranks richer content types first and links each item", async () => {

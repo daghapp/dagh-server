@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/index.js";
 import { ok, fail } from "../../helpers/response.js";
 import { sendTestPushToUser } from "../../helpers/pushNotifications.js";
+import { BRIEF_TOPICS } from "../daily-brief/brief-topics.js";
 import { deviceTokenPatch } from "./deviceTokenPatch.js";
 
 /**
@@ -206,6 +207,57 @@ export const updateNotificationPreferences = async (req: Request, res: Response)
   } catch (error) {
     console.error("[Devices] updateNotificationPreferences error:", error);
     return fail(res, 500, "Failed to update notification preferences");
+  }
+};
+
+/**
+ * Get Daily Brief topic preferences for the authenticated user. An empty
+ * `topics` list means no explicit choice: the brief ranks by implicit signals.
+ */
+export const getBriefPreferences = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const preference = await prisma.briefPreference.findUnique({ where: { userId } });
+    return ok(res, { topics: preference?.topics ?? [] });
+  } catch (error) {
+    console.error("[Devices] getBriefPreferences error:", error);
+    return fail(res, 500, "Failed to fetch brief preferences");
+  }
+};
+
+/**
+ * Replace the set of topics the Daily Brief should favour. Sending an empty
+ * array clears the explicit choice and reverts to implicit ranking.
+ */
+export const updateBriefPreferences = async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const { topics } = req.body ?? {};
+
+    if (!Array.isArray(topics)) {
+      return fail(res, 400, "topics must be an array");
+    }
+
+    const allowed = new Set(BRIEF_TOPICS as readonly string[]);
+    const invalid = topics.filter(
+      (topic: unknown) => typeof topic !== "string" || !allowed.has(topic),
+    );
+    if (invalid.length > 0) {
+      return fail(res, 400, `Unknown brief topic(s): ${invalid.join(", ")}`);
+    }
+
+    const unique = Array.from(new Set(topics as string[]));
+
+    const preference = await prisma.briefPreference.upsert({
+      where: { userId },
+      update: { topics: unique as never },
+      create: { userId, topics: unique as never },
+    });
+
+    return ok(res, { topics: preference.topics }, "Brief preferences updated");
+  } catch (error) {
+    console.error("[Devices] updateBriefPreferences error:", error);
+    return fail(res, 500, "Failed to update brief preferences");
   }
 };
 

@@ -1,12 +1,14 @@
 import { prisma } from "../../config/index.js";
 import axios from "axios";
 import { enqueueAnnouncement } from "../../services/announcement.service.js";
+import { buildAnnouncementPayload, type PushPayload } from "../../helpers/pushPayload.js";
 import {
   buildCuratedBriefItems,
   themeForDay,
   type BriefTheme,
   type CuratedBriefItem,
 } from "./curated-content.js";
+import { isBriefTopic, rankBySignals, type BriefSignals, type BriefTopic } from "./brief-topics.js";
 
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +41,15 @@ const KIND_ROUTE: Record<SourceKind, (id: string) => string> = {
   listing: (id) => `/listings/${id}`,
   comment: () => "/community",
   video: (id) => `/community/videos/${id}`,
+};
+
+/** Which brief topic each content kind feeds. */
+const KIND_TOPIC: Record<SourceKind, BriefTopic> = {
+  post: "COMMUNITY",
+  video: "COMMUNITY",
+  thread: "COMMUNITY",
+  comment: "COMMUNITY",
+  listing: "PROPERTY",
 };
 
 function truncate(value: string | null | undefined, max: number): string {
@@ -133,6 +144,7 @@ function toActivityItem(source: BriefSource): CuratedBriefItem {
     title,
     body: truncate(source.body, 160),
     route: KIND_ROUTE[source.kind](source.id),
+    topic: KIND_TOPIC[source.kind],
   };
 }
 
@@ -201,7 +213,76 @@ export async function generateSummary(
   return { title: themeTitle(date, theme), summary, items };
 }
 
-async function announceBrief(title: string, summary: string) {
+function itemTopic(item: CuratedBriefItem): BriefTopic {
+  return item.topic && isBriefTopic(item.topic) ? item.topic : "COMMUNITY";
+}
+
+/** Collapse a ranked item list into the bullet summary shown in the push. */
+function personalizedSummary(items: CuratedBriefItem[], fallback: string): string {
+  if (items.length === 0) return fallback;
+  return `Today's highlights:\n${items.map((item) => `- ${item.title}`).join("\n")}`;
+}
+
+/**
+ * Build one member's Daily Brief push payload: re-rank the shared items by
+ * their explicit topics and implicit signals, then keep the top few.
+ */
+function buildPersonalizedPayload(
+  announcement: { id: string; category: string; route: string | null },
+  items: CuratedBriefItem[],
+  fallbackBody: string,
+  signals: BriefSignals,
+): PushPayload {
+  const ranked = rankBySignals(
+    items.map((item) => ({ item, topic: itemTopic(item) })),
+    signals,
+  )
+    .slice(0, 3)
+    .map((entry) => entry.item);
+
+  return buildAnnouncementPayload({
+    id: announcement.id,
+    title: "Your Daily Brief",
+    body: personalizedSummary(ranked, fallbackBody),
+    category: announcement.category,
+    route: announcement.route,
+  });
+}
+
+/** Load the signals used to curate one member's brief. */
+async function loadBriefSignals(userId: string): Promise<BriefSignals> {
+  const [preference, dating, discovery, tour, subscription] = await Promise.all([
+    prisma.briefPreference.findUnique({ where: { userId }, select: { topics: true } }),
+    prisma.datingProfile.findUnique({ where: { userId }, select: { interests: true } }),
+    prisma.discoveryPreference.findUnique({
+      where: { userId },
+      select: { locationName: true, locationUpdatedAt: true },
+    }),
+    prisma.tourRequest.findFirst({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      select: { relocationInterest: true, casualDatingInterest: true, companionInterest: true },
+    }),
+    prisma.userSubscription.findUnique({ where: { userId }, select: { tierCode: true } }),
+  ]);
+
+  const locationFresh =
+    discovery?.locationName &&
+    discovery.locationUpdatedAt &&
+    Date.now() - discovery.locationUpdatedAt.getTime() <= 30 * 24 * 60 * 60 * 1000;
+
+  return {
+    topics: (preference?.topics ?? []).filter(isBriefTopic),
+    interests: (dating?.interests ?? []).map((interest) => interest.toLowerCase()),
+    locationName: locationFresh ? discovery!.locationName : null,
+    relocationInterest: tour?.relocationInterest ?? false,
+    casualDatingInterest: tour?.casualDatingInterest ?? false,
+    companionInterest: tour?.companionInterest ?? false,
+    tierCode: subscription?.tierCode ?? "FREE",
+  };
+}
+
+async function announceBrief(title: string, summary: string, items: CuratedBriefItem[] = []) {
   const ann = await prisma.announcement.create({
     data: {
       title,
@@ -213,7 +294,23 @@ async function announceBrief(title: string, summary: string) {
       route: DAILY_BRIEF_ROUTE,
     },
   });
-  await enqueueAnnouncement(ann.id);
+
+  // Without structured items there is nothing to curate per member, so fall
+  // back to the single shared brief.
+  if (items.length === 0) {
+    await enqueueAnnouncement(ann.id);
+    return;
+  }
+
+  await enqueueAnnouncement(ann.id, async (userId) => {
+    try {
+      const signals = await loadBriefSignals(userId);
+      return buildPersonalizedPayload(ann, items, summary, signals);
+    } catch (error) {
+      console.error(`[daily-brief] personalization failed for ${userId}:`, error);
+      return null;
+    }
+  });
 }
 
 export async function runDailyBrief(date?: Date) {
@@ -256,7 +353,7 @@ export async function runDailyBrief(date?: Date) {
     },
   });
   try {
-    await announceBrief(title, summary);
+    await announceBrief(title, summary, items);
   } catch {
     return brief;
   }
@@ -269,7 +366,8 @@ export async function publishBrief(id: string) {
     data: { status: "PUBLISHED", publishedAt: new Date() },
   });
   try {
-    await announceBrief(brief.title, brief.summary);
+    const items = Array.isArray(brief.items) ? (brief.items as CuratedBriefItem[]) : [];
+    await announceBrief(brief.title, brief.summary, items);
   } catch {
     return brief;
   }

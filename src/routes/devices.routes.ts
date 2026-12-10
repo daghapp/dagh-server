@@ -8,6 +8,8 @@ import {
   sendTestPush,
   getNotificationPreferences,
   updateNotificationPreferences,
+  getBriefPreferences,
+  updateBriefPreferences,
   getUserEncryptionKeys,
 } from "../modules/devices/devices.controller.js";
 
@@ -144,6 +146,49 @@ router.get("/notifications/preferences", getNotificationPreferences);
  *         description: Internal server error
  */
 router.patch("/notifications/preferences", updateNotificationPreferences);
+
+/**
+ * @swagger
+ * /devices/brief/preferences:
+ *   get:
+ *     summary: Get Daily Brief topic preferences
+ *     tags: [Devices]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Topics (empty means no explicit choice)
+ *       500:
+ *         description: Internal server error
+ *   patch:
+ *     summary: Replace Daily Brief topic preferences
+ *     tags: [Devices]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - topics
+ *             properties:
+ *               topics:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                   enum: [TRAVEL, DATING, COMMUNITY, PROPERTY, EVENTS]
+ *     responses:
+ *       200:
+ *         description: Brief preferences updated
+ *       400:
+ *         description: Invalid input
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/brief/preferences", getBriefPreferences);
+router.patch("/brief/preferences", updateBriefPreferences);
 
 /**
  * @swagger

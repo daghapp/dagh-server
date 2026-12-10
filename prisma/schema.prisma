@@ -110,6 +110,7 @@ model User {
   swipesReceived          UserSwipe[]                 @relation("SwipeTarget")
   discoveryPreference     DiscoveryPreference?
   notificationPreferences UserNotificationPreference?
+  briefPreference         BriefPreference?
   contactSyncConsent      ContactSyncConsent?
   contactMatches          ContactMatch[]                @relation("ContactMatchOwner")
   matchedByContacts       ContactMatch[]                @relation("ContactMatchMatched")
@@ -228,6 +229,29 @@ model UserNotificationPreference {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_notification_preferences")
+}
+
+/// Topics a member wants in their Daily Brief. An empty `topics` list means
+/// "no explicit choice" and the brief falls back to ranking everything by the
+/// user's implicit signals (dating interests, location, tour intent, tier).
+enum BriefTopic {
+  TRAVEL
+  DATING
+  COMMUNITY
+  PROPERTY
+  EVENTS
+}
+
+model BriefPreference {
+  id        String       @id @default(uuid())
+  userId    String       @unique
+  topics    BriefTopic[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("brief_preferences")
 }
 
 // Phase 3.1 — Enhanced with planId, tierCode, and memberCode for the membership tiers system
@@ -2568,6 +2592,10 @@ model AnnouncementDelivery {
   attemptCount      Int       @default(0)
   providerMessageId String?
   errorCode         String?
+  // Per-recipient payload override. The Daily Brief is curated per member, so
+  // each delivery can carry its own title/body instead of the announcement's.
+  // NULL means "use the announcement payload" (all other broadcasts).
+  payload           Json?
   availableAt       DateTime  @default(now())
   sentAt            DateTime?
   receiptsFetchedAt DateTime?
