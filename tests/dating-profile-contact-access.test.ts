@@ -89,7 +89,11 @@ describe("GET /dating/profile/:userId contact access", () => {
     await getDatingProfileById(makeReq(), res as never);
 
     expect(res.statusCode).toBe(403);
-    expect((res.body as { success: boolean }).success).toBe(false);
+    const body = res.body as { success: boolean; error: string; details?: { code: string } };
+    expect(body.success).toBe(false);
+    expect(body.error).toContain("different gender");
+    expect(body.error).toContain("also male");
+    expect(body.details?.code).toBe("DATING_GENDER_MISMATCH");
   });
 
   it("rejects a same-gender profile that is not a synced contact", async () => {
@@ -99,6 +103,22 @@ describe("GET /dating/profile/:userId contact access", () => {
     await getDatingProfileById(makeReq(), res as never);
 
     expect(res.statusCode).toBe(403);
+    const body = res.body as { error: string; details?: { code: string } };
+    expect(body.error).toContain("different gender");
+    expect(body.details?.code).toBe("DATING_GENDER_MISMATCH");
+  });
+
+  it("keeps the block case generic so it never reveals a block", async () => {
+    prismaMock.userBlock.findFirst.mockResolvedValue({ id: "block" });
+    prismaMock.datingProfile.findUnique.mockResolvedValue(datingProfile("FEMALE"));
+
+    const res = makeRes();
+    await getDatingProfileById(makeReq(), res as never);
+
+    expect(res.statusCode).toBe(403);
+    const body = res.body as { error: string; details?: { code: string } };
+    expect(body.error).toBe("Couldn't load profile.");
+    expect(body.details?.code).toBe("PROFILE_UNAVAILABLE");
   });
 
   it("returns a basic fallback card for a contact without a dating profile", async () => {

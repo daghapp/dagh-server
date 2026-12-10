@@ -319,7 +319,12 @@ router.get("/profile/status", getDatingProfileStatus);
  *       200:
  *         description: The public dating profile, or a basic contact fallback profile
  *       403:
- *         description: Couldn't load profile (blocked or same-gender)
+ *         description: |
+ *           Profile not viewable. Same-gender (or unmatchable-gender) views
+ *           return a specific explanation with `details.code:
+ *           "DATING_GENDER_MISMATCH"`. Blocked views stay generic
+ *           ("Couldn't load profile.") with `details.code: "PROFILE_UNAVAILABLE"`
+ *           so block status is never revealed.
  *       404:
  *         description: Profile not found
  *       500:

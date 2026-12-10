@@ -4,6 +4,7 @@ import { ok, created, fail } from "../../helpers/response.js";
 import { resolveDatingProfileStatus } from "../../helpers/dating-profile-status.js";
 import {
   canDatingInteract,
+  datingGenderBlockMessage,
   normalizeGender,
   oppositeGenderPreference,
 } from "../../helpers/dating-gender.js";
@@ -288,7 +289,7 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
     ]);
 
     if (block) {
-      return fail(res, 403, "Couldn't load profile.");
+      return fail(res, 403, "Couldn't load profile.", { code: "PROFILE_UNAVAILABLE" });
     }
 
     const profile = await prisma.datingProfile.findUnique({
@@ -315,7 +316,12 @@ export const getDatingProfileById = async (req: Request, res: Response) => {
       }
       // Dating profiles stay gender-gated even for synced contacts, so the
       // "People You May Know" list can never expose a same-gender dating profile.
-      return fail(res, 403, "Couldn't load profile.");
+      // Explain the actual reason instead of a generic failure.
+      return fail(res, 403, datingGenderBlockMessage(viewer?.gender, profile.user.gender), {
+        code: "DATING_GENDER_MISMATCH",
+        viewerGender: viewer?.gender ?? null,
+        targetGender: profile.user.gender ?? null,
+      });
     }
 
     // No dating profile: a synced contact still gets a basic account card.
@@ -579,7 +585,11 @@ export const getDatingProfileByName = async (req: Request, res: Response) => {
     }
 
     if (!canDatingInteract(viewer?.gender, user.gender)) {
-      return fail(res, 403, "Couldn't load profile.");
+      return fail(res, 403, datingGenderBlockMessage(viewer?.gender, user.gender), {
+        code: "DATING_GENDER_MISMATCH",
+        viewerGender: viewer?.gender ?? null,
+        targetGender: user.gender ?? null,
+      });
     }
 
     const block = await prisma.userBlock.findFirst({
@@ -592,7 +602,7 @@ export const getDatingProfileByName = async (req: Request, res: Response) => {
     });
 
     if (block) {
-      return fail(res, 403, "Couldn't load profile.");
+      return fail(res, 403, "Couldn't load profile.", { code: "PROFILE_UNAVAILABLE" });
     }
 
     const profile = await prisma.datingProfile.findUnique({

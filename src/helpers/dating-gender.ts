@@ -48,3 +48,43 @@ export function canDatingInteract(
   const target = normalizeGender(targetGender);
   return target !== null && allowed.includes(target);
 }
+
+/**
+ * Human-readable reason a profile view was refused on gender grounds.
+ *
+ * Dating only matches opposite genders, so a view is refused either because the
+ * two people are the same gender or because one side's gender is not a matchable
+ * value (unset, non-binary, prefer not to say). The message names the actual
+ * cause so the app can tell the user why instead of a generic failure.
+ */
+export function datingGenderBlockMessage(
+  viewerGender: string | null | undefined,
+  targetGender: string | null | undefined,
+): string {
+  const viewer = normalizeGender(viewerGender);
+  const target = normalizeGender(targetGender);
+
+  if (viewer && target && viewer === target) {
+    if (viewer === "MALE") {
+      return "You can only view dating profiles of people of a different gender. This member is also male.";
+    }
+    if (viewer === "FEMALE") {
+      return "You can only view dating profiles of people of a different gender. This member is also female.";
+    }
+    return "You can only view dating profiles of people of a different gender. You and this member share the same gender.";
+  }
+
+  if (!target) {
+    return "This member's gender isn't available, so their dating profile can't be shown.";
+  }
+
+  if (!viewer) {
+    return "Set your gender in your profile to view dating profiles.";
+  }
+
+  if (target !== "MALE" && target !== "FEMALE") {
+    return "This member's gender isn't one that can be matched on dating, so their profile can't be shown.";
+  }
+
+  return "You can only view dating profiles of people of a different gender.";
+}

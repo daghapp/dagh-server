@@ -195,7 +195,10 @@ Authorization: Bearer <token>
 
 **Response (400):** Name is required or empty
 **Response (404):** User not found or profile not created
-**Response (403):** Couldn't load profile (blocked or same gender)
+**Response (403):** Profile not viewable. A gender mismatch returns a specific
+message (e.g. "…This member is also male.") with `details.code:
+"DATING_GENDER_MISMATCH"`; a block returns the generic "Couldn't load profile."
+with `details.code: "PROFILE_UNAVAILABLE"` so block status is never revealed.
 
 **Implementation:**
 
