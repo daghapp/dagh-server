@@ -30,8 +30,8 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "Axim and Fort Santo Antonio": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,4.8667,-2.2333,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Fort_Saint_Anthony_in_Axim%2C_Western_Region%2C_Ghana.jpg/1280px-Fort_Saint_Anthony_in_Axim%2C_Western_Region%2C_Ghana.jpg",
+    credit: "Jesuraj Alakassery / CC BY-SA 4.0",
   },
   "Bojo Beach": {
     url: "https://upload.wikimedia.org/wikipedia/commons/8/80/Bojo_Beach_Ghana.jpg",
@@ -58,24 +58,24 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "Bonwire Kente Weaving Village": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,6.8,-1.4667,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Bonwire_man_weaving.jpg/1280px-Bonwire_man_weaving.jpg",
+    credit: "Sadads / CC BY-SA 4.0",
   },
   "Breast Mountain": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,8.35112,0.53863,1600x1000.png",
     credit: "Wikimedia Maps",
   },
   "Brenu Akyinim Beach": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,5.0833,-1.3667,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://upload.wikimedia.org/wikipedia/commons/5/52/Brenu-Elmina_beachfront.jpg",
+    credit: "Kobebigs / CC BY-SA 3.0",
   },
   "Buabeng-Fiema Monkey Sanctuary": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,8.3,-1.7,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Cercopithecus_mona%2C_Boabeng_Fiema%2C_Monkey_Sanctuary%2C_Ghana.JPG/1280px-Cercopithecus_mona%2C_Boabeng_Fiema%2C_Monkey_Sanctuary%2C_Ghana.JPG",
+    credit: "AlexisENVN / CC BY-SA 3.0",
   },
   "Buoyem Caves and Bats Colony": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,7.7667,-1.75,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Rocks_in_Buoyem.jpg/1280px-Rocks_in_Buoyem.jpg",
+    credit: "Muniruwoods / CC BY-SA 4.0",
   },
   "Busia Mausoleum": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,7.5833,-2.5167,1600x1000.png",
@@ -106,8 +106,8 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "Digya National Park": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,7.5833,-0.5833,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Plant_at_Digya_National_Park.jpg/1280px-Plant_at_Digya_National_Park.jpg",
+    credit: "Knowledge and philosophy / CC BY-SA 4.0",
   },
   "Dondoli Mosque": {
     url: "https://upload.wikimedia.org/wikipedia/commons/3/31/Dondoli_Central_Mosque.png",
@@ -134,16 +134,16 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Chapman-Nyaho George / BY-SA",
   },
   "Fort San Sebastian, Shama": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,5,-1.6333,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Fort_St._Sebastian_%28Shama%2C_Ghana_2013%29.jpg/1280px-Fort_St._Sebastian_%28Shama%2C_Ghana_2013%29.jpg",
+    credit: "Maarten van der Bent / CC BY-SA 2.0",
   },
   "Fort St. Jago": {
     url: "https://upload.wikimedia.org/wikipedia/commons/7/7d/Fort_st_jago_elmina_ghana.jpg",
     credit: "D-Stanley / BY",
   },
   "Gbelle Game Reserve": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,10,-2.3,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/Wiki_Loves_Earth_Ghana_team_at_Gbele_Resource_Reserve.jpg/1280px-Wiki_Loves_Earth_Ghana_team_at_Gbele_Resource_Reserve.jpg",
+    credit: "Knowledge and philosophy / CC0",
   },
   "Gushegu Local Textile Centre": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,9.9167,-0.2167,1600x1000.png",
@@ -154,24 +154,24 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "Hans Cottage Botel": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,5.15,-1.2833,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Hans_Cottage_Botel_scenery.jpg/1280px-Hans_Cottage_Botel_scenery.jpg",
+    credit: "Nanakwafoa / CC BY-SA 4.0",
   },
   "Ho and Asogli Cultural Route": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,6.6,0.4667,1600x1000.png",
     credit: "Wikimedia Maps",
   },
   "Independence Square and Black Star Gate": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,5.5478,-0.1922,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Black_Star_Gate_located_in_Accra.jpg/1280px-Black_Star_Gate_located_in_Accra.jpg",
+    credit: "Uprising Man / CC BY-SA 4.0",
   },
   "Jaagbo Sacred Grove and Shrine": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,9.4,-0.9,1600x1000.png",
     credit: "Wikimedia Maps",
   },
   "Kpetoe Kente Weaving Village": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,6.3,0.6833,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://upload.wikimedia.org/wikipedia/commons/c/c9/Kpetoee.jpg",
+    credit: "JY midey / CC BY-SA 4.0",
   },
   "Krobo Beads Market": {
     url: "https://upload.wikimedia.org/wikipedia/commons/5/5a/Krobo_Central_Market.jpg",
@@ -222,8 +222,8 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "NaJeringa Historic Slave Wall": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,10.5333,-0.3667,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/A_pillar_that_used_to_hold_the_Naa_Jeringa_wall_in_Nalerigu.jpg/1280px-A_pillar_that_used_to_hold_the_Naa_Jeringa_wall_in_Nalerigu.jpg",
+    credit: "Shahadusadik / CC BY-SA 4.0",
   },
   "Navrongo Cathedral": {
     url: "https://upload.wikimedia.org/wikipedia/commons/f/f3/Navrongo_Cathedral_outside_01.JPG",
@@ -234,8 +234,8 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "Ntonso Adinkra Craft Village": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,6.7833,-1.5333,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Adinkra_printing.jpg/1280px-Adinkra_printing.jpg",
+    credit: "ZSM / CC BY 3.0",
   },
   "Nwoase Ostrich Farm": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,7.6,-2.5,1600x1000.png",
@@ -254,24 +254,24 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Commons",
   },
   "Princess Town Beach": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,5.15,-1.5,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Blick_auf_Princess_Town.JPG/1280px-Blick_auf_Princess_Town.JPG",
+    credit: "Obruni / CC BY 3.0",
   },
   "Salaga Slave Well and Market": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,8.55,-0.5167,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://upload.wikimedia.org/wikipedia/commons/3/38/Salaga_Slave_Wells_and_Baths_in_Savannah_Region_of_Ghana_01.jpg",
+    credit: "Sir Amugi / CC BY-SA 4.0",
   },
   "Sankana Caves": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,10.2,-2.4,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Refuge_of_Sankana.jpg/1280px-Refuge_of_Sankana.jpg",
+    credit: "Vision L1 / CC BY-SA 4.0",
   },
   "Sefwi-Wiawso Traditional Palace": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,6.5,-2.5,1600x1000.png",
     credit: "Wikimedia Maps",
   },
   "Sirigu Art and Pottery Village": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,10.95,-1,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Kofi_Annan_statue_at_Sirigu_pottery_and_art.jpg/1280px-Kofi_Annan_statue_at_Sirigu_pottery_and_art.jpg",
+    credit: "Issahiddris / CC BY-SA 4.0",
   },
   "Sonyo Eco-Village": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,9.6,-1.9,1600x1000.png",
@@ -298,8 +298,8 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "IITA Image Library / BY-NC",
   },
   "Volta Lake and Adome Bridge": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,6.35,0.05,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Adome_Bridge%2C_Ghana.jpg/1280px-Adome_Bridge%2C_Ghana.jpg",
+    credit: "GhanaLiFe / CC BY-SA 4.0",
   },
   "W.E.B. Du Bois Memorial Centre": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,5.57,-0.19,1600x1000.png",
@@ -314,15 +314,15 @@ export const uniqueSiteImages: Record<string, SiteImageDetail> = {
     credit: "Wikimedia Maps",
   },
   "White Volta and Red Volta Confluence": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,10.55,-0.45,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://upload.wikimedia.org/wikipedia/commons/7/7a/White_Volta_River.jpg",
+    credit: "Ibrahim Achiri / CC BY-SA 4.0",
   },
   "Wurobo Ancestral Caves": {
     url: "https://maps.wikimedia.org/img/osm-intl,11,7.75,-2.55,1600x1000.png",
     credit: "Wikimedia Maps",
   },
   "Yendi Heritage Sites": {
-    url: "https://maps.wikimedia.org/img/osm-intl,11,9.45,-0.0167,1600x1000.png",
-    credit: "Wikimedia Maps",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Gbewaa_palace_in_Yendi.jpg/1280px-Gbewaa_palace_in_Yendi.jpg",
+    credit: "Shahadusadik / CC BY-SA 4.0",
   },
 };
