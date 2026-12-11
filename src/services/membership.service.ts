@@ -24,7 +24,7 @@ import {
 
 // Generates a random member code in the format "89345-SGF" and checks uniqueness in the DB.
 // Retries up to 5 times on collision before throwing.
-async function generateUniqueMemberCode(): Promise<string> {
+export async function generateUniqueMemberCode(): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const digits = Math.floor(10000 + Math.random() * 90000).toString();
     const letters = Array.from({ length: 3 }, () =>
@@ -73,6 +73,22 @@ export async function subscribeToPlan(
       success: false,
       code: "SUBSCRIPTION_ALREADY_ACTIVE",
       message: "User already has the requested active plan",
+    };
+  }
+
+  // An App Store subscription is owned by Apple: only Apple can renew, change
+  // or cancel it. Opening a Hubtel checkout here would overwrite the row while
+  // Apple keeps charging the user.
+  if (
+    existingSub?.appleOriginalTransactionId &&
+    existingSub.status === SubscriptionStatus.ACTIVE &&
+    (!existingSub.endDate || existingSub.endDate > new Date())
+  ) {
+    return {
+      success: false,
+      code: "SUBSCRIPTION_MANAGED_BY_APP_STORE",
+      message:
+        "Your membership is managed by the App Store. Change or cancel it in your Apple ID subscription settings.",
     };
   }
 
@@ -352,6 +368,15 @@ export async function cancelSubscription(userId: string) {
     };
   }
 
+  if (subscription.appleOriginalTransactionId) {
+    return {
+      success: false,
+      code: "MANAGE_IN_APP_STORE",
+      message:
+        "This subscription is managed by the App Store. Cancel it in your Apple ID subscription settings.",
+    };
+  }
+
   if (
     subscription.status !== SubscriptionStatus.ACTIVE &&
     subscription.status !== SubscriptionStatus.PAYMENT_PENDING
@@ -408,6 +433,8 @@ export async function renewSubscriptions(): Promise<number> {
       status: SubscriptionStatus.ACTIVE,
       autoRenew: true,
       endDate: { lte: now },
+      // App Store subscriptions renew through Apple's notifications, not here.
+      appleOriginalTransactionId: null,
     },
     include: { plan: true },
   });

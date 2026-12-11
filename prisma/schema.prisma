@@ -94,6 +94,9 @@ model User {
   adminActivityLogs AdminActivityLog[]
   adminProfile      AdminProfile?
 
+  // App Store (StoreKit 2) transactions that entitled this account
+  appleIapTransactions AppleIapTransaction[]
+
   // Admin-controlled complimentary access (comped/waived membership)
   accessGrants        SubscriptionAccessGrant[] @relation("AccessGrantSubject")
   accessGrantsIssued  SubscriptionAccessGrant[] @relation("AccessGrantIssuer")
@@ -269,10 +272,48 @@ model UserSubscription {
   updatedAt       DateTime                 @updatedAt
   billingHistory  BillingHistory[]
   supportRequests PrioritySupportRequest[]
+  /// Set while this subscription is entitled by an App Store transaction.
+  /// Apple owns renewal/cancellation for these rows, so the server must not
+  /// renew or cancel them itself.
+  appleOriginalTransactionId String?
   user            User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan            MembershipPlan?          @relation(fields: [planId], references: [id])
 
   @@map("user_subscriptions")
+}
+
+// App Store (StoreKit 2) transaction ledger. One row per signed transaction,
+// keyed by Apple's transactionId; originalTransactionId groups a subscription's
+// renewals. Deliberately separate from Payment: App Store purchases never touch
+// the Hubtel gateway, and keeping them apart stops the pending-payment cron from
+// reconciling them against Hubtel.
+model AppleIapTransaction {
+  id                    String    @id @default(uuid())
+  transactionId         String    @unique
+  originalTransactionId String
+  userId                String
+  planId                String?
+  productId             String
+  /// Apple's environment for the transaction: "Production" or "Sandbox".
+  environment           String
+  /// ACTIVE, EXPIRED, CANCELLED or REFUNDED, mirrored from Apple's latest event.
+  status                String    @default("ACTIVE")
+  purchaseDate          DateTime?
+  expiresDate           DateTime?
+  revocationDate        DateTime?
+  /// Apple's signedDate for the payload, used to ignore out-of-order events.
+  signedDate            DateTime?
+  price                 Int?
+  currency              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan MembershipPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([originalTransactionId])
+  @@index([userId])
+  @@map("apple_iap_transactions")
 }
 
 // Admin-controlled complimentary access. Lets an admin comp a specific user
@@ -2140,9 +2181,13 @@ model MembershipPlan {
   features      String[] // Array of feature descriptions rendered as a bullet list
   isMostPopular Boolean            @default(false) // Highlighted as "Most Popular" on the frontend
   isActive      Boolean            @default(true)
+  /// App Store product identifier (StoreKit) that grants this plan. Null means
+  /// the tier cannot be bought through Apple In-App Purchase.
+  appleProductId String?          @unique
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   subscriptions UserSubscription[]
+  appleTransactions AppleIapTransaction[]
 
   @@map("membership_plans")
 }

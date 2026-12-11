@@ -7,7 +7,12 @@ import { MembershipController } from "../modules/membership/membership.controlle
 import { validate } from "../middleware/validation.js";
 import protectedRoute from "../middleware/protected.js";
 import verifyHubtelCallback from "../middleware/hubtel-callback.js";
-import { subscribeMembershipSchema, prioritySupportSchema } from "../validator/index.js";
+import {
+  subscribeMembershipSchema,
+  prioritySupportSchema,
+  appleVerifyPurchaseSchema,
+  appleServerNotificationSchema,
+} from "../validator/index.js";
 
 const router = express.Router();
 const controller = new MembershipController();
@@ -428,5 +433,83 @@ router.get("/payment/return", controller.paymentReturnBridge.bind(controller));
  *         description: Payment cancelled (no appUrl provided)
  */
 router.get("/payment/cancel", controller.paymentCancelBridge.bind(controller));
+
+/**
+ * @swagger
+ * /membership/apple/verify:
+ *   post:
+ *     summary: Verify a StoreKit 2 transaction and activate membership
+ *     description: |
+ *       The iOS app sends the signed transaction from StoreKit 2. The server
+ *       verifies Apple's JWS certificate chain and signature, checks the bundle
+ *       ID and environment, then activates the membership plan mapped to the
+ *       App Store product ID. Idempotent for replays of the same transaction.
+ *     tags: [Membership]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [signedTransaction]
+ *             properties:
+ *               signedTransaction:
+ *                 type: string
+ *                 description: StoreKit 2 `VerificationResult.jwsRepresentation`
+ *     responses:
+ *       200:
+ *         description: Purchase verified and membership activated
+ *       400:
+ *         description: Invalid Apple signature or payload
+ *       409:
+ *         description: Transaction belongs to another account, is expired, or was revoked
+ *       422:
+ *         description: App Store product is not mapped to a membership plan
+ *       503:
+ *         description: Apple IAP is not configured on this server
+ */
+router.post(
+  "/apple/verify",
+  protectedRoute,
+  validate(appleVerifyPurchaseSchema),
+  controller.verifyApplePurchase.bind(controller),
+);
+
+/**
+ * @swagger
+ * /membership/apple/notifications:
+ *   post:
+ *     summary: App Store Server Notifications V2 webhook
+ *     description: |
+ *       Receives Apple's signed notifications for renewals, expiries, refunds
+ *       and revocations. The payload is verified before any subscription state
+ *       is changed. Configure this URL in App Store Connect under
+ *       App Information > App Store Server Notifications.
+ *     tags: [Membership]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [signedPayload]
+ *             properties:
+ *               signedPayload:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Notification processed (or acknowledged as unknown/stale)
+ *       400:
+ *         description: Invalid Apple signature or payload
+ *       503:
+ *         description: Apple IAP is not configured on this server
+ */
+router.post(
+  "/apple/notifications",
+  validate(appleServerNotificationSchema),
+  controller.handleAppleNotification.bind(controller),
+);
 
 export { router };

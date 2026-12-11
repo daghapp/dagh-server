@@ -6,7 +6,7 @@ what still has to happen in the app, and an acceptance check.
 
 | #   | Finding                                           | Guideline                       | Backend                                                | App                                        | Blocking?          |
 | --- | ------------------------------------------------- | ------------------------------- | ------------------------------------------------------ | ------------------------------------------ | ------------------ |
-| 1   | Memberships sold through external Hubtel checkout | 3.1.1 (3.1.3(e) for tours/visa) | **Done** — iOS paid-tier gate                          | Hide/redirect iOS purchase or add StoreKit | Yes                |
+| 1   | Memberships sold through external Hubtel checkout | 3.1.1 (3.1.3(e) for tours/visa) | **Done** — iOS paid-tier gate + StoreKit 2 verification/notifications | Use StoreKit 2 or hide iOS purchase | Yes                |
 | 2   | Apple Sign In returns 503                         | 4.8                             | **Done** — inline `.p8` support; config still required | Keep Apple button visible                  | Yes, until env set |
 | 3   | OAuth-only users cannot delete account            | 5.1.1(v)                        | **Already compliant**                                  | Expose in-app delete                       | No                 |
 | 4   | 1024×1024 marketing icon has transparency         | 2.3.1 / ASC validation          | N/A (no assets in repo)                                | Re-export opaque PNG                       | Yes                |
@@ -78,8 +78,12 @@ Pick one:
    keeping the plans visible as informational, or route iOS users to a message
    that memberships are managed on the web. Free membership remains available.
 2. Implement StoreKit 2 for the paid tiers and verify the transaction
-   server-side before activating the subscription row. This is a new payment
-   path, not a flag flip.
+   server-side before activating the subscription row. **The backend half is
+   implemented**: `POST /membership/apple/verify` verifies the signed
+   transaction and activates the plan, and
+   `POST /membership/apple/notifications` handles renewals/refunds/expiries. The
+   app still has to purchase through StoreKit, set `appAccountToken`, and send
+   the JWS. See `docs/apple-iap.md`.
 3. Use Apple's External Purchase Link entitlement where the storefront permits
    it, then set `IOS_EXTERNAL_DIGITAL_PURCHASES=true` and document the reviewer
    path.
@@ -94,6 +98,10 @@ checkout — the gate is server-side, so a stale client will simply show an erro
 - The same request with `X-Client-Platform: android` (or web) reaches checkout.
 - `GET /membership/plans` and free-plan activation still work on iOS.
 - Reviewer notes explain where memberships are purchased, if hidden on iOS.
+- A StoreKit 2 purchase posted to `POST /membership/apple/verify` activates the
+  plan mapped to the product ID, and a replay is idempotent.
+- `POST /membership/apple/notifications` with a valid Apple payload renews or
+  expires the subscription; a stale payload does not roll it back.
 
 ---
 
@@ -231,6 +239,8 @@ npx tsc --noEmit
 ```
 
 - `tests/ios-purchase-gate.test.ts` — platform detection and the 3.1.1 policy.
+- `tests/apple-iap.test.ts` — StoreKit 2 JWS chain/signature verification,
+  transaction payload checks and notification state transitions.
 - `tests/apple-signin-config.test.ts` — inline key, path key, missing-key, and
   HTTPS callback fallback behavior.
 - `tests/apple-oauth-state.test.ts` — signed stateless state, allowlisted app

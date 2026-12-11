@@ -6,6 +6,7 @@
 
 import { Request, Response } from "express";
 import * as membershipService from "../../services/membership.service.js";
+import * as appleIapService from "../../services/apple-iap.service.js";
 import { paymentStatusFromHubtel } from "../../helpers/payment.js";
 import { ok, created, fail } from "../../helpers/response.js";
 import { getClientPlatform, IOS_IAP_REQUIRED_CODE } from "../../helpers/client-platform.js";
@@ -105,6 +106,7 @@ export class MembershipController {
         let status = 422;
         if (code === "INVALID_PLAN_ID" || code === "INVALID_RETURN_URL") status = 400;
         else if (code === "SUBSCRIPTION_ALREADY_ACTIVE") status = 409;
+        else if (code === "SUBSCRIPTION_MANAGED_BY_APP_STORE") status = 409;
         else if (code === "PAYMENT_PROVIDER_ERROR") status = 502;
         else if (code === IOS_IAP_REQUIRED_CODE) status = 403;
 
@@ -172,6 +174,7 @@ export class MembershipController {
         let status = 422;
         if (code === "NO_SUBSCRIPTION") status = 404;
         else if (code === "SUBSCRIPTION_NOT_CANCELLABLE") status = 409;
+        else if (code === "MANAGE_IN_APP_STORE") status = 409;
         return fail(res, status, { code, message: result.message });
       }
 
@@ -263,5 +266,59 @@ export class MembershipController {
       }
     }
     return res.send("Payment cancelled.");
+  }
+
+  // POST /api/membership/apple/verify — verify a StoreKit 2 transaction and activate membership
+  async verifyApplePurchase(req: Request, res: Response) {
+    const userId = req.user?.id as string;
+
+    try {
+      const { signedTransaction } = req.body as { signedTransaction: string };
+      const result = await appleIapService.verifyApplePurchase(userId, signedTransaction);
+
+      console.log("[APPLE_IAP_VERIFY_OK]", {
+        userId,
+        productId: result.productId,
+        transactionId: result.transactionId,
+        planCode: result.plan.code,
+        environment: result.environment,
+      });
+
+      return ok(res, result, "Apple purchase verified.");
+    } catch (error) {
+      if (appleIapService.isAppleIapError(error)) {
+        console.log("[APPLE_IAP_VERIFY_FAIL]", { userId, code: error.code });
+        return fail(res, error.status, { code: error.code, message: error.message });
+      }
+      console.error("[APPLE_IAP_VERIFY_ERROR]", { userId, error });
+      return fail(res, 500, "Failed to verify Apple purchase");
+    }
+  }
+
+  // POST /api/membership/apple/notifications — App Store Server Notifications V2 webhook
+  async handleAppleNotification(req: Request, res: Response) {
+    try {
+      const { signedPayload } = req.body as { signedPayload: string };
+      const result = await appleIapService.handleAppStoreServerNotification(signedPayload);
+
+      console.log("[APPLE_IAP_NOTIFICATION]", {
+        notificationType: result.notificationType,
+        handled: result.handled,
+        reason: result.reason,
+        userId: result.userId,
+        status: result.status,
+      });
+
+      // Apple retries anything that is not 2xx. Unknown or stale events are
+      // acknowledged so they do not retry forever.
+      return ok(res, result, "Notification processed");
+    } catch (error) {
+      if (appleIapService.isAppleIapError(error)) {
+        console.log("[APPLE_IAP_NOTIFICATION_FAIL]", { code: error.code });
+        return fail(res, error.status, { code: error.code, message: error.message });
+      }
+      console.error("[APPLE_IAP_NOTIFICATION_ERROR]", error);
+      return fail(res, 500, "Failed to process Apple notification");
+    }
   }
 }

@@ -188,6 +188,13 @@ APPLE_PRIVATE_KEY_PATH=
 APPLE_CALLBACK_URL=
 # App Store 3.1.1 — leave false unless the build has Apple's external-purchase entitlement.
 IOS_EXTERNAL_DIGITAL_PURCHASES=false
+# StoreKit 2 In-App Purchase. Must match the iOS app's bundle identifier.
+APPLE_APP_BUNDLE_ID=
+# Optional root overrides; Apple Root CA - G3 is built in.
+# APPLE_APP_STORE_ROOT_CA_PATH=
+# APPLE_APP_STORE_ROOT_CA=
+# Sandbox purchases are accepted outside production by default; opt in explicitly in production.
+APPLE_IAP_ALLOW_SANDBOX=false
 
 # Currency
 USD_TO_GHS_RATE=15.5
@@ -814,8 +821,15 @@ INITIATING → RINGING → ANSWERED → ENDED
 | GET    | `/membership/my-subscription`  | Bearer | Get current user's subscription with plan details and status                |
 | POST   | `/membership/support`          | Bearer | Create a priority support ticket (paid tiers only)                          |
 | POST   | `/membership/payment-callback` | Hubtel | Hubtel payment callback for subscription payments (idempotent)              |
+| POST   | `/membership/apple/verify`     | Bearer | Verify a StoreKit 2 transaction and activate/renew the membership            |
+| POST   | `/membership/apple/notifications` | Apple | App Store Server Notifications V2 webhook (renewals, refunds, expiries)   |
 | GET    | `/membership/payment/return`   | Public | HTTPS redirect bridge for mobile deep links (return)                        |
 | GET    | `/membership/payment/cancel`   | Public | HTTPS redirect bridge for mobile deep links (cancel)                        |
+
+Paid memberships on iOS are sold through Apple In-App Purchase (StoreKit 2):
+`POST /membership/apple/verify` activates a verified transaction and
+`POST /membership/apple/notifications` handles renewals, refunds and expiries.
+See [`docs/apple-iap.md`](docs/apple-iap.md).
 
 #### Complimentary access (admin)
 

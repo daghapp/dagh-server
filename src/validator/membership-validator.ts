@@ -26,6 +26,16 @@ export const prioritySupportSchema = z.object({
   message: z.string().min(10, "Message must be at least 10 characters"),
 });
 
+// StoreKit 2 signed transaction sent by the iOS app after a purchase.
+export const appleVerifyPurchaseSchema = z.object({
+  signedTransaction: z.string().min(20, "A signed StoreKit transaction is required"),
+});
+
+// App Store Server Notifications V2 webhook body.
+export const appleServerNotificationSchema = z.object({
+  signedPayload: z.string().min(20, "A signed notification payload is required"),
+});
+
 // Admin schema for creating/updating membership plan definitions
 export const createMembershipPlanSchema = z
   .object({
@@ -57,6 +67,8 @@ export const createMembershipPlanSchema = z
 
 export type SubscribeMembershipSchema = z.infer<typeof subscribeMembershipSchema>;
 export type PrioritySupportSchema = z.infer<typeof prioritySupportSchema>;
+export type AppleVerifyPurchaseSchema = z.infer<typeof appleVerifyPurchaseSchema>;
+export type AppleServerNotificationSchema = z.infer<typeof appleServerNotificationSchema>;
 export type CreateMembershipPlanSchema = z.infer<typeof createMembershipPlanSchema>;
 
 // ─────────────────────────────────────────

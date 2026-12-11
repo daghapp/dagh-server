@@ -58,8 +58,10 @@ Blocking (config / app side):
   always-on VPS.
 - 1024×1024 marketing icon exported with transparency — re-export opaque PNG
   in the app project.
-- iOS client must hide/redirect paid membership purchase (or implement
-  StoreKit 2 / External Purchase Link). Do not open a Hubtel checkout on iOS.
+- iOS client must sell paid memberships through StoreKit 2 (backend endpoints
+  `/membership/apple/verify` and `/membership/apple/notifications` are ready;
+  see `docs/apple-iap.md`) or use Apple's External Purchase Link entitlement.
+  Do not open a Hubtel checkout on iOS.
 
 Non-blocking follow-ups:
 
