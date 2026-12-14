@@ -398,8 +398,9 @@ gallery photo per site (idempotency marker `publicId=seed-gallery:<name>`), so
 | POST   | `/itinerary/request`                          | Bearer | Create a custom tour request (site + preferences; `casualDatingInterest` opts into dating recommendations and requires KYC).                                                                                                           |
 | GET    | `/itinerary/my-itineraries`                   | Bearer | List the user's generated itineraries. Provider catalogues and dating selections load once per request, with bounded DB concurrency.                                                                                                   |
 | GET    | `/itinerary/requests`                         | Bearer | List the user's tour requests, newest first. Query: `page` (default 1), `limit` (default 50, max 100). `selectedSites[].tourSite` omits long-form `history`.                                                                           |
-| GET    | `/itinerary/:tourRequestId`                   | Bearer | Fetch a generated itinerary (only after payment; includes `datingSelections` + per-day `socialBlocks` when dating profiles are selected).                                                                                              |
-| POST   | `/itinerary/:tourRequestId/payment`           | Bearer | Initiate Hubtel payment for a tour request; returns top-level `checkoutUrl`.                                                                                                                                                           |
+| GET    | `/itinerary/:tourRequestId`                   | Bearer | Fetch a generated itinerary (requires payment or a recorded access grant; includes `datingSelections` + per-day `socialBlocks` when dating profiles are selected).                                                                     |
+| POST   | `/itinerary/:tourRequestId/generate`          | Bearer | Authorise and start generation. iOS uses this instead of checkout; membership, paid period, free mode, admin grant or prior purchase qualifies. Safe to retry.                                                                        |
+| POST   | `/itinerary/:tourRequestId/payment`           | Bearer | Initiate Hubtel payment for a tour request; returns top-level `checkoutUrl`. iOS returns `403 DIGITAL_PURCHASE_REQUIRES_IAP`.                                                                                                          |
 | POST   | `/itinerary/payment-callback`                 | Hubtel | Hubtel callback; marks the request paid.                                                                                                                                                                                               |
 | POST   | `/itinerary/:tourRequestId/dating-selections` | Bearer | Select recommended dating profiles to merge into the itinerary (KYC-gated).                                                                                                                                                            |
 | GET    | `/itinerary/:tourRequestId/dating-selections` | Bearer | List dating profiles merged into a tour's itinerary.                                                                                                                                                                                   |
@@ -433,9 +434,40 @@ all verification steps, the request returns **`403`** with:
 }
 ```
 
+### POST /itinerary/:tourRequestId/generate
+
+No body. Authenticates the caller, loads the request scoped to its owner, and
+reuses an existing authorised result. Otherwise it checks the server-side
+effective membership (including a still-valid paid period with auto-renew off)
+or server-authorised temporary access during free mode. Expired, revoked and
+pending subscriptions alone do not qualify. The access decision is recorded once
+per request and generation runs idempotently, so a retry after a lost response
+resumes the same job.
+
+```json
+{ "success": true, "data": { "granted": true, "tourRequestId": "uuid" } }
+```
+
+A member is not required to have paid the per-itinerary facilitation fee.
+
+| Status | Meaning |
+| ------ | ------- |
+| `403` | `MEMBERSHIP_REQUIRED` (top-level `code`) — open the plan screen |
+| `404` | Request missing or not owned by the caller |
+| `422` | Invalid trip data (no sites, bad duration, infeasible) |
+| `503` | Entitlement or generation service unavailable |
+
+After a `200`, confirm with `GET /itinerary/:tourRequestId`. It returns
+`403 PAYMENT_REQUIRED` while generation is pending; keep polling (the iOS client
+does up to eight reads, 2.5 seconds apart) and retry `generate` if it outlasts
+that window.
+
 ### POST /itinerary/:tourRequestId/payment
 
-Returns the Hubtel checkout URL at the top level so the frontend can redirect immediately:
+Returns the Hubtel checkout URL at the top level so the frontend can redirect immediately.
+On iOS this endpoint returns `403 DIGITAL_PURCHASE_REQUIRES_IAP` for a paid
+itinerary; use `/generate` with a StoreKit membership instead. Free-mode and
+fee-waived requests still return without a checkout.
 
 ```json
 {
@@ -466,7 +498,7 @@ Persists the selected dating profiles against the tour request (KYC-gated) and r
 
 ### GET /itinerary/:tourRequestId
 
-Returns the generated itinerary + price. **`403` with `PAYMENT_REQUIRED`** until the request is paid.
+Returns the generated itinerary + price. **`403` with `PAYMENT_REQUIRED`** until the request is paid or authorised by a recorded access grant, and while generation is still pending after a successful `/generate`.
 When dating profiles are selected, the response includes a flat `datingSelections` array and,
 per touring day, `socialBlocks`. See the dating module for recommendation filtering via
 `GET /dating/recommendations?tourRequestId=<uuid>`.

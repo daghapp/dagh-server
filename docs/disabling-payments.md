@@ -264,6 +264,15 @@ than being locked out of an `itinerary` row that already exists. The cost is tha
 an outage window is a window in which itineraries are genuinely free — the same
 trade the zero-fee path already makes.
 
+The iOS generation route (`POST /itinerary/:tourRequestId/generate`) reaches the
+same outcome without touching `paymentStatus`: while payments are off, the
+server-side entitlement check authorises access and records a grant with
+`entitlementSource: "FREE_MODE"` in `itinerary_access_grants`. Reads then accept
+that recorded decision, so generation works on iOS during the outage even though
+the Hubtel checkout route is closed there. The iOS `DIGITAL_PURCHASE_REQUIRES_IAP`
+gate sits after the free-mode branch, so it never blocks a request that creates
+no checkout.
+
 ### Re-calling the endpoint is safe
 
 Persisting `SUCCESS` creates a hazard that did not exist before: once payments

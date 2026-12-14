@@ -272,13 +272,28 @@ model UserSubscription {
   updatedAt       DateTime                 @updatedAt
   billingHistory  BillingHistory[]
   supportRequests PrioritySupportRequest[]
+  /// The channel that currently owns this subscription: "HUBTEL" or "APPLE".
+  /// Null on legacy rows created before providers were recorded.
+  paymentProvider String?
   /// Set while this subscription is entitled by an App Store transaction.
   /// Apple owns renewal/cancellation for these rows, so the server must not
   /// renew or cancel them itself.
   appleOriginalTransactionId String?
+  /// Most recent App Store transaction applied to this row.
+  appleLatestTransactionId String?
+  /// App Store product currently owning the row (mirrors the plan mapping).
+  appleProductId String?
+  /// "Production" or "Sandbox"; prevents a sandbox row from being mistaken for
+  /// a production entitlement after a deploy.
+  appleEnvironment String?
+  /// The UUID the app set as `appAccountToken` on the purchase. Kept so support
+  /// can prove which account a StoreKit transaction was bound to.
+  appleAppAccountToken String?
   user            User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan            MembershipPlan?          @relation(fields: [planId], references: [id])
 
+  @@index([appleOriginalTransactionId])
+  @@index([appleAppAccountToken])
   @@map("user_subscriptions")
 }
 
@@ -301,8 +316,16 @@ model AppleIapTransaction {
   purchaseDate          DateTime?
   expiresDate           DateTime?
   revocationDate        DateTime?
-  /// Apple's signedDate for the payload, used to ignore out-of-order events.
+  /// Apple's signedDate for the transaction, kept for audit/forensics.
   signedDate            DateTime?
+  /// UUID the app supplied as `appAccountToken`; checked against the caller.
+  appAccountToken       String?
+  /// App Store Server API renewal state observed alongside the transaction.
+  autoRenewStatus       Int?
+  /// True while Apple is retrying a failed renewal.
+  isInBillingRetry      Boolean?
+  /// End of the billing-retry grace period, when Apple supplies one.
+  gracePeriodExpiresDate DateTime?
   price                 Int?
   currency              String?
   createdAt             DateTime  @default(now())
@@ -312,8 +335,46 @@ model AppleIapTransaction {
   plan MembershipPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
 
   @@index([originalTransactionId])
+  @@index([originalTransactionId, expiresDate])
   @@index([userId])
+  @@index([appAccountToken])
   @@map("apple_iap_transactions")
+}
+
+// Append-only audit log for App Store Server Notifications V2. The unique
+// notificationUUID is the idempotency key: Apple retries notifications, and a
+// second delivery must never apply the same event twice. Processing status is
+// recorded so support can see whether a notification was applied, ignored as
+// stale, or rejected.
+model AppleIapNotification {
+  id                    String    @id @default(uuid())
+  /// Apple's notificationUUID; unique so redelivery is a no-op.
+  notificationUUID      String    @unique
+  notificationType      String?
+  subtype               String?
+  environment           String?
+  bundleId              String?
+  appAppleId            String?
+  /// Apple's signedDate for the notification envelope.
+  signedDate            DateTime?
+  transactionId         String?
+  originalTransactionId String?
+  userId                String?
+  /// RECEIVED (default), PROCESSING, PROCESSED, IGNORED, DUPLICATE or FAILED.
+  processingStatus      String    @default("RECEIVED")
+  resultReason          String?
+  errorMessage          String?
+  /// Small JSON summary of the verified payload for debugging (no raw JWS).
+  payloadSummary        String?
+  attempts              Int       @default(1)
+  receivedAt            DateTime  @default(now())
+  processedAt           DateTime?
+
+  @@index([notificationType])
+  @@index([userId])
+  @@index([originalTransactionId])
+  @@index([receivedAt])
+  @@map("apple_iap_notifications")
 }
 
 // Admin-controlled complimentary access. Lets an admin comp a specific user
@@ -1402,6 +1463,7 @@ model TourRequest {
 
   selectedSites    TourRequestSite[]
   itinerary        Itinerary?
+  accessGrant      ItineraryAccessGrant?
   datingSelections TourRequestDatingSelection[]
   user             User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1491,6 +1553,42 @@ model ItineraryDaySite {
   @@unique([itineraryDayId, visitOrder])
   @@unique([itineraryDayId, tourSiteId])
   @@map("itinerary_day_sites")
+}
+
+// ─────────────────────────────────────────
+// ITINERARY ACCESS GRANT — the recorded access decision for one tour request
+// ─────────────────────────────────────────
+// One row per tour request. Created atomically by POST /itinerary/:id/generate
+// after the server has resolved an entitlement, so reads never have to trust a
+// client flag (unlocked, freeMode, isPremium, amount) to decide whether the
+// generated plan may be returned. `entitlementSource` records what actually
+// authorised it (membership, App Store purchase, prior tour payment, free mode,
+// admin grant) for support and audit.
+//
+// The row also tracks generation progress so a retry after a lost response
+// resumes the same job instead of creating a second one: status moves
+// PENDING → GENERATING → COMPLETED (or FAILED, which a retry may reclaim).
+model ItineraryAccessGrant {
+  id                    String   @id @default(uuid())
+  tourRequestId         String   @unique
+  userId                String
+  /// The entitlement that authorised access, e.g. SUBSCRIPTION, APPLE_IAP,
+  /// TOUR_REQUEST_PAYMENT, FREE_MODE, ADMIN_GRANT.
+  entitlementSource     String
+  /// PENDING, GENERATING, COMPLETED or FAILED.
+  status                String   @default("PENDING")
+  attempts              Int      @default(0)
+  lastError             String?
+  grantedAt             DateTime @default(now())
+  generationStartedAt   DateTime?
+  generationCompletedAt DateTime?
+  updatedAt             DateTime @updatedAt
+
+  tourRequest TourRequest @relation(fields: [tourRequestId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("itinerary_access_grants")
 }
 
 // ─────────────────────────────────────────

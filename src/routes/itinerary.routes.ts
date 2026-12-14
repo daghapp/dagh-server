@@ -4,6 +4,7 @@ import {
   getSiteMobility,
   postTourRequest,
   getItinerary,
+  generateItinerary,
   getUserTourRequests,
   selectDatingProfiles,
   getItineraryDatingSelections,
@@ -332,6 +333,41 @@ router.post("/:tourRequestId/dating-selections", protectedRoute, selectDatingPro
  *         description: Tour request, itinerary, or day not found
  */
 router.post("/:tourRequestId/days/:dayNumber/transport", protectedRoute, selectDayTransportHandler);
+
+/**
+ * @swagger
+ * /itinerary/{tourRequestId}/generate:
+ *   post:
+ *     security:
+ *       - bearerAuth: []
+ *     summary: Authorise and start itinerary generation for a tour request
+ *     description: >
+ *       Authenticates the caller, validates the owner-scoped request, reuses an
+ *       existing authorised result, and otherwise checks the server-side
+ *       effective membership (including a still-valid paid period or free-mode
+ *       temporary access). The access decision is recorded once and generation
+ *       runs idempotently. Retrying after a lost response resumes the same job.
+ *     tags: [Itinerary]
+ *     parameters:
+ *       - in: path
+ *         name: tourRequestId
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Access granted (generation continues; confirm with GET)
+ *       401:
+ *         description: Missing authentication
+ *       403:
+ *         description: MEMBERSHIP_REQUIRED (open the plan screen)
+ *       404:
+ *         description: Tour request not found or not owned by the caller
+ *       422:
+ *         description: Invalid tour request data
+ *       503:
+ *         description: Entitlement or generation service unavailable
+ */
+router.post("/:tourRequestId/generate", protectedRoute, generateItinerary);
 
 /**
  * @swagger

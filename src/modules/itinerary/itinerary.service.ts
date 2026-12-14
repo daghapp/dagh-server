@@ -271,7 +271,7 @@ export async function getItineraryByRequestId(
   if (tourRequest.userId !== requesterId) {
     throw new Error("FORBIDDEN");
   }
-  if (tourRequest.paymentStatus !== "SUCCESS") {
+  if (tourRequest.paymentStatus !== "SUCCESS" && !deps.accessGranted) {
     // When payments are off or an admin granted a lifetime fee waiver, waive the
     // fee in-place so this and every subsequent fetch pass without requiring the
     // user to call the payment endpoint first. Mirrors initiateItineraryPayment.
@@ -952,6 +952,12 @@ interface ItineraryMappingDeps {
   datingSelections?: DatingSelections;
   /** Resolved once by list endpoints and reused across every itinerary. */
   paymentAccess?: ItineraryPaymentAccess;
+  /**
+   * Set only after itinerary_access_grants recorded an access decision (or the
+   * caller is the trusted generation worker resuming that grant). It replaces
+   * the legacy paymentStatus gate without rewriting paymentStatus itself.
+   */
+  accessGranted?: boolean;
 }
 
 export async function loadItineraryCatalogues(): Promise<ItineraryCatalogues> {

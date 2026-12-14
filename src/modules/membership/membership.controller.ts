@@ -10,7 +10,7 @@ import * as appleIapService from "../../services/apple-iap.service.js";
 import { paymentStatusFromHubtel } from "../../helpers/payment.js";
 import { ok, created, fail } from "../../helpers/response.js";
 import { getClientPlatform, IOS_IAP_REQUIRED_CODE } from "../../helpers/client-platform.js";
-import type { SubscribeMembershipSchema } from "../../validator/index.js";
+import type { SubscribeMembershipSchema, AppleRestoreSchema } from "../../validator/index.js";
 
 export class MembershipController {
   // GET /api/membership/plans — returns all active membership tiers
@@ -303,6 +303,7 @@ export class MembershipController {
 
       console.log("[APPLE_IAP_NOTIFICATION]", {
         notificationType: result.notificationType,
+        notificationUUID: result.notificationUUID,
         handled: result.handled,
         reason: result.reason,
         userId: result.userId,
@@ -319,6 +320,79 @@ export class MembershipController {
       }
       console.error("[APPLE_IAP_NOTIFICATION_ERROR]", error);
       return fail(res, 500, "Failed to process Apple notification");
+    }
+  }
+
+  // POST /api/subscriptions/apple/restore — restore access from StoreKit
+  // currentEntitlements / AppStore.sync(). Only signed transactions are
+  // accepted; a raw transaction ID can never claim someone else's purchase.
+  async restoreApplePurchases(req: Request, res: Response) {
+    const userId = req.user?.id as string;
+
+    try {
+      const payload = req.body as AppleRestoreSchema;
+      const signedTransactions = payload.signedTransactions ?? [
+        payload.signedTransaction as string,
+      ];
+      const result = await appleIapService.restoreApplePurchases(userId, signedTransactions);
+
+      console.log("[APPLE_IAP_RESTORE]", {
+        userId,
+        restored: result.restored,
+        restoredCount: result.restoredCount,
+        transactionId: result.transactionId,
+        skipped: result.skipped.length,
+      });
+
+      return ok(
+        res,
+        result,
+        result.restored ? "Apple purchases restored." : "No active Apple purchases to restore.",
+      );
+    } catch (error) {
+      if (appleIapService.isAppleIapError(error)) {
+        console.log("[APPLE_IAP_RESTORE_FAIL]", { userId, code: error.code });
+        return fail(res, error.status, { code: error.code, message: error.message });
+      }
+      console.error("[APPLE_IAP_RESTORE_ERROR]", { userId, error });
+      return fail(res, 500, "Failed to restore Apple purchases");
+    }
+  }
+
+  // GET /api/subscriptions/status — central entitlement view for the app
+  async getSubscriptionStatus(req: Request, res: Response) {
+    try {
+      const userId = req.user?.id as string;
+      const status = await appleIapService.getAppleSubscriptionStatus(userId);
+      return ok(res, status);
+    } catch (error) {
+      console.error("[APPLE_IAP_STATUS_ERROR]", { error });
+      return fail(res, 500, "Failed to load subscription status");
+    }
+  }
+
+  // POST /api/subscriptions/apple/reconcile — ask Apple for the current state
+  // when a notification may have been missed.
+  async reconcileAppleSubscription(req: Request, res: Response) {
+    const userId = req.user?.id as string;
+
+    try {
+      const result = await appleIapService.reconcileAppleSubscription(userId);
+
+      if (!result.reconciled && result.reason === "APPLE_SERVER_API_NOT_CONFIGURED") {
+        return fail(res, 503, {
+          code: "APPLE_SERVER_API_NOT_CONFIGURED",
+          message: "Apple App Store Server API credentials are not configured",
+        });
+      }
+
+      return ok(res, result, "Subscription reconciled with Apple.");
+    } catch (error) {
+      if (appleIapService.isAppleIapError(error)) {
+        return fail(res, error.status, { code: error.code, message: error.message });
+      }
+      console.error("[APPLE_IAP_RECONCILE_ERROR]", { userId, error });
+      return fail(res, 500, "Failed to reconcile subscription with Apple");
     }
   }
 }

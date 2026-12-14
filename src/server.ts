@@ -72,6 +72,8 @@ import { router as ContactsRoutes } from "./routes/contacts.routes.js";
 import { router as DeepLinksRoutes } from "./routes/deep-links.routes.js";
 // Phase 3.1 — Membership Plans & Tiers
 import { router as MembershipRoutes } from "./routes/membership.routes.js";
+// App Store subscription endpoints (/subscriptions/*)
+import { router as SubscriptionsRoutes } from "./routes/subscriptions.routes.js";
 // Dating module
 import { router as DatingRoutes } from "./routes/dating.routes.js";
 import { router as GeoRoutes } from "./routes/geo.routes.js";
@@ -86,6 +88,7 @@ import { pushDeliveryJob } from "./jobs/push-delivery.js";
 import { setupSocketHandlers } from "./sockets/socketHandlers.js";
 import { checkPendingPaymentsJob } from "./jobs/check-pending-payments.js";
 import { subscriptionExpiryJob } from "./jobs/subscription-expiry.js";
+import { appleSubscriptionReconcileJob } from "./jobs/apple-subscription-reconcile.js";
 import { weeklyDigestJob } from "./jobs/weekly-digest.js";
 import { channelGrantReverifyJob } from "./jobs/channel-grant-reverify.js";
 import { datingProximityJob } from "./jobs/dating-proximity.js";
@@ -227,6 +230,7 @@ app.use(maintenanceGate);
 
 checkPendingPaymentsJob();
 subscriptionExpiryJob();
+appleSubscriptionReconcileJob();
 weeklyDigestJob();
 channelGrantReverifyJob();
 datingProximityJob();
@@ -367,6 +371,7 @@ app.use("/deferred-deep-links", DeepLinksRoutes);
 app.use("/install", DeepLinksRoutes);
 // Phase 3.1 — Membership Plans & Tiers
 app.use("/membership", MembershipRoutes);
+app.use("/subscriptions", SubscriptionsRoutes);
 // Dating module
 app.use("/dating", DatingRoutes);
 // Jurisdiction / geo-IP check

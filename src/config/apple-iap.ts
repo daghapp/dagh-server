@@ -10,6 +10,7 @@
 // only copies src/views to dist/ — a cert file would silently disappear from
 // the production bundle.
 
+import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
 function clean(value: string | undefined): string | undefined {
@@ -53,16 +54,58 @@ export function getAppleIapTrustedRoots(): string[] {
   return [APPLE_ROOT_CA_G3_PEM];
 }
 
+export interface AppleIapServerApiConfig {
+  issuerId: string;
+  keyId: string;
+  privateKey: string;
+  /** Default environment for API calls when the transaction has none. */
+  environment: string;
+}
+
 export interface AppleIapConfig {
   /** The iOS app's bundle identifier, compared against the JWS payload. */
   bundleId: string;
+  /** App Store Connect App ID (numeric). Required for the official verifier in Production. */
+  appAppleId?: number;
   trustedRoots: string[];
+  /** DER-encoded roots for Apple's SignedDataVerifier. */
+  trustedRootBuffers: Buffer[];
   /** "Production" always; "Sandbox" only when explicitly allowed. */
   allowedEnvironments: string[];
+  /** Run Apple's online certificate revocation/expiry checks. */
+  enableOnlineChecks: boolean;
+  /** App Store Server API credentials (issuer/key/private key). */
+  serverApi: AppleIapServerApiConfig | null;
+}
+
+function positiveInt(value: string | undefined): number | undefined {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function inlineServerApiKey(): string | undefined {
+  const raw = clean(process.env.APPLE_IAP_PRIVATE_KEY);
+  return raw ? raw.replace(/\\n/g, "\n") : undefined;
+}
+
+function serverApiKeyPath(): string | undefined {
+  const path = clean(process.env.APPLE_IAP_PRIVATE_KEY_PATH);
+  return path && existsSync(path) ? readFileSync(path, "utf8") : undefined;
+}
+
+function getServerApiConfig(): AppleIapServerApiConfig | null {
+  const issuerId = clean(process.env.APPLE_IAP_ISSUER_ID);
+  const keyId = clean(process.env.APPLE_IAP_KEY_ID);
+  const privateKey = inlineServerApiKey() ?? serverApiKeyPath();
+  if (!issuerId || !keyId || !privateKey) return null;
+
+  const environment =
+    clean(process.env.APPLE_IAP_ENVIRONMENT) === "Sandbox" ? "Sandbox" : "Production";
+  return { issuerId, keyId, privateKey, environment };
 }
 
 export function getAppleIapConfig(): AppleIapConfig | null {
-  const bundleId = clean(process.env.APPLE_APP_BUNDLE_ID);
+  const bundleId = clean(process.env.APPLE_APP_BUNDLE_ID) ?? clean(process.env.APPLE_BUNDLE_ID);
   if (!bundleId) return null;
 
   // Sandbox purchases must not be able to unlock real memberships in production.
@@ -72,10 +115,24 @@ export function getAppleIapConfig(): AppleIapConfig | null {
     process.env.APPLE_IAP_ALLOW_SANDBOX === "true" ||
     (process.env.APPLE_IAP_ALLOW_SANDBOX !== "false" && process.env.NODE_ENV !== "production");
 
+  const trustedRoots = getAppleIapTrustedRoots();
+  const trustedRootBuffers: Buffer[] = [];
+  for (const pem of trustedRoots) {
+    try {
+      trustedRootBuffers.push(new X509Certificate(pem).raw);
+    } catch {
+      console.error("[APPLE_IAP] Ignoring a trusted root that is not a valid PEM certificate");
+    }
+  }
+
   return {
     bundleId,
-    trustedRoots: getAppleIapTrustedRoots(),
+    appAppleId: positiveInt(clean(process.env.APPLE_APP_APPLE_ID)),
+    trustedRoots,
+    trustedRootBuffers,
     allowedEnvironments: allowSandbox ? ["Production", "Sandbox"] : ["Production"],
+    enableOnlineChecks: process.env.APPLE_IAP_ENABLE_ONLINE_CHECKS === "true",
+    serverApi: getServerApiConfig(),
   };
 }
 

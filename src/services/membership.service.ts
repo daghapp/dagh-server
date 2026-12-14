@@ -22,6 +22,23 @@ import {
   type ClientPlatform,
 } from "../helpers/client-platform.js";
 
+// When a non-Apple channel takes over a subscription row, Apple's identifiers
+// must be cleared. Leaving them behind would make the row look App Store-owned
+// (so the expiry job skips it) and could let an old transaction group overwrite
+// the new entitlement. autoRenew is off because Hubtel renewals need a stored
+// mandate, not the Apple auto-renew flag.
+const NON_APPLE_OWNERSHIP = {
+  paymentProvider: null,
+  appleOriginalTransactionId: null,
+  appleLatestTransactionId: null,
+  appleProductId: null,
+  appleEnvironment: null,
+  appleAppAccountToken: null,
+  autoRenew: false,
+} as const;
+
+const HUBTEL_OWNERSHIP = { ...NON_APPLE_OWNERSHIP, paymentProvider: "HUBTEL" } as const;
+
 // Generates a random member code in the format "89345-SGF" and checks uniqueness in the DB.
 // Retries up to 5 times on collision before throwing.
 export async function generateUniqueMemberCode(): Promise<string> {
@@ -153,6 +170,7 @@ export async function subscribeToPlan(
         startDate: new Date(),
         endDate: null,
         status: SubscriptionStatus.ACTIVE,
+        ...NON_APPLE_OWNERSHIP,
       },
       create: {
         userId,
@@ -328,6 +346,7 @@ export async function subscribeToPlan(
       tierCode: plan.code,
       startDate: new Date(),
       status: SubscriptionStatus.PAYMENT_PENDING,
+      ...HUBTEL_OWNERSHIP,
     },
     create: {
       userId,
@@ -633,6 +652,29 @@ export async function handleSubscriptionPaymentCallback(
     const now = new Date();
     const endDate = computeEndDate(plan.interval, now);
 
+    // A late Hubtel callback must not overwrite a still-live App Store
+    // subscription: Apple would keep charging while the app loses access. The
+    // money is recorded, but the entitlement stays with Apple for support to
+    // reconcile (usually a refund of this duplicate purchase).
+    const current = await prisma.userSubscription.findUnique({
+      where: { userId: payment.userId },
+    });
+    if (
+      current?.appleOriginalTransactionId &&
+      current.status === SubscriptionStatus.ACTIVE &&
+      (!current.endDate || current.endDate > now)
+    ) {
+      console.warn("[MEMBERSHIP_HUBTEL_PAYMENT_APPLE_ACTIVE]", {
+        userId: payment.userId,
+        paymentId: payment.id,
+      });
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: PaymentStatus.SUCCESS },
+      });
+      return { subscription: current, plan };
+    }
+
     const subscription = await prisma.userSubscription.upsert({
       where: { userId: payment.userId },
       update: {
@@ -641,6 +683,7 @@ export async function handleSubscriptionPaymentCallback(
         startDate: now,
         endDate,
         status: SubscriptionStatus.ACTIVE,
+        ...HUBTEL_OWNERSHIP,
       },
       create: {
         userId: payment.userId,
@@ -703,6 +746,27 @@ export async function settleMembershipPayment(payment: {
   const now = new Date();
   const endDate = computeEndDate(plan.interval, now);
 
+  // Same rule as the direct callback: never replace a live App Store
+  // entitlement with a late Hubtel settlement.
+  const current = await prisma.userSubscription.findUnique({
+    where: { userId: payment.userId },
+  });
+  if (
+    current?.appleOriginalTransactionId &&
+    current.status === SubscriptionStatus.ACTIVE &&
+    (!current.endDate || current.endDate > now)
+  ) {
+    console.warn("[MEMBERSHIP_HUBTEL_SETTLEMENT_APPLE_ACTIVE]", {
+      userId: payment.userId,
+      paymentId: payment.id,
+    });
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { status: PaymentStatus.SUCCESS },
+    });
+    return true;
+  }
+
   const subscription = await prisma.userSubscription.upsert({
     where: { userId: payment.userId },
     update: {
@@ -711,6 +775,7 @@ export async function settleMembershipPayment(payment: {
       startDate: now,
       endDate,
       status: SubscriptionStatus.ACTIVE,
+      ...HUBTEL_OWNERSHIP,
     },
     create: {
       userId: payment.userId,

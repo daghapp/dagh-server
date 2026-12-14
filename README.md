@@ -189,12 +189,20 @@ APPLE_CALLBACK_URL=
 # App Store 3.1.1 — leave false unless the build has Apple's external-purchase entitlement.
 IOS_EXTERNAL_DIGITAL_PURCHASES=false
 # StoreKit 2 In-App Purchase. Must match the iOS app's bundle identifier.
-APPLE_APP_BUNDLE_ID=
+APPLE_APP_BUNDLE_ID=com.simplymark.diasporansync
+# App Store Connect App ID (numeric); required for Production verification.
+APPLE_APP_APPLE_ID=6828555692
 # Optional root overrides; Apple Root CA - G3 is built in.
 # APPLE_APP_STORE_ROOT_CA_PATH=
 # APPLE_APP_STORE_ROOT_CA=
 # Sandbox purchases are accepted outside production by default; opt in explicitly in production.
 APPLE_IAP_ALLOW_SANDBOX=false
+# App Store Server API key for reconciling missed notifications.
+APPLE_IAP_ISSUER_ID=
+APPLE_IAP_KEY_ID=
+# APPLE_IAP_PRIVATE_KEY=          # inline PEM with \n escapes
+APPLE_IAP_PRIVATE_KEY_PATH=
+APPLE_IAP_ENVIRONMENT=Production
 
 # Currency
 USD_TO_GHS_RATE=15.5
@@ -526,7 +534,8 @@ A moderated gallery sits alongside the hero image:
 | GET    | `/itinerary/requests`                         | Bearer | Get user's tour requests                                                                                                       |
 | GET    | `/itinerary/my-itineraries`                   | Bearer | Get user's generated itineraries                                                                                               |
 | GET    | `/itinerary/:tourRequestId`                   | Bearer | Get generated itinerary by request ID (includes `datingSelections` + per-day `socialBlocks` when dating profiles are selected) |
-| POST   | `/itinerary/:tourRequestId/payment`           | Bearer | Initiate itinerary payment (returns top-level `checkoutUrl`)                                                                   |
+| POST   | `/itinerary/:tourRequestId/generate`          | Bearer | Authorise and start generation (iOS path; membership, free mode or prior purchase)                                            |
+| POST   | `/itinerary/:tourRequestId/payment`           | Bearer | Initiate itinerary payment (returns top-level `checkoutUrl`; blocked on iOS)                                                    |
 | POST   | `/itinerary/payment-callback`                 | Hubtel | Hubtel payment callback                                                                                                        |
 | POST   | `/itinerary/:tourRequestId/dating-selections` | Bearer | Select recommended dating profiles to merge into the itinerary (KYC-gated)                                                     |
 | GET    | `/itinerary/:tourRequestId/dating-selections` | Bearer | List dating profiles merged into a tour's itinerary                                                                            |
@@ -551,6 +560,19 @@ A moderated gallery sits alongside the hero image:
 ```
 
 If the provider does not return a checkout URL, the endpoint fails with `502`.
+
+#### iOS generation
+
+On iOS, use `POST /itinerary/:tourRequestId/generate` instead of the Hubtel
+checkout. It returns `{ "granted": true, "tourRequestId": "..." }` when the
+account has an active membership, a still-valid paid period, free-mode access,
+an admin grant or a prior purchase for the trip. A nonmember gets
+`403 MEMBERSHIP_REQUIRED` and should be sent to the plan screen. Paid
+`POST /itinerary/:tourRequestId/payment` is rejected on iOS with
+`403 DIGITAL_PURCHASE_REQUIRES_IAP`; free-mode and fee-waived access still pass
+because they create no checkout. Retrying `generate` is safe. While generation
+runs, `GET /itinerary/:tourRequestId` keeps returning `403 PAYMENT_REQUIRED`
+until the plan is ready.
 
 #### Tour-to-dating integration
 
@@ -822,14 +844,23 @@ INITIATING → RINGING → ANSWERED → ENDED
 | POST   | `/membership/support`          | Bearer | Create a priority support ticket (paid tiers only)                          |
 | POST   | `/membership/payment-callback` | Hubtel | Hubtel payment callback for subscription payments (idempotent)              |
 | POST   | `/membership/apple/verify`     | Bearer | Verify a StoreKit 2 transaction and activate/renew the membership            |
+| POST   | `/membership/apple/restore`    | Bearer | Restore access from StoreKit currentEntitlements (legacy alias)             |
 | POST   | `/membership/apple/notifications` | Apple | App Store Server Notifications V2 webhook (renewals, refunds, expiries)   |
+| GET    | `/subscriptions/status`        | Bearer | Current premium entitlement, auto-renew status and `appAccountToken`        |
+| POST   | `/subscriptions/apple/verify`  | Bearer | Verify a StoreKit 2 transaction and update entitlement                      |
+| POST   | `/subscriptions/apple/restore` | Bearer | Restore access from signed currentEntitlements transactions                 |
+| POST   | `/subscriptions/apple/reconcile` | Bearer | Reconcile entitlement with Apple's server state                           |
+| POST   | `/subscriptions/apple/notifications` | Apple | App Store Server Notifications V2 webhook (idempotent by UUID)        |
 | GET    | `/membership/payment/return`   | Public | HTTPS redirect bridge for mobile deep links (return)                        |
 | GET    | `/membership/payment/cancel`   | Public | HTTPS redirect bridge for mobile deep links (cancel)                        |
 
 Paid memberships on iOS are sold through Apple In-App Purchase (StoreKit 2):
-`POST /membership/apple/verify` activates a verified transaction and
-`POST /membership/apple/notifications` handles renewals, refunds and expiries.
-See [`docs/apple-iap.md`](docs/apple-iap.md).
+`POST /subscriptions/apple/verify` activates a verified transaction,
+`POST /subscriptions/apple/restore` restores `currentEntitlements`,
+`GET /subscriptions/status` is the entitlement source of truth, and
+`POST /subscriptions/apple/notifications` handles renewals, refunds and
+expiries. See [`docs/apple-iap.md`](docs/apple-iap.md) and the
+[`Apple IAP credentials guide`](docs/apple-iap-credentials.md).
 
 #### Complimentary access (admin)
 

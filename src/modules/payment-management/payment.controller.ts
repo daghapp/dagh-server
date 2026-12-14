@@ -23,7 +23,7 @@ import {
   IOS_IAP_REQUIRED_CODE,
   IOS_IAP_REQUIRED_MESSAGE,
 } from "../../helpers/client-platform.js";
-import { PaymentTargetType } from "../../../generated/prisma/client.js";
+import { PaymentTargetType, SubscriptionStatus } from "../../../generated/prisma/client.js";
 
 export class PaymentController {
   async getPaymentStatus(_req: Request, res: Response) {
@@ -136,6 +136,23 @@ export class PaymentController {
         return fail(res, 403, {
           code: IOS_IAP_REQUIRED_CODE,
           message: IOS_IAP_REQUIRED_MESSAGE,
+        });
+      }
+
+      // Never open a second checkout for a subscription Apple is still billing.
+      const current = await prisma.userSubscription.findUnique({
+        where: { userId: user.id },
+        select: { appleOriginalTransactionId: true, status: true, endDate: true },
+      });
+      if (
+        current?.appleOriginalTransactionId &&
+        current.status === SubscriptionStatus.ACTIVE &&
+        (!current.endDate || current.endDate > new Date())
+      ) {
+        return fail(res, 409, {
+          code: "SUBSCRIPTION_MANAGED_BY_APP_STORE",
+          message:
+            "Your membership is managed by the App Store. Change or cancel it in your Apple ID subscription settings.",
         });
       }
 

@@ -11,6 +11,7 @@ import {
   subscribeMembershipSchema,
   prioritySupportSchema,
   appleVerifyPurchaseSchema,
+  appleRestoreSchema,
   appleServerNotificationSchema,
 } from "../validator/index.js";
 
@@ -475,6 +476,43 @@ router.post(
   protectedRoute,
   validate(appleVerifyPurchaseSchema),
   controller.verifyApplePurchase.bind(controller),
+);
+
+/**
+ * @swagger
+ * /membership/apple/restore:
+ *   post:
+ *     summary: Restore access from StoreKit currentEntitlements (legacy path)
+ *     description: Alias of POST /subscriptions/apple/restore.
+ *     tags: [Membership]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               signedTransaction:
+ *                 type: string
+ *               signedTransactions:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       200:
+ *         description: Restore completed
+ *       400:
+ *         description: Invalid Apple signature or payload
+ *       409:
+ *         description: Transaction already linked or conflicting
+ */
+router.post(
+  "/apple/restore",
+  protectedRoute,
+  validate(appleRestoreSchema),
+  controller.restoreApplePurchases.bind(controller),
 );
 
 /**

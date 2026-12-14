@@ -59,9 +59,15 @@ Blocking (config / app side):
 - 1024×1024 marketing icon exported with transparency — re-export opaque PNG
   in the app project.
 - iOS client must sell paid memberships through StoreKit 2 (backend endpoints
-  `/membership/apple/verify` and `/membership/apple/notifications` are ready;
+  `/subscriptions/apple/verify`, `/subscriptions/apple/restore`,
+  `/subscriptions/status` and `/subscriptions/apple/notifications` are ready;
   see `docs/apple-iap.md`) or use Apple's External Purchase Link entitlement.
   Do not open a Hubtel checkout on iOS.
+- iOS itinerary generation goes through
+  `POST /itinerary/:tourRequestId/generate` (membership or free-mode access);
+  paid `POST /itinerary/:tourRequestId/payment` is rejected with
+  `DIGITAL_PURCHASE_REQUIRES_IAP`. Keep polling `GET /itinerary/:tourRequestId`
+  while it returns `403 PAYMENT_REQUIRED`.
 
 Non-blocking follow-ups:
 

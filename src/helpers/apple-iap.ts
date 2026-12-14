@@ -65,6 +65,24 @@ export interface AppleAppStoreNotificationPayload {
   [key: string]: unknown;
 }
 
+/**
+ * Decoded `signedRenewalInfo` from App Store Server Notifications V2 and the
+ * App Store Server API. Optional because not every notification carries one.
+ */
+export interface AppleRenewalInfoPayload {
+  originalTransactionId?: string;
+  autoRenewProductId?: string;
+  productId?: string;
+  autoRenewStatus?: number;
+  expirationIntent?: number;
+  gracePeriodExpiresDate?: number;
+  isInBillingRetryPeriod?: boolean;
+  environment?: string;
+  appAccountToken?: string;
+  signedDate?: number;
+  [key: string]: unknown;
+}
+
 export interface AppleJwsVerificationOptions {
   /** PEM-encoded roots that a chain is allowed to terminate at. */
   trustedRootCertificates: string[];
@@ -246,6 +264,10 @@ export interface AppleSubscriptionEffect {
   status: AppleSubscriptionEffectStatus;
   endDate: Date | null;
   autoRenew?: boolean;
+  isInBillingRetry?: boolean;
+  gracePeriodEndsAt?: Date | null;
+  /** The reason Apple gave for an expiry, e.g. 1 = customer cancelled. */
+  expirationIntent?: number;
 }
 
 /**
@@ -255,40 +277,84 @@ export interface AppleSubscriptionEffect {
  * Out-of-order delivery is handled by the transaction's expiresDate rather than
  * by notification type alone: a late DID_RENEW must not revive an expired
  * entitlement, and a late EXPIRED must not revoke a renewed one.
+ *
+ * `renewalInfo` is the verified `signedRenewalInfo` when Apple supplied one. It
+ * is optional because older notifications and the per-transaction verify
+ * endpoint do not carry it.
  */
 export function resolveAppleNotificationEffect(
   notification: AppleAppStoreNotificationPayload,
   transaction: AppleTransactionPayload,
   now = Date.now(),
+  renewalInfo?: AppleRenewalInfoPayload,
 ): AppleSubscriptionEffect {
   const endDate = appleTransactionEndDate(transaction);
   const revoked = typeof transaction.revocationDate === "number" && transaction.revocationDate > 0;
   const type = notification.notificationType ?? "";
 
+  const gracePeriodEndsAt =
+    renewalInfo && typeof renewalInfo.gracePeriodExpiresDate === "number"
+      ? new Date(renewalInfo.gracePeriodExpiresDate)
+      : null;
+  const isInBillingRetry = renewalInfo?.isInBillingRetryPeriod === true;
+  const autoRenew =
+    typeof renewalInfo?.autoRenewStatus === "number"
+      ? renewalInfo.autoRenewStatus === 1
+      : undefined;
+  const expirationIntent =
+    typeof renewalInfo?.expirationIntent === "number" ? renewalInfo.expirationIntent : undefined;
+
+  // Apple's grace period extends paid access past expiresDate while it retries
+  // the charge. Prefer the later of the two so a DID_FAIL_TO_RENEW does not
+  // shorten an entitlement Apple is still honoring.
+  const activeEndDate =
+    gracePeriodEndsAt && gracePeriodEndsAt.getTime() > now ? gracePeriodEndsAt : endDate;
+
   if (revoked || type === "REFUND" || type === "REVOKE") {
     return {
       status: "CANCELLED",
       endDate: revoked ? new Date(transaction.revocationDate as number) : new Date(now),
+      autoRenew: false,
+      isInBillingRetry: false,
+      gracePeriodEndsAt,
+      expirationIntent,
     };
   }
 
   if (type === "EXPIRED") {
-    return { status: "EXPIRED", endDate: endDate ?? new Date(now) };
+    return {
+      status: "EXPIRED",
+      endDate: activeEndDate ?? new Date(now),
+      autoRenew,
+      isInBillingRetry,
+      gracePeriodEndsAt,
+      expirationIntent,
+    };
   }
 
   if (type === "DID_FAIL_TO_RENEW" || type === "GRACE_PERIOD_EXPIRED") {
     // Apple keeps access during the billing-retry/grace window; only the
-    // expiresDate decides whether the entitlement is actually over.
-    return isAppleTransactionActive(transaction, now)
-      ? { status: "ACTIVE", endDate }
-      : { status: "EXPIRED", endDate };
+    // expiresDate (or a grace period that is still running) decides whether the
+    // entitlement is actually over.
+    const active =
+      isAppleTransactionActive(transaction, now) ||
+      (gracePeriodEndsAt !== null && gracePeriodEndsAt.getTime() > now);
+    return {
+      status: active ? "ACTIVE" : "EXPIRED",
+      endDate: activeEndDate,
+      autoRenew,
+      isInBillingRetry,
+      gracePeriodEndsAt,
+      expirationIntent,
+    };
   }
 
   if (type === "DID_CHANGE_RENEWAL_STATUS") {
-    const autoRenew = notification.subtype === "AUTO_RENEW_ENABLED";
+    const nextAutoRenew =
+      autoRenew ?? (notification.subtype === "AUTO_RENEW_ENABLED" ? true : false);
     return isAppleTransactionActive(transaction, now)
-      ? { status: "ACTIVE", endDate, autoRenew }
-      : { status: "EXPIRED", endDate, autoRenew };
+      ? { status: "ACTIVE", endDate, autoRenew: nextAutoRenew, gracePeriodEndsAt }
+      : { status: "EXPIRED", endDate, autoRenew: nextAutoRenew, gracePeriodEndsAt };
   }
 
   if (
@@ -299,13 +365,103 @@ export function resolveAppleNotificationEffect(
     type === "ONE_TIME_CHARGE"
   ) {
     return isAppleTransactionActive(transaction, now)
-      ? { status: "ACTIVE", endDate }
-      : { status: "EXPIRED", endDate };
+      ? { status: "ACTIVE", endDate, autoRenew, gracePeriodEndsAt }
+      : { status: "EXPIRED", endDate, autoRenew, gracePeriodEndsAt };
   }
 
   // Unrecognised event types are harmless: reconcile from the transaction itself.
   if (isAppleTransactionActive(transaction, now)) {
-    return { status: "ACTIVE", endDate };
+    return { status: "ACTIVE", endDate, autoRenew, gracePeriodEndsAt };
   }
-  return { status: "EXPIRED", endDate };
+  return { status: "EXPIRED", endDate, autoRenew, gracePeriodEndsAt };
+}
+
+/** True when the notification is Apple's delivery test. */
+export function isAppleTestNotification(notification: AppleAppStoreNotificationPayload): boolean {
+  return notification.notificationType === "TEST";
+}
+
+/**
+ * Picks the transaction that should own an account after a StoreKit restore.
+ * Only currently-active, non-revoked transactions are eligible; the one with
+ * the latest expiry wins, which is the tier the customer actually paid for.
+ * `null` means there is no entitlement to restore.
+ */
+export function selectBestAppleTransaction(
+  transactions: AppleTransactionPayload[],
+  now = Date.now(),
+): AppleTransactionPayload | null {
+  const active = transactions.filter((transaction) => isAppleTransactionActive(transaction, now));
+  if (active.length === 0) return null;
+
+  return active.reduce((best, candidate) => {
+    const bestExpiry = typeof best.expiresDate === "number" ? best.expiresDate : 0;
+    const candidateExpiry = typeof candidate.expiresDate === "number" ? candidate.expiresDate : 0;
+    if (candidateExpiry !== bestExpiry) return candidateExpiry > bestExpiry ? candidate : best;
+
+    const bestPurchase = typeof best.purchaseDate === "number" ? best.purchaseDate : 0;
+    const candidatePurchase =
+      typeof candidate.purchaseDate === "number" ? candidate.purchaseDate : 0;
+    return candidatePurchase > bestPurchase ? candidate : best;
+  });
+}
+
+/** Minimal current-entitlement shape needed to order an incoming notification. */
+export interface AppleCurrentEntitlement {
+  appleOriginalTransactionId: string | null;
+  appleLatestTransactionId?: string | null;
+  status: string;
+  tierCode: string;
+  endDate: Date | null;
+}
+
+/**
+ * Decides whether a verified notification may change the current entitlement.
+ *
+ * - DIFFERENT_SUBSCRIPTION: the account is live on another App Store group (or
+ *   another channel) and this event must not overwrite it.
+ * - STALE: same group, but the event would shorten a still-live paid period
+ *   (late DID_RENEW/DID_CHANGE_RENEWAL_STATUS), or refunds an older renewal
+ *   while a newer transaction is the current entitlement.
+ * - APPLY: safe to write.
+ */
+export function decideAppleNotificationApplication(params: {
+  originalTransactionId: string;
+  transactionId?: string;
+  effectStatus: AppleSubscriptionEffectStatus;
+  effectEndDate: Date | null;
+  current: AppleCurrentEntitlement | null;
+  now?: number;
+}): "APPLY" | "STALE" | "DIFFERENT_SUBSCRIPTION" {
+  const now = params.now ?? Date.now();
+  const current = params.current;
+  const currentIsLivePaid = Boolean(
+    current &&
+    current.status === "ACTIVE" &&
+    current.tierCode !== "FREE" &&
+    (!current.endDate || current.endDate.getTime() > now),
+  );
+
+  if (!currentIsLivePaid) return "APPLY";
+
+  if (current?.appleOriginalTransactionId !== params.originalTransactionId) {
+    return "DIFFERENT_SUBSCRIPTION";
+  }
+
+  if (params.effectStatus === "CANCELLED") {
+    // A refund/revocation targets one transaction. If a later renewal already
+    // owns the entitlement, do not let an older refund revoke the newer period.
+    if (
+      params.transactionId &&
+      current?.appleLatestTransactionId &&
+      current.appleLatestTransactionId !== params.transactionId
+    ) {
+      return "STALE";
+    }
+    return "APPLY";
+  }
+
+  const nextEnd = params.effectEndDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  const currentEnd = current?.endDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  return nextEnd < currentEnd ? "STALE" : "APPLY";
 }

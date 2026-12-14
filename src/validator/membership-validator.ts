@@ -31,6 +31,21 @@ export const appleVerifyPurchaseSchema = z.object({
   signedTransaction: z.string().min(20, "A signed StoreKit transaction is required"),
 });
 
+// StoreKit 2 currentEntitlements / AppStore.sync() replay. Accept a single
+// transaction for backward compatibility, or a bounded batch.
+export const appleRestoreSchema = z
+  .object({
+    signedTransaction: z.string().min(20).optional(),
+    signedTransactions: z
+      .array(z.string().min(20))
+      .max(20, "At most 20 transactions can be restored at once")
+      .optional(),
+  })
+  .refine(
+    (value) => Boolean(value.signedTransaction) || (value.signedTransactions?.length ?? 0) > 0,
+    { message: "Provide signedTransaction or signedTransactions" },
+  );
+
 // App Store Server Notifications V2 webhook body.
 export const appleServerNotificationSchema = z.object({
   signedPayload: z.string().min(20, "A signed notification payload is required"),
@@ -68,6 +83,7 @@ export const createMembershipPlanSchema = z
 export type SubscribeMembershipSchema = z.infer<typeof subscribeMembershipSchema>;
 export type PrioritySupportSchema = z.infer<typeof prioritySupportSchema>;
 export type AppleVerifyPurchaseSchema = z.infer<typeof appleVerifyPurchaseSchema>;
+export type AppleRestoreSchema = z.infer<typeof appleRestoreSchema>;
 export type AppleServerNotificationSchema = z.infer<typeof appleServerNotificationSchema>;
 export type CreateMembershipPlanSchema = z.infer<typeof createMembershipPlanSchema>;
 

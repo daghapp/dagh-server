@@ -79,11 +79,12 @@ Pick one:
    that memberships are managed on the web. Free membership remains available.
 2. Implement StoreKit 2 for the paid tiers and verify the transaction
    server-side before activating the subscription row. **The backend half is
-   implemented**: `POST /membership/apple/verify` verifies the signed
-   transaction and activates the plan, and
-   `POST /membership/apple/notifications` handles renewals/refunds/expiries. The
-   app still has to purchase through StoreKit, set `appAccountToken`, and send
-   the JWS. See `docs/apple-iap.md`.
+   implemented**: `POST /subscriptions/apple/verify` verifies the signed
+   transaction and activates the plan, `POST /subscriptions/apple/restore`
+   restores `currentEntitlements`, `GET /subscriptions/status` is the entitlement
+   source of truth, and `POST /subscriptions/apple/notifications` handles
+   renewals/refunds/expiries. The app still has to purchase through StoreKit,
+   set `appAccountToken`, and send the JWS. See `docs/apple-iap.md`.
 3. Use Apple's External Purchase Link entitlement where the storefront permits
    it, then set `IOS_EXTERNAL_DIGITAL_PURCHASES=true` and document the reviewer
    path.
@@ -95,13 +96,20 @@ checkout — the gate is server-side, so a stale client will simply show an erro
 
 - On an iOS client, `POST /membership/subscribe` for any plan with `price > 0`
   returns 403 with `DIGITAL_PURCHASE_REQUIRES_IAP`.
+- On an iOS client, a paid `POST /itinerary/:tourRequestId/payment` also returns
+  403 `DIGITAL_PURCHASE_REQUIRES_IAP`; free-mode and fee-waived requests still
+  return without a checkout.
+- `POST /itinerary/:tourRequestId/generate` returns `200 granted: true` for an
+  entitled member (or free mode), and `403 MEMBERSHIP_REQUIRED` for a nonmember.
+  Retrying it does not enqueue a second generation.
 - The same request with `X-Client-Platform: android` (or web) reaches checkout.
 - `GET /membership/plans` and free-plan activation still work on iOS.
 - Reviewer notes explain where memberships are purchased, if hidden on iOS.
-- A StoreKit 2 purchase posted to `POST /membership/apple/verify` activates the
-  plan mapped to the product ID, and a replay is idempotent.
-- `POST /membership/apple/notifications` with a valid Apple payload renews or
-  expires the subscription; a stale payload does not roll it back.
+- A StoreKit 2 purchase posted to `POST /subscriptions/apple/verify` activates
+  the plan mapped to the product ID, and a replay is idempotent.
+- `POST /subscriptions/apple/notifications` with a valid Apple payload renews or
+  expires the subscription; a stale payload does not roll it back. Duplicate
+  notification UUIDs are acknowledged without reapplying.
 
 ---
 

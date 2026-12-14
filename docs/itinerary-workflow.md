@@ -35,6 +35,15 @@ All endpoints are mounted under **`/itinerary`** on the API origin.
    this is the normal "please pay" signal, not a bug.
 4. The generated itinerary is persisted. Subsequent reads return the same plan
    (except per-day transport selections, which are user-editable).
+5. **iOS generation** uses `POST /itinerary/:tourRequestId/generate` before
+   reading. It returns `200` with `data.granted: true` when the account is
+   entitled (membership, valid paid period, free mode, prior purchase or an
+   admin grant), or `403 MEMBERSHIP_REQUIRED`. It never creates a Hubtel
+   checkout. Retrying it is safe. While generation runs, keep polling
+   `GET /itinerary/:tourRequestId`; it answers `403 PAYMENT_REQUIRED` until the
+   plan is ready. iOS paid checkout at `POST /:tourRequestId/payment` is
+   rejected with `403 DIGITAL_PURCHASE_REQUIRES_IAP`; free-mode and fee-waived
+   access still pass because they create no checkout.
 
 ---
 
@@ -1195,7 +1204,8 @@ interface ItineraryResponseData {
 | `GET`  | `/itinerary/sites`                                    | Public | Site picker                      |
 | `GET`  | `/itinerary/sites/:siteId/mobility`                   | Public | Mobility for one site            |
 | `POST` | `/itinerary/request`                                  | Bearer | Create tour request              |
-| `POST` | `/itinerary/:tourRequestId/payment`                   | Bearer | Start Hubtel checkout            |
+| `POST` | `/itinerary/:tourRequestId/generate`                  | Bearer | Authorise + start generation (iOS) |
+| `POST` | `/itinerary/:tourRequestId/payment`                   | Bearer | Start Hubtel checkout (blocked on iOS) |
 | `POST` | `/itinerary/payment-callback`                         | Hubtel | Payment settlement (server-only) |
 | `GET`  | `/itinerary/:tourRequestId`                           | Bearer | Fetch/generate itinerary         |
 | `GET`  | `/itinerary/requests`                                 | Bearer | List tour requests               |

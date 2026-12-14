@@ -10,6 +10,12 @@ import { pricing } from "../../config/pricing.js";
 // re-exports ./payments, and this module already imports the barrel for prisma.
 import { isPaymentsEnabled } from "../../config/payments.js";
 import { hasServiceFeeWaiver } from "../../helpers/membership.js";
+import {
+  getClientPlatform,
+  shouldBlockIosDigitalPurchase,
+  IOS_IAP_REQUIRED_CODE,
+  IOS_IAP_REQUIRED_MESSAGE,
+} from "../../helpers/client-platform.js";
 
 export class ItineraryPaymentController {
   async initiateItineraryPayment(req: Request, res: Response) {
@@ -106,6 +112,24 @@ export class ItineraryPaymentController {
               ? "Payments are temporarily disabled. The itinerary fee has been waived."
               : "Payment successful. Itinerary is free.",
         );
+      }
+
+      // The itinerary is digital content consumed in the app, so iOS cannot
+      // unlock it through a Hubtel checkout (Guideline 3.1.1). Generation for
+      // iOS goes through POST /itinerary/:id/generate and an App Store
+      // membership. Free-mode and fee-waived access returned above are
+      // unaffected because they never create a checkout.
+      if (
+        shouldBlockIosDigitalPurchase({
+          platform: getClientPlatform(req),
+          price: amount,
+          tierCode: "PAID",
+        })
+      ) {
+        return fail(res, 403, {
+          code: IOS_IAP_REQUIRED_CODE,
+          message: IOS_IAP_REQUIRED_MESSAGE,
+        });
       }
 
       const payment = await paymentService.initializePayment({

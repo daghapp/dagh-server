@@ -20,6 +20,11 @@ import {
   loadActiveTransportServices,
   resolveMobilityForSites,
 } from "../../services/mobility.service.js";
+import {
+  loadOwnedTourRequest,
+  requestItineraryAccess,
+  startGeneration,
+} from "./itinerary-access.service.js";
 
 // ─────────────────────────────────────────
 // GET /api/tours/sites
@@ -162,7 +167,43 @@ export async function getItinerary(req: Request, res: Response) {
       return fail(res, 400, "Tour request ID is required.");
     }
 
-    const itinerary = await getItineraryByRequestId(tourRequestId, req.user?.id as string);
+    const userId = req.user?.id as string;
+
+    // Owner-scoped load. Another account's request is reported as missing so
+    // request IDs cannot be probed, and a recorded access decision is required
+    // before generated content is returned.
+    const access = await loadOwnedTourRequest(tourRequestId, userId);
+    if (!access) {
+      return fail(res, 404, "TOUR_REQUEST_NOT_FOUND");
+    }
+
+    if (!access.itinerary && access.accessGrant) {
+      const grant = access.accessGrant;
+
+      if (grant.status !== "COMPLETED") {
+        if (grant.status === "FAILED") {
+          if (
+            grant.lastError === "ITINERARY_NOT_FEASIBLE" ||
+            grant.lastError === "NO_SITES_FOR_ITINERARY"
+          ) {
+            return fail(res, 400, grant.lastError);
+          }
+          // Transient failure: a retry may resume the same job. The client
+          // keeps polling while it runs.
+          startGeneration(grant.id);
+          return fail(res, 503, "ITINERARY_GENERATION_UNAVAILABLE");
+        }
+
+        // Generation is still pending/running. Nudge the idempotent worker and
+        // answer with the normal pre-generation signal instead of a 200 that
+        // carries no itinerary.
+        startGeneration(grant.id);
+        return fail(res, 403, "PAYMENT_REQUIRED");
+      }
+    }
+
+    const accessGranted = Boolean(access.accessGrant) || access.paymentStatus === "SUCCESS";
+    const itinerary = await getItineraryByRequestId(tourRequestId, userId, { accessGranted });
 
     if (!itinerary) {
       return fail(res, 404, "No itinerary found for this tour request.");
@@ -219,6 +260,54 @@ export async function getItinerary(req: Request, res: Response) {
     if (code === "NO_SITES_FOR_ITINERARY") status = 400;
 
     return fail(res, status, code);
+  }
+}
+
+// ─────────────────────────────────────────
+// POST /itinerary/:tourRequestId/generate
+// Authenticated entry point for itinerary generation (used by iOS for every
+// request, including temporary free access). Records the access decision once
+// and starts the existing generation pipeline; GET /:tourRequestId confirms.
+// ─────────────────────────────────────────
+export async function generateItinerary(req: Request, res: Response) {
+  try {
+    const userId = req.user?.id as string;
+    if (!userId) return fail(res, 401, "Unauthorized");
+
+    const tourRequestId = req.params["tourRequestId"] as string;
+    if (!tourRequestId) return fail(res, 400, "Tour request ID is required.");
+
+    const result = await requestItineraryAccess(tourRequestId, userId);
+
+    if (result.status === "NOT_FOUND") {
+      return fail(res, 404, "TOUR_REQUEST_NOT_FOUND");
+    }
+
+    if (result.status === "INVALID") {
+      return fail(res, 422, { code: "INVALID_TOUR_REQUEST", message: result.message });
+    }
+
+    if (result.status === "MEMBERSHIP_REQUIRED") {
+      // Top-level code is the contract the iOS app branches on to open the
+      // plan screen. Platform headers are never part of this decision.
+      return res.status(403).json({
+        success: false,
+        code: "MEMBERSHIP_REQUIRED",
+        message: "An active membership is required.",
+      });
+    }
+
+    return ok(
+      res,
+      { granted: true, tourRequestId: result.tourRequestId },
+      "Itinerary generation granted.",
+    );
+  } catch (error) {
+    console.error("[generateItinerary]", error);
+    return fail(res, 503, {
+      code: "GENERATION_UNAVAILABLE",
+      message: "Itinerary generation is temporarily unavailable.",
+    });
   }
 }
 

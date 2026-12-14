@@ -53,14 +53,31 @@ export async function getUserItineraries(req: Request, res: Response) {
       hasServiceFeeWaiver(userId),
     ]);
     const freeAccess = paymentsOff || feeWaiver;
+
+    // A request authorised through POST /generate has a recorded grant but may
+    // never have had a tour-request payment. Include those in the saved list.
+    const grantedIds = freeAccess
+      ? []
+      : (
+          await prisma.itineraryAccessGrant.findMany({
+            where: { userId },
+            select: { tourRequestId: true },
+          })
+        ).map((grant) => grant.tourRequestId);
+
     const paidRequests = await prisma.tourRequest.findMany({
       where: {
         userId,
-        ...(freeAccess ? {} : { paymentStatus: "SUCCESS" }),
+        ...(freeAccess
+          ? {}
+          : {
+              OR: [{ paymentStatus: "SUCCESS" }, { id: { in: grantedIds } }],
+            }),
       },
       select: {
         id: true,
         paymentStatus: true,
+        accessGrant: { select: { id: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -83,6 +100,7 @@ export async function getUserItineraries(req: Request, res: Response) {
         catalogues,
         datingSelections: datingSelectionsByRequest.get(r.id) ?? [],
         paymentAccess: { paymentsOff, feeWaiver },
+        accessGranted: Boolean(r.accessGrant),
       }),
     );
 
