@@ -5,6 +5,9 @@ export interface Coordinate {
   longitude: number;
 }
 
+/** Pluggable metric so callers can swap straight-line for road distance. */
+export type CoordinateDistanceFn = (a: Coordinate, b: Coordinate) => number;
+
 /**
  * Calculates the straight-line distance between two coordinates
  * using the Haversine formula.
@@ -33,12 +36,15 @@ export function haversineDistance(a: Coordinate, b: Coordinate): number {
  * Given a list of coordinates, returns the maximum pairwise distance
  * between any two points in the list.
  */
-export function maxPairwiseDistance(coords: Coordinate[]): number {
+export function maxPairwiseDistance(
+  coords: Coordinate[],
+  distance: CoordinateDistanceFn = haversineDistance,
+): number {
   let max = 0;
 
   for (let i = 0; i < coords.length; i++) {
     for (let j = i + 1; j < coords.length; j++) {
-      const dist = haversineDistance(coords[i], coords[j]);
+      const dist = distance(coords[i], coords[j]);
       if (dist > max) max = dist;
     }
   }

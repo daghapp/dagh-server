@@ -21,7 +21,13 @@ import {
   maxPairwiseDistance,
   ORIGIN,
   MAX_DAILY_DISTANCE_KM,
+  type CoordinateDistanceFn,
 } from "../../helpers/haversine.js";
+import {
+  buildRoadMetrics,
+  straightLineMetrics,
+  type RouteMetrics,
+} from "../../helpers/road-distance.js";
 import {
   deriveTransitProfile,
   getTransportHints,
@@ -32,12 +38,15 @@ import {
   ACCRA_REGION,
   DEFAULT_START_REGION,
   MAX_ACCRA_NIGHTS,
+  MAX_SITES_PER_DAY,
   applyAccraGatewayConstraint,
   buildRegionDayGroups,
   deriveDayTheme,
   deriveStartRegion,
   findRegionReentries,
   formatDayTitle,
+  itineraryDayDate,
+  maxSitesPerDayForPace,
   orderRegionsByLoop,
   regionCentroid,
   type RegionDayGroup,
@@ -66,8 +75,6 @@ import {
 import { dedupeById } from "../../helpers/tiered-recommendation.js";
 import { optimizeImageUrl } from "../../helpers/image-url.js";
 
-const MAX_SITES_PER_DAY = 3;
-
 // Providers are considered "native" to a day's zone within this radius. It is
 // generous because rural regions (Volta, Savannah) have sparse verified supply,
 // and a hotel 60km out still beats shipping the traveller back to Accra.
@@ -95,6 +102,8 @@ export async function createTourRequest(
     tourType,
     durationDays,
     startRegion,
+    startDate,
+    pace,
     allowAccraOvernight,
     relocationInterest,
     apartmentType,
@@ -126,7 +135,16 @@ export async function createTourRequest(
   const resolvedStartRegion = deriveStartRegion(sites, startRegion);
 
   // ── Step 2: Plan the contiguous regional loop from the chosen hub ──────────
-  const plan = planItinerary(sites, resolvedStartRegion, durationDays, allowAccraOvernight);
+  // Road distances are used when enabled; haversine otherwise.
+  const metrics = await resolveRouteMetrics(sites);
+  const plan = planItinerary(
+    sites,
+    resolvedStartRegion,
+    durationDays,
+    allowAccraOvernight,
+    maxSitesPerDayForPace(pace),
+    metrics.distanceKm,
+  );
 
   // ── Step 3: Save tour request to DB (NO itinerary generation here) ─────────
   const tourRequest = await prisma.tourRequest.create({
@@ -135,6 +153,8 @@ export async function createTourRequest(
       tourType,
       durationDays,
       startRegion: resolvedStartRegion,
+      startDate: startDate ?? null,
+      pace: pace ?? "BALANCED",
       allowAccraOvernight: allowAccraOvernight ?? false,
       relocationInterest: relocationInterest ?? false,
       apartmentType: apartmentType ?? undefined,
@@ -187,6 +207,8 @@ export async function createTourRequest(
       <div class="content">
         <p>A new tour request has been submitted:</p>
         <p><strong>Duration:</strong> ${durationDays} days</p>
+        <p><strong>Start date:</strong> ${startDate ? startDate.toISOString().slice(0, 10) : "not specified"}</p>
+        <p><strong>Pace:</strong> ${pace ?? "BALANCED"}</p>
         <p><strong>Tour type:</strong> ${tourType}</p>
         <p><strong>Start region:</strong> ${resolvedStartRegion}</p>
         <p><strong>Regions visited:</strong> ${regionDisplay}</p>
@@ -252,6 +274,8 @@ export async function getItineraryByRequestId(
       userId: true,
       durationDays: true,
       startRegion: true,
+      startDate: true,
+      pace: true,
       allowAccraOvernight: true,
       paymentStatus: true,
       relocationInterest: true,
@@ -310,11 +334,18 @@ export async function getItineraryByRequestId(
     },
   });
 
+  // One metrics lookup serves both the existing-plan response (per-day km/time)
+  // and, when the plan has to be generated, the planner itself.
+  const metrics = await resolveRouteMetrics(tourRequest.selectedSites.map((rs) => rs.tourSite));
+
   const requestParams = {
     apartmentType: tourRequest.apartmentType ?? null,
     transportType: tourRequest.transportType ?? null,
     itinerarySites: tourRequest.selectedSites.map((rs) => rs.tourSite).map(toCoordRef),
     relocationInterest: !!tourRequest.relocationInterest,
+    startDate: tourRequest.startDate ?? null,
+    pace: tourRequest.pace ?? "BALANCED",
+    metrics,
   };
 
   if (existing) {
@@ -334,7 +365,14 @@ export async function getItineraryByRequestId(
   // of falling back to Central.
   const startRegion = deriveStartRegion(sites, tourRequest.startRegion);
 
-  const plan = planItinerary(sites, startRegion, durationDays, tourRequest.allowAccraOvernight);
+  const plan = planItinerary(
+    sites,
+    startRegion,
+    durationDays,
+    tourRequest.allowAccraOvernight,
+    maxSitesPerDayForPace(tourRequest.pace),
+    metrics.distanceKm,
+  );
 
   // If not feasible, still persist itinerary row for traceability
   if (!plan.feasible) {
@@ -643,6 +681,30 @@ export interface ItineraryPlan {
 }
 
 /**
+ * Resolve the metric the planner should use. Road distances are opt-in
+ * (ITINERARY_USE_ROAD_DISTANCE) and require GOOGLE_MAPS_API_KEY; otherwise, or
+ * when the matrix cannot be fetched, this falls back to straight-line km.
+ */
+async function resolveRouteMetrics(
+  points: Array<{ latitude: number; longitude: number }>,
+): Promise<RouteMetrics> {
+  const enabled =
+    process.env.NODE_ENV !== "test" &&
+    /^(1|true|yes)$/i.test(process.env.ITINERARY_USE_ROAD_DISTANCE ?? "") &&
+    Boolean(process.env.GOOGLE_MAPS_API_KEY);
+
+  if (!enabled || points.length < 2) return straightLineMetrics();
+
+  const configuredMax = Number(process.env.ITINERARY_ROAD_DISTANCE_MAX_SITES ?? 25);
+  const maxSites = Number.isFinite(configuredMax) && configuredMax > 1 ? configuredMax : 25;
+
+  return buildRoadMetrics(points, {
+    apiKey: process.env.GOOGLE_MAPS_API_KEY as string,
+    maxSites,
+  });
+}
+
+/**
  * Builds the full route plan:
  *   1. Cap the site count against the touring-day budget.
  *   2. Order regions into a crossing-free loop anchored at the hub.
@@ -657,18 +719,22 @@ export function planItinerary(
   startRegion: string,
   durationDays: number,
   allowAccraOvernight: boolean,
+  maxSitesPerDay: number = MAX_SITES_PER_DAY,
+  distance: CoordinateDistanceFn = haversineDistance,
 ): ItineraryPlan {
   const hub = startRegion || DEFAULT_START_REGION;
   const warnings: string[] = [];
+  // Pace controls density, but never below one site per day.
+  const perDayCap = Math.max(1, Math.floor(maxSitesPerDay));
 
   // ── Check 1: Capacity ─────────────────────────────────────────────────────
-  const maxAllowedSites = durationDays * MAX_SITES_PER_DAY;
+  const maxAllowedSites = durationDays * perDayCap;
   if (sites.length > maxAllowedSites) {
     return {
       feasible: false,
       error:
         `You have selected ${sites.length} sites but only have ${durationDays} touring ` +
-        `day(s). A maximum of ${MAX_SITES_PER_DAY} sites can be visited per day. ` +
+        `day(s). A maximum of ${perDayCap} sites can be visited per day at your chosen pace. ` +
         `Maximum allowed for your trip is ${maxAllowedSites} sites. ` +
         `Please add more days or reduce your selected sites.`,
       orderedRegions: [],
@@ -682,6 +748,7 @@ export function planItinerary(
   if (durationDays === 1) {
     const maxDist = maxPairwiseDistance(
       sites.map((s) => ({ latitude: s.latitude, longitude: s.longitude })),
+      distance,
     );
     if (maxDist > MAX_DAILY_DISTANCE_KM) {
       return {
@@ -704,8 +771,9 @@ export function planItinerary(
 
   // ── Step 3: Contiguous regional day groups ────────────────────────────────
   const dayGroups = buildRegionDayGroups(orderedRegions, sites, {
-    maxPerDay: MAX_SITES_PER_DAY,
+    maxPerDay: perDayCap,
     maxKm: MAX_DAILY_DISTANCE_KM,
+    distance,
   });
 
   // Zero-backtracking guard — this is structural, so a breach is a bug.
@@ -982,6 +1050,9 @@ async function mapItineraryToResponseWithRecommendations(
       transitProfile?: TransitProfile | null;
     }>;
     relocationInterest: boolean;
+    startDate: Date | null;
+    pace: string;
+    metrics: RouteMetrics;
   },
   deps: ItineraryMappingDeps = {},
 ): Promise<ItineraryResponse> {
@@ -1220,8 +1291,29 @@ async function mapItineraryToResponseWithRecommendations(
         ? transportProviders.find((t) => t.id === day.transportProviderId)
         : undefined;
 
+      // Estimated travel within the day, in visit order. Uses road distance
+      // when a matrix was available, otherwise straight-line km.
+      const dayCoords = (day.sites ?? []).map((ds) => ({
+        latitude: ds.tourSite.latitude,
+        longitude: ds.tourSite.longitude,
+      }));
+      let dayDistanceKm = 0;
+      let dayDriveTimeMin = 0;
+      let hasDriveTime = false;
+      for (let i = 1; i < dayCoords.length; i++) {
+        dayDistanceKm += params.metrics.distanceKm(dayCoords[i - 1], dayCoords[i]);
+        const minutes = params.metrics.durationMin(dayCoords[i - 1], dayCoords[i]);
+        if (minutes != null) {
+          dayDriveTimeMin += minutes;
+          hasDriveTime = true;
+        }
+      }
+
       return {
         dayNumber: day.dayNumber,
+        date: itineraryDayDate(params.startDate, day.dayNumber),
+        distanceKm: Math.round(dayDistanceKm * 10) / 10,
+        driveTimeMin: hasDriveTime ? Math.round(dayDriveTimeMin) : null,
         dayType: day.dayType as "PREPARATION" | "TOURING" | "DEPARTURE",
         title: day.title ?? null,
         region: day.region ?? null,

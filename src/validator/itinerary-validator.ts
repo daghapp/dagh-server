@@ -29,6 +29,15 @@ export const createTourRequestSchema = z.object({
   // sites rather than hard-defaulted to Central. Send it explicitly to override.
   startRegion: regionEnum.optional(),
 
+  // Optional calendar start (ISO-8601). When set, every generated day carries
+  // its real date; when omitted the plan stays day-numbered only.
+  startDate: z.coerce.date({ message: "startDate must be a valid date" }).optional(),
+
+  // Trip pace caps sites per touring day: RELAXED 2, BALANCED 3, PACKED 4.
+  pace: z.enum(["RELAXED", "BALANCED", "PACKED"], {
+    message: "pace must be RELAXED, BALANCED or PACKED",
+  }).optional().default("BALANCED"),
+
   // Explicit opt-in to more than two Greater Accra nights. Off by default so the
   // engine keeps Accra to the arrival/departure gateways and cuts urban lodging.
   allowAccraOvernight: z.boolean().optional().default(false),
@@ -62,6 +71,8 @@ export interface CreateTourRequestBody {
   tourType: TourType;
   durationDays: number; // touring days only
   startRegion?: string;
+  startDate?: Date;
+  pace?: "RELAXED" | "BALANCED" | "PACKED";
   allowAccraOvernight?: boolean;
   relocationInterest?: boolean;
 }
@@ -263,6 +274,14 @@ export interface DatingSocialBlock {
 
 export interface ItineraryDayResponse {
   dayNumber: number;
+  // Calendar date (YYYY-MM-DD) when the request supplied a start date,
+  // otherwise null. Day 1 is the arrival/preparation day.
+  date: string | null;
+  // Estimated travel within the day, in visit order: road km when a road
+  // matrix was available, otherwise straight-line km.
+  distanceKm: number;
+  // Road drive time in minutes, or null when only straight-line is known.
+  driveTimeMin: number | null;
   dayType: DayType;
   // Descriptive, human-readable label, e.g.
   // "Day 3: Canopy Walk & Coastal Heritage (Central Region)".
@@ -385,4 +404,9 @@ export type ItineraryDayInput = {
   };
 };
 
-export type CreateTourRequestInput = z.infer<typeof createTourRequestSchema> & { userId: string };
+export type CreateTourRequestInput = Omit<z.infer<typeof createTourRequestSchema>, "pace"> & {
+  userId: string;
+  // Optional so direct service callers (and older clients) stay compatible;
+  // the HTTP schema defaults it to BALANCED.
+  pace?: "RELAXED" | "BALANCED" | "PACKED";
+};

@@ -530,15 +530,30 @@ A moderated gallery sits alongside the hero image:
 | Method | Endpoint                                      | Auth   | Description                                                                                                                    |
 | ------ | --------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | GET    | `/itinerary/sites`                            | Public | List all Ghana tour sites                                                                                                      |
-| POST   | `/itinerary/request`                          | Bearer | Submit tour request with site selections (`casualDatingInterest=true` requires KYC verification)                               |
+| POST   | `/itinerary/request`                          | Bearer | Submit tour request with site selections (`startDate`, `pace`, `casualDatingInterest=true` requires KYC)                      |
 | GET    | `/itinerary/requests`                         | Bearer | Get user's tour requests                                                                                                       |
 | GET    | `/itinerary/my-itineraries`                   | Bearer | Get user's generated itineraries                                                                                               |
 | GET    | `/itinerary/:tourRequestId`                   | Bearer | Get generated itinerary by request ID (includes `datingSelections` + per-day `socialBlocks` when dating profiles are selected) |
+| GET    | `/itinerary/:tourRequestId/export.ics`        | Bearer | Export the generated itinerary as an iCalendar (.ics) file                                                                     |
 | POST   | `/itinerary/:tourRequestId/generate`          | Bearer | Authorise and start generation (iOS path; membership, free mode or prior purchase)                                            |
 | POST   | `/itinerary/:tourRequestId/payment`           | Bearer | Initiate itinerary payment (returns top-level `checkoutUrl`; blocked on iOS)                                                    |
 | POST   | `/itinerary/payment-callback`                 | Hubtel | Hubtel payment callback                                                                                                        |
 | POST   | `/itinerary/:tourRequestId/dating-selections` | Bearer | Select recommended dating profiles to merge into the itinerary (KYC-gated)                                                     |
 | GET    | `/itinerary/:tourRequestId/dating-selections` | Bearer | List dating profiles merged into a tour's itinerary                                                                            |
+
+#### Planning options
+
+`POST /itinerary/request` accepts two optional trip-shape fields:
+
+- `startDate` (ISO date) — when set, every generated day carries its real date
+  (`date: "YYYY-MM-DD"` on the day payload, day 1 = arrival).
+- `pace` (`RELAXED | BALANCED | PACKED`, default `BALANCED`) — caps sites per
+  touring day at 2 / 3 / 4.
+
+When `ITINERARY_USE_ROAD_DISTANCE=true` (requires `GOOGLE_MAPS_API_KEY`), the
+planner uses Google road distance instead of straight-line km; each day then
+reports `distanceKm` and `driveTimeMin`. The road matrix is skipped above
+`ITINERARY_ROAD_DISTANCE_MAX_SITES` (default 25) as a cost guard.
 
 #### Payment response
 

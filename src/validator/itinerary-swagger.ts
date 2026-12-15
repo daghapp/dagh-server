@@ -54,6 +54,19 @@ export const itinerarySchemas = {
           "Hub the loop is anchored to. When omitted, it is inferred from the selected sites (most frequently selected region).",
         example: "Ashanti",
       },
+      startDate: {
+        type: "string",
+        format: "date",
+        description:
+          "Optional calendar start. When set, every generated day carries its real date (day 1 = start).",
+        example: "2026-10-01",
+      },
+      pace: {
+        type: "string",
+        enum: ["RELAXED", "BALANCED", "PACKED"],
+        default: "BALANCED",
+        description: "Sites per touring day: RELAXED 2, BALANCED 3, PACKED 4.",
+      },
       allowAccraOvernight: {
         type: "boolean",
         default: false,
@@ -203,6 +216,23 @@ export const itinerarySchemas = {
     type: "object",
     properties: {
       dayNumber: { type: "integer" },
+      date: {
+        type: "string",
+        nullable: true,
+        format: "date",
+        description: "YYYY-MM-DD derived from the request startDate; null when none was given.",
+        example: "2026-10-03",
+      },
+      distanceKm: {
+        type: "number",
+        description:
+          "Estimated travel within the day: road km when road distance is enabled, else straight-line.",
+      },
+      driveTimeMin: {
+        type: "integer",
+        nullable: true,
+        description: "Estimated driving minutes for the day; null when only straight-line km is known.",
+      },
       dayType: { type: "string", enum: ["PREPARATION", "TOURING", "DEPARTURE"] },
       title: {
         type: "string",

@@ -4,6 +4,7 @@ import {
   getSiteMobility,
   postTourRequest,
   getItinerary,
+  exportItineraryCalendar,
   generateItinerary,
   getUserTourRequests,
   selectDatingProfiles,
@@ -415,5 +416,31 @@ router.post("/:tourRequestId/generate", protectedRoute, generateItinerary);
  *       404:
  *         description: Tour request not found or itinerary not available
  */
+/**
+ * @swagger
+ * /itinerary/{tourRequestId}/export.ics:
+ *   get:
+ *     summary: Export a generated itinerary as an iCalendar (.ics) file
+ *     tags: [Itinerary]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: tourRequestId
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Calendar file
+ *         content:
+ *           text/calendar:
+ *             schema: { type: string }
+ *       403:
+ *         description: PAYMENT_REQUIRED
+ *       404:
+ *         description: Tour request not found
+ */
+router.get("/:tourRequestId/export.ics", protectedRoute, exportItineraryCalendar);
+
 router.get("/:tourRequestId", protectedRoute, getItinerary);
 export { router };

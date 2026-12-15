@@ -22,6 +22,15 @@ export const itineraryRequestSchema = z.object({
     .enum(GHANA_REGIONS, { message: "startRegion must be a valid Ghanaian region" })
     .optional(),
 
+  // Optional calendar start (ISO-8601) and pace (sites per touring day).
+  startDate: z.coerce.date({ message: "startDate must be a valid date" }).optional(),
+  pace: z
+    .enum(["RELAXED", "BALANCED", "PACKED"], {
+      message: "pace must be RELAXED, BALANCED or PACKED",
+    })
+    .optional()
+    .default("BALANCED"),
+
   // Explicit opt-in to more than two Greater Accra nights.
   allowAccraOvernight: z.boolean().optional().default(false),
 

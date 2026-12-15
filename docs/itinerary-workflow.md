@@ -262,6 +262,8 @@ Failures: `404` when the site does not exist.
   "tourSiteIds": ["0f2f6a4e-8f2c-4d5a-9a3e-1b6c7d8e9f01", "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d"],
   "tourType": "SINGLE",
   "durationDays": 5,
+  "startDate": "2026-10-01",
+  "pace": "BALANCED",
   "allowAccraOvernight": false,
   "relocationInterest": false,
   "apartmentType": "HOTEL",
@@ -278,6 +280,8 @@ Failures: `404` when the site does not exist.
 | `tourSiteIds`          | `string[]` (UUID)                                                | ✅       | —           | 1–50 sites. Must all exist.                                 |
 | `tourType`             | `"GROUP" \| "SINGLE"`                                            | ✅       | —           | Echoed back in the request.                                 |
 | `durationDays`         | `integer`                                                        | ✅       | —           | **Touring days only**, 1–30. Final itinerary has `+2` days. |
+| `startDate`            | ISO-8601 date string                                             | ❌       | `null`      | Optional calendar start. When set, each day carries a `date`. |
+| `pace`                 | `"RELAXED" \| "BALANCED" \| "PACKED"`                             | ❌       | `BALANCED`  | Sites per touring day: 2 / 3 / 4.                            |
 | `startRegion`          | Ghana region string                                              | ❌       | —           | Optional hub; omitted = inferred from selected sites.       |
 | `allowAccraOvernight`  | `boolean`                                                        | ❌       | `false`     | Opt in to more than 2 Greater Accra nights.                 |
 | `relocationInterest`   | `boolean`                                                        | ❌       | `false`     | Adds a nearby accommodation suggestion per site.            |
@@ -296,7 +300,8 @@ The request row is still created on failure (so it appears in `/requests`), but
 no itinerary can be generated. Surface `error`/`message` to the user.
 
 - **Unknown site IDs** → `422` ("One or more selected tour sites were not found").
-- **Capacity:** at most **3 sites per touring day**. `sites.length > durationDays * 3` → `422`.
+- **Capacity:** at most **`pace` sites per touring day** (`RELAXED` 2,
+  `BALANCED` 3, `PACKED` 4). `sites.length > durationDays * cap` → `422`.
 - **Single-day spread:** when `durationDays === 1`, the furthest two sites must
   be within **250 km** (straight line).
 - **Contiguous regions:** each region is explored as one continuous block, so
@@ -563,6 +568,9 @@ touring days are still present with `sites: []` in the final region.
 ```json
 {
   "dayNumber": 3,
+  "date": "2026-10-03",
+  "distanceKm": 42.6,
+  "driveTimeMin": 68,
   "dayType": "TOURING",
   "title": "Day 3: Canopy Walk & Coastal Heritage (Central Region)",
   "region": "Central",
@@ -588,6 +596,9 @@ touring days are still present with `sites: []` in the final region.
 | Field                | Type                                  | Notes                                                                                                 |
 | -------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `dayNumber`          | number                                | 1-based.                                                                                              |
+| `distanceKm`         | number                                | Estimated travel within the day (road km when road distance is enabled, else straight-line).          |
+| `driveTimeMin`       | number \| null                        | Estimated driving minutes for the day; `null` when only straight-line km is known.                    |
+| `date`               | string \| null                        | `YYYY-MM-DD`, derived from the request's `startDate` (day 1 = start). `null` when no start date was given. |
 | `dayType`            | `PREPARATION \| TOURING \| DEPARTURE` |                                                                                                       |
 | `title`              | string \| null                        | Human-readable label.                                                                                 |
 | `region`             | string \| null                        | Region the day is anchored to.                                                                        |
@@ -897,6 +908,20 @@ Itineraries are built through a small worker pool (default concurrency `3`,
 override with `MY_ITINERARIES_CONCURRENCY`) so accounts with many trips do not
 exhaust the database connection pool.
 
+### 9.6 Export the itinerary as a calendar file
+
+`GET /itinerary/:tourRequestId/export.ics` — Bearer. Same access rules as
+`GET /itinerary/:tourRequestId` (payment or a recorded access grant). Returns
+`text/calendar` (an `.ics` attachment) with one all-day event per itinerary day,
+so the trip can be imported into Google/Apple Calendar.
+
+- `DTSTART` comes from each day's `date`; when no `startDate` was supplied the
+  days are anchored at the itinerary creation date.
+- Event titles are the day titles; descriptions list the region, sites, stay,
+  transport and estimated travel.
+- Errors mirror the JSON read: `403 PAYMENT_REQUIRED`, `404 TOUR_REQUEST_NOT_FOUND`,
+  `400 ITINERARY_NOT_FEASIBLE`.
+
 ---
 
 ## 10. State model
@@ -1089,6 +1114,9 @@ interface SocialBlock {
 
 interface ItineraryDay {
   dayNumber: number;
+  date: string | null; // YYYY-MM-DD from the request startDate, else null
+  distanceKm: number; // travel within the day (road km when configured)
+  driveTimeMin: number | null; // null when only straight-line km is known
   dayType: DayType;
   title: string | null;
   region: string | null;
@@ -1149,8 +1177,11 @@ interface ItineraryResponseData {
 **Before creating a request**
 
 - Load `/itinerary/sites` once and cache it for the picker.
-- Enforce the 3-sites-per-day limit client-side to avoid avoidable `422`s:
-  `selectedSites.length <= durationDays * 3`.
+- Enforce the per-pace site limit client-side to avoid avoidable `422`s:
+  `selectedSites.length <= durationDays * cap` (`RELAXED` 2, `BALANCED` 3,
+  `PACKED` 4).
+- Send `startDate` only when the user picked a travel date; each generated day
+  then carries a `date` the UI can render as a real calendar day.
 - If `durationDays === 1`, warn when two selected sites are very far apart.
 - Leave `startRegion` unset unless the user chose a hub; the server infers it
   from the selected sites. Offer `apartmentType` and `transportType`.
@@ -1210,6 +1241,7 @@ interface ItineraryResponseData {
 | `GET`  | `/itinerary/:tourRequestId`                           | Bearer | Fetch/generate itinerary         |
 | `GET`  | `/itinerary/requests`                                 | Bearer | List tour requests               |
 | `GET`  | `/itinerary/my-itineraries`                           | Bearer | List generated itineraries       |
+| `GET`  | `/itinerary/:tourRequestId/export.ics`                 | Bearer | Calendar (.ics) export           |
 | `POST` | `/itinerary/:tourRequestId/dating-selections`         | Bearer | Merge dating profiles            |
 | `GET`  | `/itinerary/:tourRequestId/dating-selections`         | Bearer | List merged profiles             |
 | `POST` | `/itinerary/:tourRequestId/days/:dayNumber/transport` | Bearer | Confirm/clear a rental           |

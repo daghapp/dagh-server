@@ -25,6 +25,7 @@ import {
   requestItineraryAccess,
   startGeneration,
 } from "./itinerary-access.service.js";
+import { buildItineraryCalendar } from "../../helpers/itinerary-export.js";
 
 // ─────────────────────────────────────────
 // GET /api/tours/sites
@@ -250,6 +251,55 @@ export async function getItinerary(req: Request, res: Response) {
   } catch (error) {
     console.error("[getItinerary]", error);
 
+    const code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
+
+    let status = 500;
+    if (code === "TOUR_REQUEST_NOT_FOUND") status = 404;
+    if (code === "FORBIDDEN") status = 403;
+    if (code === "PAYMENT_REQUIRED") status = 403;
+    if (code === "ITINERARY_NOT_FEASIBLE") status = 400;
+    if (code === "NO_SITES_FOR_ITINERARY") status = 400;
+
+    return fail(res, status, code);
+  }
+}
+
+// ─────────────────────────────────────────
+// GET /itinerary/:tourRequestId/export.ics
+// Calendar export of a generated itinerary (same access rules as GET).
+// ─────────────────────────────────────────
+export async function exportItineraryCalendar(req: Request, res: Response) {
+  try {
+    const tourRequestId = req.params["tourRequestId"] as string;
+    if (!tourRequestId) return fail(res, 400, "Tour request ID is required.");
+
+    const userId = req.user?.id as string;
+    const access = await loadOwnedTourRequest(tourRequestId, userId);
+    if (!access) return fail(res, 404, "TOUR_REQUEST_NOT_FOUND");
+
+    // A pending generation grant is not exportable yet.
+    if (!access.itinerary && access.accessGrant && access.accessGrant.status !== "COMPLETED") {
+      if (access.accessGrant.status === "FAILED") {
+        const reason = access.accessGrant.lastError;
+        const status =
+          reason === "ITINERARY_NOT_FEASIBLE" || reason === "NO_SITES_FOR_ITINERARY" ? 400 : 503;
+        return fail(res, status, reason ?? "ITINERARY_GENERATION_FAILED");
+      }
+      return fail(res, 403, "PAYMENT_REQUIRED");
+    }
+
+    const accessGranted = Boolean(access.accessGrant) || access.paymentStatus === "SUCCESS";
+    const itinerary = await getItineraryByRequestId(tourRequestId, userId, { accessGranted });
+
+    const calendar = buildItineraryCalendar(itinerary);
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="dagh-itinerary-${itinerary.id}.ics"`,
+    );
+    return res.status(200).send(calendar);
+  } catch (error) {
+    console.error("[exportItineraryCalendar]", error);
     const code = error instanceof Error ? error.message : "UNKNOWN_ERROR";
 
     let status = 500;

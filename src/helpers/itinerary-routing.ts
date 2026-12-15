@@ -1,5 +1,5 @@
 import { SiteCategory } from "../../generated/prisma/client.js";
-import { haversineDistance, type Coordinate } from "./haversine.js";
+import { haversineDistance, type Coordinate, type CoordinateDistanceFn } from "./haversine.js";
 
 /**
  * Dynamic loop-based routing primitives.
@@ -47,6 +47,43 @@ export const ACCRA_REGION = "Greater Accra";
 
 /** More than this many Greater Accra nights trips the cost limiter. */
 export const MAX_ACCRA_NIGHTS = 2;
+
+/** Default sites scheduled per touring day (BALANCED pace). */
+export const MAX_SITES_PER_DAY = 3;
+
+/** Trip pace: how packed each touring day should be. */
+export type TravelPace = "RELAXED" | "BALANCED" | "PACKED";
+
+export const PACE_MAX_SITES_PER_DAY: Record<TravelPace, number> = {
+  RELAXED: 2,
+  BALANCED: MAX_SITES_PER_DAY,
+  PACKED: 4,
+};
+
+/** Resolve a pace (or an unknown/legacy value) to its per-day site cap. */
+export function maxSitesPerDayForPace(pace?: string | null): number {
+  if (pace && pace in PACE_MAX_SITES_PER_DAY) {
+    return PACE_MAX_SITES_PER_DAY[pace as TravelPace];
+  }
+  return PACE_MAX_SITES_PER_DAY.BALANCED;
+}
+
+/**
+ * Calendar date (YYYY-MM-DD) for a 1-based itinerary day, where day 1 is the
+ * arrival/preparation day. Returns null when no start date was supplied.
+ */
+export function itineraryDayDate(
+  startDate: Date | string | null | undefined,
+  dayNumber: number,
+): string | null {
+  if (!startDate) return null;
+  const base = typeof startDate === "string" ? new Date(startDate) : startDate;
+  if (Number.isNaN(base.getTime())) return null;
+  // Anchor at UTC midnight so a timezone on the input cannot shift the day.
+  const date = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()));
+  date.setUTCDate(date.getUTCDate() + (dayNumber - 1));
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * Approximate administrative-capital coordinates, used to anchor a region whose
@@ -266,7 +303,11 @@ export function findRegionReentries(regionSequence: Array<string | null | undefi
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Nearest-neighbour ordering so the region is explored in one sweep. */
-export function orderSitesWithinRegion(sites: RoutableSite[], entry: Coordinate): RoutableSite[] {
+export function orderSitesWithinRegion(
+  sites: RoutableSite[],
+  entry: Coordinate,
+  distance: CoordinateDistanceFn = haversineDistance,
+): RoutableSite[] {
   const remaining = [...sites];
   const ordered: RoutableSite[] = [];
   let cursor = entry;
@@ -275,7 +316,7 @@ export function orderSitesWithinRegion(sites: RoutableSite[], entry: Coordinate)
     let bestIdx = 0;
     let bestDist = Number.POSITIVE_INFINITY;
     remaining.forEach((site, i) => {
-      const d = haversineDistance(cursor, site);
+      const d = distance(cursor, site);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
@@ -297,6 +338,7 @@ export function clusterSitesIntoSessions(
   orderedSites: RoutableSite[],
   maxPerDay: number,
   maxKm: number,
+  distance: CoordinateDistanceFn = haversineDistance,
 ): RoutableSite[][] {
   const sessions: RoutableSite[][] = [];
   let current: RoutableSite[] = [];
@@ -308,7 +350,7 @@ export function clusterSitesIntoSessions(
     }
     const exceedsDistance = current.some(
       (existing) =>
-        haversineDistance(
+        distance(
           { latitude: existing.latitude, longitude: existing.longitude },
           { latitude: site.latitude, longitude: site.longitude },
         ) > maxKm,
@@ -333,8 +375,9 @@ export function clusterSitesIntoSessions(
 export function buildRegionDayGroups(
   orderedRegions: string[],
   sites: RoutableSite[],
-  opts: { maxPerDay: number; maxKm: number },
+  opts: { maxPerDay: number; maxKm: number; distance?: CoordinateDistanceFn },
 ): RegionDayGroup[] {
+  const distance = opts.distance ?? haversineDistance;
   const groups: RegionDayGroup[] = [];
   let entry: Coordinate | null = null;
 
@@ -345,8 +388,12 @@ export function buildRegionDayGroups(
       continue;
     }
 
-    const ordered = orderSitesWithinRegion(regionSites, entry ?? regionCentroid(region, sites));
-    const sessions = clusterSitesIntoSessions(ordered, opts.maxPerDay, opts.maxKm);
+    const ordered = orderSitesWithinRegion(
+      regionSites,
+      entry ?? regionCentroid(region, sites),
+      distance,
+    );
+    const sessions = clusterSitesIntoSessions(ordered, opts.maxPerDay, opts.maxKm, distance);
     for (const session of sessions) groups.push({ region, sites: session });
 
     const lastSite = ordered[ordered.length - 1];

@@ -1439,6 +1439,12 @@ model TourRequest {
   // Dynamic loop-routing hub chosen by the user (e.g. "Central" for Cape Coast).
   // NULL means the engine infers the hub from the selected sites.
   startRegion         String?
+  // Optional calendar start for the trip. When set, each generated day carries
+  // its real date; NULL keeps the plan purely day-numbered.
+  startDate           DateTime?
+  // Trip pace: caps how many sites are scheduled per touring day.
+  // RELAXED | BALANCED | PACKED (validated in the request schema).
+  pace                String   @default("BALANCED")
   // Explicit opt-in to more than two Greater Accra nights. The engine otherwise
   // confines Accra to the arrival/departure gateways to cut urban lodging cost.
   allowAccraOvernight Boolean @default(false)
