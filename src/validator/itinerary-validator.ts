@@ -34,9 +34,12 @@ export const createTourRequestSchema = z.object({
   startDate: z.coerce.date({ message: "startDate must be a valid date" }).optional(),
 
   // Trip pace caps sites per touring day: RELAXED 2, BALANCED 3, PACKED 4.
-  pace: z.enum(["RELAXED", "BALANCED", "PACKED"], {
-    message: "pace must be RELAXED, BALANCED or PACKED",
-  }).optional().default("BALANCED"),
+  pace: z
+    .enum(["RELAXED", "BALANCED", "PACKED"], {
+      message: "pace must be RELAXED, BALANCED or PACKED",
+    })
+    .optional()
+    .default("BALANCED"),
 
   // Explicit opt-in to more than two Greater Accra nights. Off by default so the
   // engine keeps Accra to the arrival/departure gateways and cuts urban lodging.

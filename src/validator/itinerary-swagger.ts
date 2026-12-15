@@ -231,7 +231,8 @@ export const itinerarySchemas = {
       driveTimeMin: {
         type: "integer",
         nullable: true,
-        description: "Estimated driving minutes for the day; null when only straight-line km is known.",
+        description:
+          "Estimated driving minutes for the day; null when only straight-line km is known.",
       },
       dayType: { type: "string", enum: ["PREPARATION", "TOURING", "DEPARTURE"] },
       title: {
