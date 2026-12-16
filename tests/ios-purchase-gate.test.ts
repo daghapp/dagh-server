@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getClientPlatform,
+  isChannelSubscriptionGateRequired,
   isIosExternalDigitalPurchaseAllowed,
   shouldBlockIosDigitalPurchase,
   IOS_IAP_REQUIRED_CODE,
@@ -31,6 +32,21 @@ describe("getClientPlatform", () => {
 
   it("does not misclassify an unknown client", () => {
     expect(getClientPlatform(req({ "user-agent": "curl/8.0" }))).toBe("unknown");
+  });
+});
+
+describe("channel-subscription gate policy", () => {
+  it("exempts iOS, where locking content behind an outside action is forbidden", () => {
+    expect(isChannelSubscriptionGateRequired("ios")).toBe(false);
+  });
+
+  it("keeps the gate on Android and web", () => {
+    expect(isChannelSubscriptionGateRequired("android")).toBe(true);
+    expect(isChannelSubscriptionGateRequired("web")).toBe(true);
+  });
+
+  it("keeps the gate when the platform is unknown, so omitting the header is not an opt-out", () => {
+    expect(isChannelSubscriptionGateRequired("unknown")).toBe(true);
   });
 });
 

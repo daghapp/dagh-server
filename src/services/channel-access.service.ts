@@ -186,6 +186,13 @@ export interface ChannelAccessSnapshot {
   requiresGoogleConnection: boolean;
   /** Why access is not open, for the app's copy. Null whenever it is. */
   reason: ChannelAccessReason | null;
+  /**
+   * True when platform policy means the subscription gate does not apply at all
+   * (iOS, per App Store guideline 3.2.2). This is NOT a subscription verdict:
+   * `hasChannelAccess` stays false and no YouTube check was made. Content is
+   * served because it must not be locked behind an outside action.
+   */
+  gateExempt?: boolean;
 }
 
 export const CHANNEL_ACCESS_REASONS = {

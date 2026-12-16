@@ -45,6 +45,11 @@ const youtubeVerifyController = new YouTubeVerifyController();
  *       unsubscribed sees `meta.hasChannelAccess: false` on this request. A live
  *       lease costs no quota.
  *
+ *       iOS clients are exempt from the subscription gate (App Store 3.2.2):
+ *       `meta.gateExempt` is true and full video fields are returned without a
+ *       subscription. `meta.access.hasChannelAccess` still reports the factual
+ *       subscription verdict in that case.
+ *
  *       Apply `meta.access` to every card on the page. Do not re-decide per card:
  *       one page cannot hold two answers, and a per-card check would spend quota
  *       per card.
@@ -186,7 +191,10 @@ const youtubeVerifyController = new YouTubeVerifyController();
  *                   properties:
  *                     hasChannelAccess:
  *                       type: boolean
- *                       description: True when a channel subscription unlocks the whole feed
+ *                       description: True when the feed is open for this caller — a channel subscription, or the iOS platform exemption
+ *                     gateExempt:
+ *                       type: boolean
+ *                       description: True on iOS, where App Store 3.2.2 forbids requiring a YouTube subscription for access. Distinguishes an open feed from a subscribed one
  *                     access:
  *                       allOf:
  *                         - $ref: '#/components/schemas/ChannelAccess'

@@ -62,6 +62,18 @@ export function isIosExternalDigitalPurchaseAllowed(): boolean {
 }
 
 /**
+ * Whether the YouTube-subscription gate may be applied to this client.
+ *
+ * App Store guideline 3.2.2 forbids requiring an action outside the app
+ * (subscribing on YouTube) before the user can access content, so iOS clients
+ * are exempt. Unknown platforms keep the gate: a client must not be able to
+ * opt out by simply omitting the platform header.
+ */
+export function isChannelSubscriptionGateRequired(platform: ClientPlatform): boolean {
+  return platform !== "ios";
+}
+
+/**
  * Pure policy decision used by the membership checkout path. It only blocks
  * paid digital tiers on iOS when external purchase links are not allowed.
  */

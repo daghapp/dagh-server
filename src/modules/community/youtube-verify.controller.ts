@@ -25,6 +25,10 @@ import {
   googleEmailMatchesAppEmail,
   GoogleIdentityError,
 } from "../../services/google-identity.service.js";
+import {
+  getClientPlatform,
+  isChannelSubscriptionGateRequired,
+} from "../../helpers/client-platform.js";
 
 // ─────────────────────────────────────────
 // The Google connection
@@ -676,7 +680,10 @@ export class YouTubeVerifyController {
       const video = await communityService.getVideoRecord(videoId);
       const canonicalId = video?.id ?? videoId;
 
-      const { access } = await communityService.resolveChannelAccessForRead(userId);
+      const gateExempt = !isChannelSubscriptionGateRequired(getClientPlatform(req));
+      const { access } = gateExempt
+        ? { access: communityService.exemptChannelAccess() }
+        : await communityService.resolveChannelAccessForRead(userId);
       const unlockStatus = await communityService.getUnlockStatus(userId, canonicalId, {
         channelAccess: access,
       });
@@ -688,6 +695,7 @@ export class YouTubeVerifyController {
         isUnlocked: unlockStatus.isUnlocked,
         via: unlockStatus.via,
         hasChannelAccess: access.hasChannelAccess,
+        gateExempt,
         accessStatus: access.status,
         accessVersion: access.accessVersion,
         durationMs: Date.now() - start,
@@ -705,7 +713,8 @@ export class YouTubeVerifyController {
           // level for clients that only want the boolean, and `access` carries
           // the version, the lease and the reason — everything needed to order
           // this against a later response and apply only the newest.
-          hasChannelAccess: access.hasChannelAccess,
+          hasChannelAccess: communityService.hasContentAccess(access),
+          gateExempt,
           access,
           recheckAfterSeconds: youtubeOauth.getActiveRecheckSeconds(),
         },

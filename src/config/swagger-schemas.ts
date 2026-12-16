@@ -127,6 +127,13 @@ export const CHANNEL_ACCESS_SCHEMA = {
       type: "boolean",
       description: "True only for status SUBSCRIBED with an unexpired lease.",
     },
+    gateExempt: {
+      type: "boolean",
+      description:
+        "True on iOS, where App Store guideline 3.2.2 forbids locking content behind " +
+        "a YouTube subscription. Content is open but hasChannelAccess stays false: " +
+        "this is a platform exemption, not a subscription verdict.",
+    },
     verifiedAt: {
       type: "string",
       format: "date-time",

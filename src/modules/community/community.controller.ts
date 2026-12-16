@@ -14,6 +14,10 @@ import {
 } from "../../helpers/communityLogger.js";
 import { VideoInteractionType } from "../../../generated/prisma/client.js";
 import { YouTubeApiError, YouTubeNotConfiguredError } from "../../services/youtube.service.js";
+import {
+  getClientPlatform,
+  isChannelSubscriptionGateRequired,
+} from "../../helpers/client-platform.js";
 
 const VALID_ACTIONS = new Set<VideoInteractionType>([
   "SUBSCRIBE_INTENT",
@@ -66,7 +70,11 @@ export class CommunityController {
       // Re-checks a stale channel grant against YouTube before the page is
       // built, so an unsubscribed user sees the feed locked on this request
       // rather than on the next one. A grant inside the read floor costs nothing.
-      const { access, checked } = await communityService.resolveChannelAccessForRead(userId);
+      // iOS is exempt (App Store 3.2.2), so there is nothing to check there.
+      const gateExempt = !isChannelSubscriptionGateRequired(getClientPlatform(req));
+      const { access, checked } = gateExempt
+        ? { access: communityService.exemptChannelAccess(), checked: false }
+        : await communityService.resolveChannelAccessForRead(userId);
 
       const { videos, total, hasChannelAccess } = await communityService.listVideosForUser(
         userId,
@@ -77,7 +85,6 @@ export class CommunityController {
           channelAccess: access,
         },
       );
-
       logCommunity("community.feed.list", {
         status: 200,
         userId,
@@ -87,6 +94,7 @@ export class CommunityController {
         count: videos.length,
         total,
         hasChannelAccess,
+        gateExempt,
         // True when this request spent a YouTube unit re-checking the grant.
         // False for a grant inside the read floor, which is the common case.
         reverified: checked,
@@ -95,9 +103,11 @@ export class CommunityController {
       // hasChannelAccess rides in `meta` so the app can hide every "Subscribe to
       // Unlock" call to action at once instead of deriving it from the cards, and
       // `access` is the same object every card on this page was gated by.
+      // gateExempt distinguishes an open feed from a subscribed one.
       privateNoStore(res);
       return paginated(res, videos, total, page, limit, "Community videos retrieved", {
         hasChannelAccess,
+        gateExempt,
         access,
         sort,
       });
@@ -124,7 +134,10 @@ export class CommunityController {
       const userId = req.user?.id as string;
       const videoId = param(req.params.videoId);
 
-      const { access } = await communityService.resolveChannelAccessForRead(userId);
+      const gateExempt = !isChannelSubscriptionGateRequired(getClientPlatform(req));
+      const { access } = gateExempt
+        ? { access: communityService.exemptChannelAccess() }
+        : await communityService.resolveChannelAccessForRead(userId);
       const video = await communityService.getVideoForUser(userId, videoId, {
         channelAccess: access,
       });
@@ -259,7 +272,10 @@ export class CommunityController {
 
       // Re-checked for the same reason as the feed: an unsubscribed user must not
       // be told "unlocked" by a stale grant just because they asked again.
-      const { access } = await communityService.resolveChannelAccessForRead(userId);
+      const gateExempt = !isChannelSubscriptionGateRequired(getClientPlatform(req));
+      const { access } = gateExempt
+        ? { access: communityService.exemptChannelAccess() }
+        : await communityService.resolveChannelAccessForRead(userId);
       const result = await communityService.unlockVideo(userId, videoId, { channelAccess: access });
 
       if (!result.success) {
@@ -309,7 +325,8 @@ export class CommunityController {
         {
           isUnlocked: result.isUnlocked,
           unlockedAt: result.unlockedAt,
-          hasChannelAccess: result.access.hasChannelAccess,
+          hasChannelAccess: communityService.hasContentAccess(result.access),
+          gateExempt: result.access.gateExempt === true,
           access: result.access,
         },
         "Video unlocked",
@@ -333,7 +350,10 @@ export class CommunityController {
     const start = started();
     try {
       const userId = req.user!.id as string;
-      const { access } = await communityService.resolveChannelAccessForRead(userId);
+      const gateExempt = !isChannelSubscriptionGateRequired(getClientPlatform(req));
+      const { access } = gateExempt
+        ? { access: communityService.exemptChannelAccess() }
+        : await communityService.resolveChannelAccessForRead(userId);
       const result = await communityService.getUserUnlocks(userId, { channelAccess: access });
       logCommunity("community.my_unlocks", {
         status: 200,

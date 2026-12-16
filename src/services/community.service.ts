@@ -224,6 +224,34 @@ export async function resolveChannelAccessForRead(
 }
 
 /**
+ * Access decision for clients the subscription gate may not be applied to.
+ *
+ * App Store guideline 3.2.2 forbids locking content behind an action taken
+ * outside the app, so iOS clients are served without a YouTube subscription.
+ * This deliberately does not claim one: `hasChannelAccess` stays false and no
+ * check was made. `gateExempt` is what opens content, and keeping the two apart
+ * means nothing downstream records a subscription verdict that never happened.
+ */
+export function exemptChannelAccess(): ChannelAccessSnapshot {
+  return {
+    channelId: "",
+    status: "NOT_CONNECTED",
+    hasChannelAccess: false,
+    verifiedAt: null,
+    accessExpiresAt: null,
+    accessVersion: 0,
+    requiresGoogleConnection: false,
+    reason: null,
+    gateExempt: true,
+  };
+}
+
+/** Content is open when the caller subscribed OR the platform exempts them. */
+export function hasContentAccess(access: ChannelAccessSnapshot | null | undefined): boolean {
+  return access?.gateExempt === true || access?.hasChannelAccess === true;
+}
+
+/**
  * The caller's decision for a NEW authenticated session.
  *
  * Separate from the read path on purpose. A session boundary is exactly where
@@ -652,13 +680,14 @@ export async function listVideosForUser(
     prisma.communityVideo.count({ where: { isPublished: true } }),
   ]);
 
-  const hasChannelAccess = access?.hasChannelAccess === true;
+  const hasChannelAccess = hasContentAccess(access);
 
   const enriched = videos.map((v) =>
     // A channel subscription covers every card, including ones published since,
     // and carries the timestamp the positive was confirmed at. Resolved once,
     // before the page is built, so no card can report a different answer from its
-    // neighbour in the same response.
+    // neighbour in the same response. An exempt platform opens every card too,
+    // but has no confirmation timestamp to attach.
     toCardPayload(v, hasChannelAccess, hasChannelAccess ? asDate(access!.verifiedAt) : null),
   );
 
@@ -669,8 +698,11 @@ export async function listVideosForUser(
     // honoured its `sort` — an unrecognised value silently becomes NEWEST.
     sort,
     // Feed-level flag so the app can hide every "Subscribe to Unlock" call to
-    // action at once instead of evaluating the CTA per card.
+    // action at once instead of evaluating the CTA per card. True when the gate
+    // is open, including the platform exemption.
     hasChannelAccess,
+    // Distinguishes "subscribed" from "not applicable on this platform".
+    gateExempt: access?.gateExempt === true,
     // The decision the page was built from, returned verbatim so a client never
     // has to infer access from the cards.
     access,
@@ -700,7 +732,7 @@ export async function getVideoForUser(
   }
 
   const access = options.channelAccess ?? null;
-  const unlocked = access?.hasChannelAccess === true;
+  const unlocked = hasContentAccess(access);
   return toCardPayload(video, unlocked, unlocked ? asDate(access!.verifiedAt) : null);
 }
 
@@ -715,7 +747,7 @@ export interface UnlockStatus {
    */
   unlockedAt: string | null;
   /** Which record produced the answer — tells the app why a card is open. */
-  via: "CHANNEL" | null;
+  via: "CHANNEL" | "PLATFORM" | null;
   hasChannelAccess: boolean;
   /** The decision itself, so the caller can return one snapshot to the client. */
   access: ChannelAccessSnapshot | null;
@@ -727,7 +759,7 @@ export async function getUnlockStatus(
   options: { channelAccess?: ChannelAccessSnapshot | null } = {},
 ): Promise<UnlockStatus> {
   const access = options.channelAccess ?? null;
-  const unlocked = access?.hasChannelAccess === true;
+  const unlocked = hasContentAccess(access);
 
   // No per-video row is consulted, and that is deliberate rather than an
   // oversight. Those rows are analytics: they answer "which card did this user
@@ -738,7 +770,7 @@ export async function getUnlockStatus(
   return {
     isUnlocked: unlocked,
     unlockedAt: unlocked ? access!.verifiedAt : null,
-    via: unlocked ? "CHANNEL" : null,
+    via: access?.gateExempt ? "PLATFORM" : unlocked ? "CHANNEL" : null,
     hasChannelAccess: unlocked,
     access,
   };
@@ -798,6 +830,18 @@ export async function unlockVideo(
     options.channelAccess !== undefined
       ? options.channelAccess
       : (await resolveChannelAccessForRead(userId, { reason: "PLAYBACK" })).access;
+
+  // On an exempt platform there is no subscription to confirm and no
+  // conversion to attribute, so this returns without writing an analytics row
+  // that would claim one.
+  if (access?.gateExempt) {
+    return {
+      success: true,
+      isUnlocked: true as const,
+      unlockedAt: new Date().toISOString(),
+      access,
+    };
+  }
 
   if (!access || !access.hasChannelAccess) {
     return {
@@ -865,7 +909,9 @@ export async function getUserUnlocks(
   });
 
   return {
-    hasChannelAccess: access?.hasChannelAccess === true,
+    hasChannelAccess: hasContentAccess(access),
+    // Distinguishes "subscribed" from "not applicable on this platform".
+    gateExempt: access?.gateExempt === true,
     // The decision, not a trimmed copy of it. A client comparing versions needs
     // accessVersion, and it is absent from the old three-field shape.
     access,

@@ -45,8 +45,15 @@ vi.mock("../src/config/prisma.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/services/channel-access.service.js", () => accessMock);
 
-const { toCardPayload, unlockVideo, listVideosForUser, getUnlockStatus, getUserUnlocks } =
-  await import("../src/services/community.service.js");
+const {
+  toCardPayload,
+  unlockVideo,
+  listVideosForUser,
+  getUnlockStatus,
+  getUserUnlocks,
+  exemptChannelAccess,
+  hasContentAccess,
+} = await import("../src/services/community.service.js");
 
 const CARD = {
   id: "card-1",
@@ -253,6 +260,47 @@ describe("listVideosForUser", () => {
     expect(hasChannelAccess).toBe(false);
     expect(access).toBeNull();
     expect(videos[0].isUnlocked).toBe(false);
+  });
+});
+
+describe("platform exemption (App Store 3.2.2)", () => {
+  it("opens the full payload without claiming a YouTube subscription", async () => {
+    prismaMock.communityVideo.findMany.mockResolvedValue([CARD]);
+    prismaMock.communityVideo.count.mockResolvedValue(1);
+
+    const access = exemptChannelAccess();
+    const { videos, hasChannelAccess, gateExempt } = await listVideosForUser("user-1", 1, 20, {
+      channelAccess: access,
+    });
+
+    expect(hasContentAccess(access)).toBe(true);
+    // The exemption is not a verdict: no subscription is implied or recorded.
+    expect(access.hasChannelAccess).toBe(false);
+    expect(access.status).toBe("NOT_CONNECTED");
+    expect(gateExempt).toBe(true);
+    expect(hasChannelAccess).toBe(true);
+    expect(videos[0].isUnlocked).toBe(true);
+    expect(videos[0].youtubeVideoId).toBe("abc123");
+    expect(videos[0].requiresSubscription).toBe(false);
+  });
+
+  it("does not write a conversion row when an exempt client unlocks", async () => {
+    const result = await unlockVideo("user-1", "card-1", {
+      channelAccess: exemptChannelAccess(),
+    });
+
+    expect(result.success).toBe(true);
+    expect(prismaMock.videoUnlock.upsert).not.toHaveBeenCalled();
+  });
+
+  it("reports the exemption distinctly from a channel verdict", async () => {
+    const status = await getUnlockStatus("user-1", "card-1", {
+      channelAccess: exemptChannelAccess(),
+    });
+
+    expect(status.isUnlocked).toBe(true);
+    expect(status.via).toBe("PLATFORM");
+    expect(status.access?.gateExempt).toBe(true);
   });
 });
 
