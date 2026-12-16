@@ -5,6 +5,8 @@ declare global {
       email: string;
       accountType: string;
       fullName: string;
+      /** Loaded by protectedRoute; null when the account never supplied one. */
+      dateOfBirth?: Date | null;
     }
     interface Request {
       user?: User;

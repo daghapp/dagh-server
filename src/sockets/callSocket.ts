@@ -2,6 +2,8 @@ import { Server, Socket } from "socket.io";
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
+  /** Resolved at connect time; call signaling is adult-only. */
+  isAdult?: boolean;
 }
 
 /**
@@ -18,6 +20,9 @@ interface AuthenticatedSocket extends Socket {
 export const registerCallSocketHandlers = (io: Server, socket: AuthenticatedSocket) => {
   const userId = socket.userId;
   if (!userId) return;
+  // Same 18+ rule as the REST call routes. Without this, a minor could still
+  // relay WebRTC signaling even though they can never open a call.
+  if (!socket.isAdult) return;
 
   /**
    * WebRTC Signaling Relay (Offer, Answer, ICE Candidates)

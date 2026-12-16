@@ -4,9 +4,12 @@ import jwt from "jsonwebtoken";
 import { registerCallSocketHandlers } from "./callSocket.js";
 import { markOnline, markOffline, isOnline, getPresenceAudience } from "../helpers/presence.js";
 import { adminRoom } from "../helpers/admin-room.js";
+import { isAdult } from "../helpers/age.js";
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
+  /** 18+ status resolved at connect time; call signaling is adult-only. */
+  isAdult?: boolean;
 }
 
 export const setupSocketHandlers = (io: Server) => {
@@ -28,6 +31,7 @@ export const setupSocketHandlers = (io: Server) => {
       }
 
       socket.userId = user.id;
+      socket.isAdult = isAdult(user.dateOfBirth);
       next();
     } catch (_error) {
       next(new Error("Invalid token"));

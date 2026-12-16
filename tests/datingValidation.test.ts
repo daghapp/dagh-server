@@ -91,6 +91,24 @@ describe("datingProfileSchema", () => {
     const result = datingProfileSchema.safeParse({ dateOfBirth: "2099-01-01" });
     expect(result.success).toBe(false);
   });
+
+  it("rejects an account date of birth under 18", () => {
+    const date = new Date();
+    date.setUTCFullYear(date.getUTCFullYear() - 17);
+    const result = datingProfileSchema.safeParse({
+      dateOfBirth: date.toISOString().slice(0, 10),
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts an account date of birth on the 18th birthday", () => {
+    const date = new Date();
+    date.setUTCFullYear(date.getUTCFullYear() - 18);
+    const result = datingProfileSchema.safeParse({
+      dateOfBirth: date.toISOString().slice(0, 10),
+    });
+    expect(result.success).toBe(true);
+  });
 });
 
 describe("discoveryPreferenceSchema", () => {

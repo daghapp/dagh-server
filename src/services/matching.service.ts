@@ -13,6 +13,9 @@ import {
   resolveEffectiveAccess,
 } from "../helpers/membership.js";
 import { getDatingContactUserIds } from "./dating-contacts.service.js";
+import { calculateAge } from "../helpers/age.js";
+
+export { calculateAge };
 
 // ─────────────────────────────────────────
 // Matching engine — candidate discovery, filtering & scoring
@@ -168,13 +171,6 @@ const DEFAULT_FILTERS: Omit<DiscoveryFilters, "genderPreference"> & {
 export function resolveTierBoost(tierCode: string | null | undefined): number {
   if (!tierCode) return TIER_BOOST.FREE;
   return TIER_BOOST[tierCode] ?? TIER_BOOST.FREE;
-}
-
-export function calculateAge(dateOfBirth: Date | null | undefined): number | null {
-  if (!dateOfBirth) return null;
-  const diff = Date.now() - new Date(dateOfBirth).getTime();
-  const ageDate = new Date(diff);
-  return Math.abs(ageDate.getUTCFullYear() - 1970);
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {

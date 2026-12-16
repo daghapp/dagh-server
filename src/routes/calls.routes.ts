@@ -1,5 +1,6 @@
 import express from "express";
 import protectedRoute from "../middleware/protected.js";
+import { requireAdult } from "../middleware/require-adult.js";
 import { validate } from "../middleware/validation.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import { initiateCallSchema } from "../validator/callValidation.js";
@@ -18,6 +19,8 @@ import {
 const router = express.Router();
 
 router.use(protectedRoute);
+// Calls are an adult-only surface: reject under-18 accounts server-side.
+router.use(requireAdult("calls"));
 
 // Rate limiters: 5 calls per recipient per 10 min, 20 calls per caller per hour
 const callPerRecipientLimiter = createRateLimiter("call-recipient", 10 * 60 * 1000, {

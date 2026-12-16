@@ -1,6 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import protectedRoute from "../middleware/protected.js";
+import { requireAdult } from "../middleware/require-adult.js";
 import { validate } from "../middleware/validation.js";
 import {
   datingContactSyncSchema,
@@ -51,6 +52,9 @@ const swipeLimiter = rateLimit({
 });
 
 router.use(protectedRoute);
+// Dating is 18+. The picker check is client-side and skippable; this rejects
+// under-18 accounts (and accounts with no date of birth) server-side.
+router.use(requireAdult("dating"));
 
 /**
  * @swagger

@@ -3,6 +3,7 @@ import { prisma } from "../../config/prisma.js";
 import { ok, fail } from "../../helpers/response.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 import { notifyAdmins } from "../../helpers/notify-admins.js";
+import { calculateAge } from "../../helpers/age.js";
 
 // ─────────────────────────────────────────
 // Admin dating moderation (§3.6).
@@ -37,13 +38,7 @@ const userSelect = {
 } as const;
 
 function calcAge(dateOfBirth: Date | null): number | null {
-  if (!dateOfBirth) return null;
-  const birth = new Date(dateOfBirth);
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const monthDiff = now.getMonth() - birth.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) age -= 1;
-  return age;
+  return calculateAge(dateOfBirth);
 }
 
 function screeningBadge(isVerified: boolean, reviewerId: string | null): ScreeningBadge {

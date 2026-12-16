@@ -13,6 +13,7 @@ import {
 } from "../modules/itinerary/itinerary.controller.js";
 import { ItineraryPaymentController } from "../modules/itinerary/itinerary.payment.controller.js";
 import protectedRoute from "../middleware/protected.js";
+import { requireAdult } from "../middleware/require-adult.js";
 import verifyHubtelCallback from "../middleware/hubtel-callback.js";
 import { getUserItineraries } from "../modules/itinerary/user-itineraries.controller.js";
 
@@ -248,7 +249,12 @@ router.get("/requests", protectedRoute, getUserTourRequests);
  *       404:
  *         description: Tour request not found
  */
-router.get("/:tourRequestId/dating-selections", protectedRoute, getItineraryDatingSelections);
+router.get(
+  "/:tourRequestId/dating-selections",
+  protectedRoute,
+  requireAdult("dating"),
+  getItineraryDatingSelections,
+);
 
 /**
  * @swagger
@@ -285,7 +291,12 @@ router.get("/:tourRequestId/dating-selections", protectedRoute, getItineraryDati
  *       404:
  *         description: Tour request not found
  */
-router.post("/:tourRequestId/dating-selections", protectedRoute, selectDatingProfiles);
+router.post(
+  "/:tourRequestId/dating-selections",
+  protectedRoute,
+  requireAdult("dating"),
+  selectDatingProfiles,
+);
 
 /**
  * @swagger

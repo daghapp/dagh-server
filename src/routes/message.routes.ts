@@ -1,5 +1,6 @@
 import express from "express";
 import protectedRoute from "../middleware/protected.js";
+import { requireAdult } from "../middleware/require-adult.js";
 import { validate } from "../middleware/validation.js";
 import { audioUpload, handleAudioUploadError } from "../middleware/audioUpload.js";
 import {
@@ -23,6 +24,8 @@ import {
 const router = express.Router();
 
 router.use(protectedRoute);
+// Chat is an adult-only surface: reject under-18 accounts server-side.
+router.use(requireAdult("chat"));
 
 /**
  * @swagger

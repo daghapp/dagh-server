@@ -50,6 +50,24 @@ describe("profileSettingsSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects an under-18 date of birth", () => {
+    const date = new Date();
+    date.setUTCFullYear(date.getUTCFullYear() - 17);
+    const result = profileSettingsSchema.safeParse({
+      dateOfBirth: date.toISOString().slice(0, 10),
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts a date of birth on the 18th birthday", () => {
+    const date = new Date();
+    date.setUTCFullYear(date.getUTCFullYear() - 18);
+    const result = profileSettingsSchema.safeParse({
+      dateOfBirth: date.toISOString().slice(0, 10),
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("rejects a short fullName", () => {
     const result = profileSettingsSchema.safeParse({ fullName: "A" });
     expect(result.success).toBe(false);

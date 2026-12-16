@@ -5,6 +5,7 @@ import { ok, created, fail } from "../../helpers/response.js";
 import { isUserBlocked } from "../../helpers/safety.js";
 import { getEffectiveAccess } from "../../helpers/membership.js";
 import { canDatingInteract, oppositeGenderPreference } from "../../helpers/dating-gender.js";
+import { isAdult } from "../../helpers/age.js";
 import {
   getDiscoveryCandidates,
   resolveTourTravelContext,
@@ -122,6 +123,7 @@ export const recordSwipe = async (req: Request, res: Response) => {
         select: {
           id: true,
           gender: true,
+          dateOfBirth: true,
           datingProfile: { select: { id: true } },
         },
       }),
@@ -129,6 +131,13 @@ export const recordSwipe = async (req: Request, res: Response) => {
 
     if (!target || !target.datingProfile) {
       return fail(res, 404, "Target user has no dating profile");
+    }
+
+    // Defense in depth: an under-18 profile created before the gate existed must
+    // not become a match (and therefore a chat or call) with an adult. A null
+    // date of birth is left alone so legacy accounts are not silently unmatched.
+    if (target.dateOfBirth && !isAdult(target.dateOfBirth)) {
+      return fail(res, 403, "This profile is not available");
     }
 
     if (!viewer || !canDatingInteract(viewer.gender, target.gender)) {
