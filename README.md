@@ -1319,6 +1319,13 @@ Production runs on a Hostinger VPS at <https://api.diasporansync.com>
   run `/usr/local/sbin/deploy-dagh-server`. That script fast-forwards to the
   approved commit, builds the image, checks `prisma migrate status`, swaps the
   container, and rolls back to the previous image if health checks fail.
+- **CI** (`.github/workflows/ci.yml`) starts Postgres in a step instead of a
+  `services:` container. Service containers are pulled before any step runs, so
+  stale Docker Hub credentials on a runner would fail the job at
+  "Initialize containers" with no chance to clear them. The step logs out
+  inherited credentials first. Optional repo secrets `DOCKERHUB_USERNAME` and
+  `DOCKERHUB_TOKEN` are used when present (avoiding anonymous pull rate limits);
+  otherwise the pull is anonymous.
 
 Migrations are written to be **re-runnable** — DDL is guarded with
 `IF NOT EXISTS`, so a partially-applied previous attempt can be recovered by
