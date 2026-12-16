@@ -7,6 +7,10 @@ itinerary.
 
 All endpoints are mounted under **`/itinerary`** on the API origin.
 
+> **Newer fields:** trip `startDate`/`pace`, per-day `date`/`distanceKm`/
+> `driveTimeMin` and the `.ics` calendar export are covered in
+> [`itinerary-frontend-updates.md`](./itinerary-frontend-updates.md).
+
 > **Start-region note:** `startRegion` is optional. When omitted, the server
 > infers the hub from the selected sites instead of defaulting to Central. See
 > [`contact-discovery-and-start-region.md`](./contact-discovery-and-start-region.md)
