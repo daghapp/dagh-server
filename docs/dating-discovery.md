@@ -6,7 +6,8 @@ module (`src/services/matching.service.ts`, `src/modules/dating/*`).
 ## Overview
 
 - Discovery is **global by default**: all active, non-blocked dating profiles are
-  candidates regardless of country. There is no country/IP restriction.
+  candidates regardless of country. There is no country/IP restriction unless the
+  user turns global discovery off and sets a scope (`countryCode`/`region`/`city`).
 - Candidate pool is filtered by the hard opposite-gender rule (compliance),
   age range, and hidden/blocked/passed users.
 - In global mode, distance never restricts the candidate pool. In nearby mode
@@ -34,6 +35,8 @@ module (`src/services/matching.service.ts`, `src/modules/dating/*`).
 | Field                                          | Default | Meaning                                                                                                                         |
 | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `globalDiscovery`                              | `true`  | When true, discovery is worldwide and ignores location/distance.                                                                |
+| `countryCode` / `region` / `city`               | null    | Two-way scope, applied only when `globalDiscovery = false`. `countryCode` is ISO 3166-1 alpha-2; region/city are free text (e.g. `Greater Accra`, `London`). |
+| `heritagePreference`                           | `[]`    | Tier-1 heritage filter (`GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`). Empty or `OPEN_TO_ALL` means no filter.          |
 | `maxDistanceKm`                                | 50      | Used only when `globalDiscovery = false` and a location is set. Capped at 20,000 km. Also caps proximity alerts at 10 km.       |
 | `locationLat` / `locationLng` / `locationName` | null    | User's chosen center point for nearby matching.                                                                                 |
 | `locationUpdatedAt`                            | null    | Server-managed timestamp of the last location refresh. Proximity alerts only use locations refreshed within 12 hours.           |
@@ -47,6 +50,45 @@ Toggle via `PUT /dating/preferences` with `globalDiscovery: true|false`.
 (not just omit them) to clear a previously saved location; the fields are
 validated as optional-and-nullable, so an unset location never fails the
 request.
+
+### Two-way discovery scope
+
+`globalDiscovery = true` is the default and means "Ghana and the global
+diaspora" with no location restriction. Turning it off applies the optional
+scope columns as an extra candidate filter:
+
+- `countryCode` matches the candidate's `countryCode`.
+- `region` / `city` match the candidate's `region` / `city` **or** their
+  `locationName` (case-insensitive), so users who saved a free-text location
+  before these columns existed are not silently excluded.
+
+All three are optional and combine with AND. They are ignored while
+`globalDiscovery` is true. `PUT /dating/location` also accepts
+`countryCode`/`region`/`city` so a GPS refresh can keep the scope current.
+
+### Heritage
+
+Tiered heritage lives on the dating profile:
+
+- `heritageIdentities` — `GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`,
+  `OPEN_TO_ALL`
+- `ghanaianHeritage` — all major groups (Akan/Asante/Fante/Akuapem/Bono,
+  Ga-Adangme, Ewe, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other)
+- `diasporaRoots` — African American, Jamaican, Trinidadian, Haitian,
+  Afro-Brazilian, Black British/European, Afro-Latino, Other Caribbean, Other
+
+`GET /dating/heritage-options` returns the canonical catalog. Values are
+normalized on write, so labels and casing variants are stored as catalog codes.
+`heritagePreference` filters discovery on tier-1 identity only; profiles that
+have not filled heritage in remain discoverable, and `OPEN_TO_ALL` disables the
+filter.
+
+### Relationship intent
+
+`LookingFor` keeps its original values (`LONG_TERM_PARTNER`, `SHORT_TERM`,
+`FRIENDSHIP`, `NOT_SURE`) and adds the universal labels `MARRIAGE`,
+`LIFE_PARTNER` and `CASUAL`. Older clients that only know the original four keep
+working.
 
 ## Scoring
 

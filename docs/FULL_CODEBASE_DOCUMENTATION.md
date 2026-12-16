@@ -283,6 +283,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 | GET    | `/dating/profile/share`       | Yes  | Generate a shareable profile link                            |
 | GET    | `/dating/preferences`         | Yes  | Get discovery preferences                                    |
 | PUT    | `/dating/preferences`         | Yes  | Create/update discovery preferences                          |
+| GET    | `/dating/heritage-options`    | Yes  | Tiered heritage catalog for pickers                           |
 | POST   | `/dating/swipe`               | Yes  | Record swipe (LIKE/SUPER_LIKE/PASS)                          |
 | GET    | `/dating/recommendations`     | Yes  | Get ranked discovery candidates                              |
 | GET    | `/dating/matches`             | Yes  | Get all active matches                                       |
@@ -295,9 +296,11 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 ```
 headline (max 80), about (max 2000), photos (max 9 URLs), heightCm (120-250),
-interests (max 20 strings), lookingFor (LONG_TERM_PARTNER | SHORT_TERM | FRIENDSHIP | NOT_SURE),
+interests (max 20 strings), lookingFor (LONG_TERM_PARTNER | SHORT_TERM | FRIENDSHIP | NOT_SURE | MARRIAGE | LIFE_PARTNER | CASUAL),
 location, degree, university, profession, industry, workLocation,
-languages (max 20 strings), religion, hometown
+languages (max 20 strings), religion, hometown,
+heritageIdentities (GHANAIAN | AFRICAN_DIASPORA | CONTINENTAL_AFRICAN | OPEN_TO_ALL),
+ghanaianHeritage (tiered, all major groups), diasporaRoots (tiered)
 ```
 
 **Account-level fields (saved on User model):**
@@ -310,12 +313,16 @@ fullName, gender (MALE | FEMALE | OTHER | NON_BINARY | PREFER_NOT_TO_SAY), dateO
 
 ```json
 {
-  "lookingFor": "LONG_TERM_PARTNER | SHORT_TERM | FRIENDSHIP | NOT_SURE",
+  "lookingFor": "LONG_TERM_PARTNER | SHORT_TERM | FRIENDSHIP | NOT_SURE | MARRIAGE | LIFE_PARTNER | CASUAL",
   "genderPreference": ["MALE", "FEMALE", "OTHER", "NON_BINARY", "PREFER_NOT_TO_SAY"],
   "minAge": 18-99,
   "maxAge": 18-99,
   "maxDistanceKm": 1-20000,
   "globalDiscovery": true/false,
+  "countryCode": "ISO 3166-1 alpha-2 | null (only when globalDiscovery is false)",
+  "region": "string | null (Ghana region or international region)",
+  "city": "string | null",
+  "heritagePreference": ["GHANAIAN | AFRICAN_DIASPORA | CONTINENTAL_AFRICAN | OPEN_TO_ALL"],
   "locationLat": -90 to 90 | null,
   "locationLng": -180 to 180 | null,
   "locationName": "string | null",

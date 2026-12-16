@@ -318,6 +318,9 @@ src/
 > `docs/frontend-forums-comments-guide.md` for the **forums & comments**
 > frontend integration reference and `docs/trust-compliance-infrastructure.md`
 > for the trust/compliance implementation status and permission matrix.
+> **App team:** `docs/frontend-integration-updates.md` collects the latest
+> backend changes you need to act on (universal discovery & heritage, 18+
+> enforcement, iOS community exemption, itinerary dates/pace/export).
 
 All endpoints return responses in a standardized envelope:
 
