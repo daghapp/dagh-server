@@ -34,6 +34,26 @@ which Apple rejects. The manual stateless OAuth flow now sends
 returns app tokens in the deep-link fragment. See
 `docs/app-store-review-remediation.md`.
 
+### 4. Community YouTube gate exempt on iOS (Guideline 3.2.2)
+
+Requiring a YouTube subscription before videos play is an action outside the
+app. `isChannelSubscriptionGateRequired()` in `src/helpers/client-platform.ts`
+now exempts iOS clients: the feed, video detail, unlock, my-unlocks and
+verification status return full video fields without checking a subscription.
+The access object reports `gateExempt: true` while `hasChannelAccess` stays
+factually false, and no conversion row is written. Android, web and unknown
+platforms keep the gate.
+
+### 5. 18+ enforcement for dating, chat and calls (Guidelines 1.2 / 2.3.8 / 5.1.1)
+
+The server now rejects under-18 accounts from `/dating`, `/messages`, `/calls`,
+itinerary dating selections and call signaling (`403 AGE_RESTRICTED`), and
+accounts with no stored DOB (`403 DATE_OF_BIRTH_REQUIRED`). Registration,
+dating-profile creation and account DOB updates also reject under-18 dates. The
+shared age helper is `src/helpers/age.ts`; the gate is
+`src/middleware/require-adult.ts`. The app still needs to block under-18 dates in
+its pickers and declare the 18+ age rating.
+
 ## Verification
 
 ```bash
@@ -78,4 +98,8 @@ Non-blocking follow-ups:
   Guideline 1.2.
 - `PAYMENT_GATEWAY_ENCRYPTION_KEY` must be set in every environment where Apple
   token revocation should work.
+- iOS app: remove the community video lock UI and stop requiring ethnicity at
+  signup; configure the photo-library usage descriptions; set the 18+ age
+  rating. The backend parts of the 16 December review are in
+  `docs/app-store-review-remediation.md`.
   " filePath=/home/hollali/Projects/dagh-server/docs/ios-app-store-gaps.md

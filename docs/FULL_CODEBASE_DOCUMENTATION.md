@@ -147,7 +147,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
   "fullName": "string (min 2 chars)",
   "phoneNumber": "string (E.164 format, e.g. +233XXXXXXXXX)",
   "gender": "MALE | FEMALE | OTHER | NON_BINARY | PREFER_NOT_TO_SAY",
-  "dateOfBirth": "ISO date string",
+  "dateOfBirth": "ISO date string (must be 18 or older)",
   "email": "valid email",
   "ethnicity": "string (optional)",
   "password": "min 8 chars, 1 uppercase, 1 lowercase, 1 number, 1 special char"
@@ -380,7 +380,7 @@ Swipe (LIKE) → Check mutual → If target already liked you → Create Match +
 - **Profile deactivation:** After `DELETE /dating/profile/deactivate`, all GET/PATCH profile endpoints return 404 — redirect to onboarding
 - **Super-like 429:** Frontend must handle `429` status specifically, not generic error
 - **Likes-received response shape:** Always `{ count, profiles }` — don't assume array
-- **Age validation:** Server enforces 18+ on DOB; test data with ages <18 will fail
+- **Age validation:** Every dating route requires a stored DOB of 18+ (`requireAdult` middleware). Under-18 accounts get `403 AGE_RESTRICTED`; a missing DOB gets `403 DATE_OF_BIRTH_REQUIRED`. Test data with ages <18 will fail, and a swipe on a known under-18 target is refused.
 - **Photo upload:** Photos are URLs — upload to Cloudinary first, then save URLs
 - **Match creation:** Mutual LIKE creates a match AND a conversation automatically — frontend should listen for `match:mutual` socket event for instant UI update
 
@@ -507,6 +507,7 @@ live in `UserNotificationPreference`, read/written via
 ### Potential Problems
 
 - **Match required:** Only mutually matched users can send messages or voice notes; unmatched sends return `403 { code: "NOT_MATCHED" }`. Conversations are auto-created on dating match.
+- **18+ required:** `/messages` and `/calls` are behind `requireAdult`. Under-18 accounts get `403 AGE_RESTRICTED`; accounts with no stored DOB get `403 DATE_OF_BIRTH_REQUIRED`. WebRTC signaling over the socket is refused for the same accounts.
 - **Voice note upload:** Must upload audio file to Cloudinary first, get URL, then send
 - **Call races:** Answer/cancel/decline/expiry are compared-and-set — a competing request returns `409 CALL_EXPIRED`/`CALL_ALREADY_ACTIVE`/`RECIPIENT_BUSY`; always re-fetch state on `409`
 - **Push nuance:** A `POST /calls` 2xx only guarantees the outbox row was enqueued. Delivery is confirmed asynchronously: Expo receipts determine true APNs/FCM acceptance, and Android incoming-call delivery uses a high-priority data-only FCM push consumed by the app's native call receiver, with TTL bounded to the ring window (state changes — `CALL_STATE_CHANGED` — remain data-only and are never sent over VoIP)
@@ -1248,7 +1249,7 @@ socket.on("call:ended", (payload) => {
 
 ### Data Validation
 
-8. **Age restriction:** DOB must be 18+ — test data with younger ages will fail
+8. **Age restriction:** DOB must be 18+ at registration, dating-profile creation and account DOB updates. Dating, chat and calls also reject under-18 accounts (and accounts with no DOB) at request time, so test data with younger ages will fail
 9. **E.164 phone format:** Phone numbers must include country code (+233...)
 10. **Password rules:** 8+ chars, uppercase, lowercase, number, special character
 11. **UUID format:** All ID parameters must be valid UUIDs

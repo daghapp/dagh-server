@@ -19,6 +19,11 @@ the mobile app must implement to display the videos.
 | Server confirms the subscription, grants access | OAuth callback | `GET /community/youtube/callback` |
 | Every tap is logged for funnel analytics | Mobile app | `POST /community/videos/:id/interact` (and `POST /community/videos/:id/subscribe-intent` for the subscribe tap, which logs itself) |
 
+> **iOS exception (App Store 3.2.2):** iOS clients are exempt from the
+> subscription gate. When `X-Client-Platform` (or the User-Agent) identifies
+> iOS, the backend returns full video fields with `gateExempt: true` and does
+> not call YouTube. The gate described below still applies to Android and web.
+
 ---
 
 ## 2. What you need (checklist)

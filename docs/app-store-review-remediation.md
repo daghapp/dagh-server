@@ -260,3 +260,82 @@ npx tsc --noEmit
 - `tests/apple-token.test.ts` — encrypted token storage and revocation call.
 - Existing `tests/delete-account-validator.test.ts` and
   `tests/delete-account-restrict-fks.test.ts` cover OAuth-only deletion.
+
+---
+
+## 16 December 2026 review
+
+A second readiness pass flagged four issues as likely rejections on their own.
+Only the backend-owned parts are recorded here.
+
+| #   | Finding                                                | Guideline          | Backend                                                                              | App                                                          |
+| --- | ------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| 1   | Community videos locked behind a YouTube subscription   | 3.2.2              | **Done** — iOS clients exempt from the subscription gate                             | Stop rendering the lock on iOS                               |
+| 2   | No 18+ check for dating, chat and calls                  | 1.2 / 2.3.8 / 5.1.1 | **Done** — 18+ enforced at signup and on dating/chat/call routes and call signaling  | Block under-18 dates in the pickers; set the 18+ age rating  |
+| 3   | Ethnicity required at signup                            | 5.1.1              | **Already compliant** — `ethnicity` is optional in `registrationSchema`              | Make the field optional in `signup.tsx`                       |
+| 4   | Generic photo-library permission text                   | 5.1.1              | N/A (no app manifest in this repo)                                                    | Add `NSPhotoLibraryUsageDescription` in `app.json`           |
+
+### 1. Community subscription gate on iOS (3.2.2)
+
+Locking video content behind "subscribe on YouTube" requires an action outside
+the app. `isChannelSubscriptionGateRequired()` in
+`src/helpers/client-platform.ts` now exempts iOS clients (detected from
+`X-Client-Platform`, the body fallback, or the User-Agent). Android, web and
+unknown platforms keep the gate, so omitting the header is not an opt-out.
+
+On iOS the community feed, video detail, unlock, my-unlocks and verification
+status skip the YouTube check and return the full video fields
+(`youtubeVideoId`, `watchUrl`, `watchAppUrl`, `watchWebUrl`). The access object
+carries `gateExempt: true`; `access.hasChannelAccess` deliberately stays false
+because no subscription was verified, and no `VideoUnlock` conversion row is
+written.
+
+Acceptance:
+
+- `GET /community/videos` with `X-Client-Platform: ios` returns
+  `meta.gateExempt: true` and cards with `isUnlocked: true` and full video
+  fields, with no YouTube call.
+- `meta.access.hasChannelAccess` is still `false` on that response.
+- The same request as `android` or `web` keeps the existing locked/unlocked
+  behaviour.
+
+### 2. 18+ enforcement (dating, chat, calls)
+
+The date pickers were the only barrier. The server now decides:
+
+- `src/helpers/age.ts` computes completed calendar years (UTC) and
+  `isAdult()`. It replaces the `365.25`-day approximation, which could reject
+  someone on their 18th birthday.
+- `src/middleware/require-adult.ts` rejects under-18 accounts with
+  `403 AGE_RESTRICTED`, and accounts with no stored DOB with
+  `403 DATE_OF_BIRTH_REQUIRED` ("unknown" is not "adult"). It is applied to
+  `/dating`, `/messages`, `/calls`, the itinerary dating-selection routes and
+  call signaling on the socket.
+- `protectedRoute` loads `dateOfBirth` in its existing user query, so the gate
+  costs no extra database round-trip.
+- `registrationSchema`, `datingProfileSchema` and `profileSettingsSchema`
+  reject under-18 dates. A swipe on a known under-18 target is also refused.
+
+App work still required: block under-18 dates in `signup.tsx` and the dating
+profile picker, and set the App Store age rating to 18+.
+
+Acceptance:
+
+- Registering with a date of birth 17 years back returns `400` with
+  "You must be at least 18 years old".
+- An existing under-18 account gets `403 AGE_RESTRICTED` from `/dating/*`,
+  `/messages/*` and `/calls/*`.
+- An account with no DOB gets `403 DATE_OF_BIRTH_REQUIRED` from those routes
+  until it sets one via `PATCH /profile`.
+
+### 3. Ethnicity at signup
+
+No backend change was needed: `ethnicity` is already `z.string().optional()` in
+`registrationSchema`, and the register controller stores `null` when it is
+omitted. The requirement lives in the app's signup form.
+
+### 4. Photo-library permission text
+
+App-side only: configure `expo-image-picker` / `expo-media-library` usage
+descriptions in `app.json` so iOS does not show a generic purpose string.
+
