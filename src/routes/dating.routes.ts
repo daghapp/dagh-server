@@ -23,6 +23,7 @@ import {
   getDiscoveryPreference,
   updateDiscoveryPreference,
   updateDatingLocation,
+  getHeritageOptions,
 } from "../modules/dating/dating.controller.js";
 import {
   deleteContactsForDating,
@@ -55,6 +56,27 @@ router.use(protectedRoute);
 // Dating is 18+. The picker check is client-side and skippable; this rejects
 // under-18 accounts (and accounts with no date of birth) server-side.
 router.use(requireAdult("dating"));
+
+/**
+ * @swagger
+ * /dating/heritage-options:
+ *   get:
+ *     summary: Tiered heritage catalog for profile and discovery pickers
+ *     description: >
+ *       Returns the primary heritage identities, the full Ghanaian heritage
+ *       groups and the diaspora roots. Clients should render from this catalog
+ *       instead of hardcoding values, so a stored value is always one the
+ *       server accepts.
+ *     tags: [Dating]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Heritage catalog
+ *       401:
+ *         description: Unauthorized
+ */
+router.get("/heritage-options", getHeritageOptions);
 
 /**
  * @swagger

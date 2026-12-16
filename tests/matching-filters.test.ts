@@ -174,6 +174,97 @@ describe("getDiscoveryCandidates — intent filter", () => {
   });
 });
 
+describe("getDiscoveryCandidates — two-way scope", () => {
+  type Clause = {
+    datingProfile?: {
+      discoveryPreference?: { is?: { OR?: unknown[] } };
+      OR?: Array<Record<string, unknown>>;
+    };
+  };
+
+  function andClauses(): Clause[] {
+    return (prismaMock.user.findMany.mock.calls[0][0] as { where: { AND: Clause[] } }).where.AND;
+  }
+
+  function scopeClauses(): Clause[] {
+    return andClauses().filter((clause) => clause.datingProfile?.discoveryPreference?.is);
+  }
+
+  it("adds country, region and city clauses when global discovery is off", async () => {
+    setPreference({
+      globalDiscovery: false,
+      countryCode: "GH",
+      region: "Greater Accra",
+      city: "Accra",
+    });
+    prismaMock.user.findMany.mockResolvedValue([makeUser("candidate")] as UserRow[]);
+
+    await getDiscoveryCandidates("viewer");
+
+    const clauses = scopeClauses();
+    expect(clauses).toHaveLength(3);
+    expect(clauses[0].datingProfile?.discoveryPreference?.is).toEqual({
+      countryCode: { equals: "GH", mode: "insensitive" },
+    });
+    expect(clauses[1].datingProfile?.discoveryPreference?.is?.OR).toEqual([
+      { region: { contains: "Greater Accra", mode: "insensitive" } },
+      { locationName: { contains: "Greater Accra", mode: "insensitive" } },
+    ]);
+    expect(clauses[2].datingProfile?.discoveryPreference?.is?.OR).toEqual([
+      { city: { contains: "Accra", mode: "insensitive" } },
+      { locationName: { contains: "Accra", mode: "insensitive" } },
+    ]);
+  });
+
+  it("ignores the scope while global discovery is on", async () => {
+    setPreference({
+      globalDiscovery: true,
+      countryCode: "GH",
+      region: "Greater Accra",
+      city: "Accra",
+    });
+    prismaMock.user.findMany.mockResolvedValue([makeUser("candidate")] as UserRow[]);
+
+    await getDiscoveryCandidates("viewer");
+
+    expect(scopeClauses()).toHaveLength(0);
+  });
+});
+
+describe("getDiscoveryCandidates — heritage", () => {
+  type Clause = {
+    datingProfile?: { OR?: Array<Record<string, unknown>> };
+  };
+
+  function heritageClause(): Clause | undefined {
+    const where = (prismaMock.user.findMany.mock.calls[0][0] as { where: { AND: Clause[] } }).where;
+    return where.AND.find((clause) =>
+      clause.datingProfile?.OR?.some((entry) => "heritageIdentities" in entry),
+    );
+  }
+
+  it("filters by tier-1 heritage but keeps profiles that have not set it", async () => {
+    setPreference({ heritagePreference: ["GHANAIAN"] });
+    prismaMock.user.findMany.mockResolvedValue([makeUser("candidate")] as UserRow[]);
+
+    await getDiscoveryCandidates("viewer");
+
+    expect(heritageClause()?.datingProfile?.OR).toEqual([
+      { heritageIdentities: { hasSome: ["GHANAIAN"] } },
+      { heritageIdentities: { isEmpty: true } },
+    ]);
+  });
+
+  it("does not filter when Open to All is selected", async () => {
+    setPreference({ heritagePreference: ["OPEN_TO_ALL"] });
+    prismaMock.user.findMany.mockResolvedValue([makeUser("candidate")] as UserRow[]);
+
+    await getDiscoveryCandidates("viewer");
+
+    expect(heritageClause()).toBeUndefined();
+  });
+});
+
 describe("getDiscoveryCandidates — gender compliance", () => {
   it.each(["OTHER", null, "UNKNOWN", "BOGUS"])(
     "returns nobody when the viewer gender is %s",

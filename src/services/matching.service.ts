@@ -1,5 +1,6 @@
 import { prisma } from "../config/index.js";
 import { VerificationStatus, type Gender, type LookingFor } from "../../generated/prisma/enums.js";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { haversineDistance, maxPairwiseDistance } from "../helpers/haversine.js";
 import {
   canDatingInteract,
@@ -30,6 +31,12 @@ export interface DiscoveryFilters {
   locationLat?: number | null;
   locationLng?: number | null;
   globalDiscovery?: boolean;
+  // Two-way scope, applied only when globalDiscovery is false.
+  countryCode?: string | null;
+  region?: string | null;
+  city?: string | null;
+  // Tier-1 heritage filter. Empty or ["OPEN_TO_ALL"] means no filter.
+  heritagePreference?: string[];
 }
 
 export interface MatchCandidate {
@@ -56,6 +63,10 @@ export interface MatchCandidate {
   availableFrom?: Date | null;
   availableTo?: Date | null;
   travelDistanceKm?: number | null;
+  // Inclusive heritage, so the client can explain a match without a second call.
+  heritageIdentities?: string[];
+  ghanaianHeritage?: string[];
+  diasporaRoots?: string[];
 }
 
 // ─────────────────────────────────────────
@@ -306,6 +317,10 @@ async function loadMyFilters(userId: string): Promise<{
     locationLat: preference?.locationLat ?? DEFAULT_FILTERS.locationLat,
     locationLng: preference?.locationLng ?? DEFAULT_FILTERS.locationLng,
     globalDiscovery: preference?.globalDiscovery ?? DEFAULT_FILTERS.globalDiscovery,
+    countryCode: preference?.countryCode ?? null,
+    region: preference?.region ?? null,
+    city: preference?.city ?? null,
+    heritagePreference: preference?.heritagePreference ?? [],
   };
 
   return { filters, myInterests: profile?.interests ?? [] };
@@ -383,6 +398,68 @@ export async function getDiscoveryCandidates(
         }
       : {};
 
+  // Two-way discovery scope. Only applied when the user turned global discovery
+  // off, and each dimension is optional. locationName is matched as well so
+  // people who saved a free-text location before these columns existed are not
+  // silently excluded.
+  const scopeFilters: Prisma.UserWhereInput[] = [];
+  if (!filters.globalDiscovery) {
+    if (filters.countryCode) {
+      scopeFilters.push({
+        datingProfile: {
+          discoveryPreference: {
+            is: { countryCode: { equals: filters.countryCode, mode: "insensitive" } },
+          },
+        },
+      });
+    }
+    if (filters.region) {
+      scopeFilters.push({
+        datingProfile: {
+          discoveryPreference: {
+            is: {
+              OR: [
+                { region: { contains: filters.region, mode: "insensitive" } },
+                { locationName: { contains: filters.region, mode: "insensitive" } },
+              ],
+            },
+          },
+        },
+      });
+    }
+    if (filters.city) {
+      scopeFilters.push({
+        datingProfile: {
+          discoveryPreference: {
+            is: {
+              OR: [
+                { city: { contains: filters.city, mode: "insensitive" } },
+                { locationName: { contains: filters.city, mode: "insensitive" } },
+              ],
+            },
+          },
+        },
+      });
+    }
+  }
+
+  // Heritage is a soft preference, not a wall: someone who has not filled it in
+  // stays discoverable, and OPEN_TO_ALL means no filtering at all.
+  const heritagePreferred = filters.heritagePreference ?? [];
+  const heritageFilter =
+    heritagePreferred.length > 0 && !heritagePreferred.includes("OPEN_TO_ALL")
+      ? [
+          {
+            datingProfile: {
+              OR: [
+                { heritageIdentities: { hasSome: heritagePreferred } },
+                { heritageIdentities: { isEmpty: true } },
+              ],
+            },
+          },
+        ]
+      : [];
+
   const where = {
     id: {
       notIn: [...excludedIds],
@@ -392,6 +469,8 @@ export async function getDiscoveryCandidates(
     gender: { in: filters.genderPreference },
     ...ageFilter,
     AND: [
+      ...scopeFilters,
+      ...heritageFilter,
       { datingProfile: { isNot: null } },
       // Intent filter: keep candidates whose stated intent matches the viewer's
       // preference. Profiles that have not stated an intent stay in the pool so
@@ -465,6 +544,9 @@ export async function getDiscoveryCandidates(
           travelLocationLng: true,
           availableFrom: true,
           availableTo: true,
+          heritageIdentities: true,
+          ghanaianHeritage: true,
+          diasporaRoots: true,
           discoveryPreference: {
             select: { locationLat: true, locationLng: true },
           },
@@ -574,6 +656,9 @@ export async function getDiscoveryCandidates(
         availableFrom: profile.availableFrom,
         availableTo: profile.availableTo,
         travelDistanceKm,
+        heritageIdentities: profile.heritageIdentities,
+        ghanaianHeritage: profile.ghanaianHeritage,
+        diasporaRoots: profile.diasporaRoots,
       };
 
       baseCandidate.score = scoreCandidate(baseCandidate, filters, myInterests, travel);

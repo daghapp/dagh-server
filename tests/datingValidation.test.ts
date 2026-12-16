@@ -109,6 +109,30 @@ describe("datingProfileSchema", () => {
     });
     expect(result.success).toBe(true);
   });
+  it("accepts and normalizes tiered heritage fields", () => {
+    const result = datingProfileSchema.safeParse({
+      heritageIdentities: ["Ghanaian", "african diaspora"],
+      ghanaianHeritage: ["Ashanti", "ga adangbe"],
+      diasporaRoots: ["Jamaican", "black british"],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.heritageIdentities).toEqual(["GHANAIAN", "AFRICAN_DIASPORA"]);
+      expect(result.data.ghanaianHeritage).toEqual(["ASANTE", "GA_ADANGME"]);
+      expect(result.data.diasporaRoots).toEqual(["JAMAICAN", "BLACK_BRITISH"]);
+    }
+  });
+
+  it("rejects an unknown heritage value", () => {
+    const result = datingProfileSchema.safeParse({ heritageIdentities: ["Martian"] });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts the universal relationship intents", () => {
+    for (const lookingFor of ["MARRIAGE", "LIFE_PARTNER", "CASUAL"]) {
+      expect(datingProfileSchema.safeParse({ lookingFor }).success).toBe(true);
+    }
+  });
 });
 
 describe("discoveryPreferenceSchema", () => {
@@ -140,6 +164,36 @@ describe("discoveryPreferenceSchema", () => {
   it("rejects invalid gender preference", () => {
     const result = discoveryPreferenceSchema.safeParse({ genderPreference: ["UNKNOWN"] });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts and normalizes the two-way discovery scope", () => {
+    const result = discoveryPreferenceSchema.safeParse({
+      globalDiscovery: false,
+      countryCode: "gh",
+      region: "Greater Accra",
+      city: "Accra",
+      heritagePreference: ["Ghanaian"],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.countryCode).toBe("GH");
+      expect(result.data.region).toBe("Greater Accra");
+      expect(result.data.heritagePreference).toEqual(["GHANAIAN"]);
+    }
+  });
+
+  it("rejects a malformed country code", () => {
+    const result = discoveryPreferenceSchema.safeParse({ countryCode: "Ghana" });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts null scope fields (clearing the filter)", () => {
+    const result = discoveryPreferenceSchema.safeParse({
+      countryCode: null,
+      region: null,
+      city: null,
+    });
+    expect(result.success).toBe(true);
   });
 });
 

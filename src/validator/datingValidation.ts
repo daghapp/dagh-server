@@ -2,6 +2,53 @@ import { z } from "zod";
 import { genderPreferenceSchema, genderSchema } from "./genderValidation.js";
 import { ethnicitySchema } from "./ethnicityValidation.js";
 import { isAdult } from "../helpers/age.js";
+import {
+  normalizeDiasporaRoot,
+  normalizeGhanaianHeritage,
+  normalizeHeritageIdentity,
+} from "../helpers/heritage.js";
+
+export const LOOKING_FOR_VALUES = [
+  "LONG_TERM_PARTNER",
+  "SHORT_TERM",
+  "FRIENDSHIP",
+  "NOT_SURE",
+  // Universal intent labels (see the LookingFor enum).
+  "MARRIAGE",
+  "LIFE_PARTNER",
+  "CASUAL",
+] as const;
+
+const lookingForSchema = z.enum(LOOKING_FOR_VALUES);
+
+/**
+ * Multi-select heritage field. Values are normalized to the catalog codes in
+ * src/helpers/heritage.ts so the database never holds a label or a casing
+ * variant that a later comparison would miss.
+ */
+const heritageListSchema = (
+  normalize: (value: string) => string | null,
+  max: number,
+  message: string,
+) =>
+  z
+    .array(
+      z.string().transform((value, ctx) => {
+        const normalized = normalize(value);
+        if (!normalized) {
+          ctx.addIssue({ code: "custom", message });
+          return z.NEVER;
+        }
+        return normalized;
+      }),
+    )
+    .max(max);
+
+const countryCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, "Country must be a 2-letter ISO code");
 
 export const datingProfileSchema = z.object({
   headline: z.string().max(80, "Headline must not exceed 80 characters").optional(),
@@ -14,7 +61,7 @@ export const datingProfileSchema = z.object({
     .max(250, "Height must be at most 250cm")
     .optional(),
   interests: z.array(z.string().min(1).max(40)).max(20, "Maximum of 20 interests").optional(),
-  lookingFor: z.enum(["LONG_TERM_PARTNER", "SHORT_TERM", "FRIENDSHIP", "NOT_SURE"]).optional(),
+  lookingFor: lookingForSchema.optional(),
 
   // --- Basic Info ---
   location: z.string().max(120, "Location must not exceed 120 characters").optional(),
@@ -44,17 +91,39 @@ export const datingProfileSchema = z.object({
     })
     .optional(),
   ethnicity: ethnicitySchema.optional(),
+
+  // --- Inclusive heritage (tiered) ---
+  heritageIdentities: heritageListSchema(
+    normalizeHeritageIdentity,
+    4,
+    "Invalid heritage identity",
+  ).optional(),
+  ghanaianHeritage: heritageListSchema(
+    normalizeGhanaianHeritage,
+    12,
+    "Invalid Ghanaian heritage",
+  ).optional(),
+  diasporaRoots: heritageListSchema(normalizeDiasporaRoot, 10, "Invalid diaspora root").optional(),
 });
 
 export type DatingProfileInput = z.infer<typeof datingProfileSchema>;
 
 export const discoveryPreferenceSchema = z.object({
-  lookingFor: z.enum(["LONG_TERM_PARTNER", "SHORT_TERM", "FRIENDSHIP", "NOT_SURE"]).optional(),
+  lookingFor: lookingForSchema.optional(),
   genderPreference: genderPreferenceSchema.optional(),
   minAge: z.number().int().min(18).max(99).optional(),
   maxAge: z.number().int().min(18).max(99).optional(),
   maxDistanceKm: z.number().int().min(1).max(20000).optional(),
   globalDiscovery: z.boolean().optional(),
+  // Two-way scope. Ignored while globalDiscovery is true.
+  countryCode: countryCodeSchema.nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  heritagePreference: heritageListSchema(
+    normalizeHeritageIdentity,
+    4,
+    "Invalid heritage preference",
+  ).optional(),
   locationLat: z.number().min(-90).max(90).nullable().optional(),
   locationLng: z.number().min(-180).max(180).nullable().optional(),
   locationName: z.string().max(120).nullable().optional(),
@@ -108,6 +177,9 @@ export const datingLocationSchema = z
     latitude: z.number().min(-90).max(90).optional(),
     longitude: z.number().min(-180).max(180).optional(),
     locationName: z.string().max(120).nullable().optional(),
+    countryCode: countryCodeSchema.nullable().optional(),
+    region: z.string().trim().max(120).nullable().optional(),
+    city: z.string().trim().max(120).nullable().optional(),
   })
   .refine(
     (body) =>

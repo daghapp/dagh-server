@@ -677,6 +677,14 @@ model DatingProfile {
   religion  String?
   hometown  String?
 
+  // --- Inclusive heritage (tiered) ---
+  // Tier 1: GHANAIAN | AFRICAN_DIASPORA | CONTINENTAL_AFRICAN | OPEN_TO_ALL.
+  // Tier 2 details are stored only for the branch the user selected. Catalogs
+  // and normalization live in src/helpers/heritage.ts.
+  heritageIdentities String[] @default([])
+  ghanaianHeritage   String[] @default([])
+  diasporaRoots      String[] @default([])
+
   // ── Tour-to-dating integration ─────────────────────────────────────────────
   // Where the user plans to travel / be available for casual dating, plus the
   // window during which their dating profile should surface for schedule overlap.
@@ -718,6 +726,11 @@ enum LookingFor {
   SHORT_TERM
   FRIENDSHIP
   NOT_SURE
+  // Universal intent labels added alongside the original four; the old values
+  // stay so existing profiles and older clients keep working.
+  MARRIAGE
+  LIFE_PARTNER
+  CASUAL
 }
 
 enum SwipeDirection {
@@ -750,6 +763,15 @@ model DiscoveryPreference {
   maxAge           Int         @default(60)
   maxDistanceKm    Int         @default(50)
   globalDiscovery  Boolean     @default(true)
+  // Two-way discovery scope, applied only when globalDiscovery is false.
+  // countryCode is ISO 3166-1 alpha-2 ("GH", "GB", "US"); region/city are free
+  // text so a Ghana region ("Greater Accra") and an international hub
+  // ("London") use the same columns.
+  countryCode      String?
+  region           String?
+  city             String?
+  // Tier-1 heritage filter. Empty or OPEN_TO_ALL means no filter.
+  heritagePreference String[] @default([])
   locationLat      Float?
   locationLng      Float?
   locationName     String?

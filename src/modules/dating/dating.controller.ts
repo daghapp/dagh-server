@@ -14,6 +14,7 @@ import {
   searchDatingProfiles,
 } from "../../services/dating-search.service.js";
 import type { Ethnicity, Gender } from "../../../generated/prisma/enums.js";
+import { HERITAGE_CATALOG } from "../../helpers/heritage.js";
 
 type AccountProfileData = {
   fullName?: string;
@@ -52,6 +53,9 @@ function buildDatingProfileData(body: Record<string, unknown>) {
     "languages",
     "religion",
     "hometown",
+    "heritageIdentities",
+    "ghanaianHeritage",
+    "diasporaRoots",
   ] as const) {
     if (body[key] !== undefined) data[key] = body[key];
   }
@@ -120,6 +124,9 @@ function buildContactFallbackProfile(user: ContactProfileUser) {
     languages: [],
     religion: null,
     hometown: null,
+    heritageIdentities: [],
+    ghanaianHeritage: [],
+    diasporaRoots: [],
     travelLocationLat: null,
     travelLocationLng: null,
     availableFrom: null,
@@ -375,6 +382,14 @@ export const deactivateDatingProfile = async (req: Request, res: Response) => {
 };
 
 /**
+ * Tiered heritage catalog for the profile and discovery pickers. Kept
+ * server-side so the app never invents a value the validators would reject.
+ */
+export const getHeritageOptions = async (_req: Request, res: Response) => {
+  return ok(res, HERITAGE_CATALOG);
+};
+
+/**
  * Get or create the current user's discovery preferences.
  */
 export const getDiscoveryPreference = async (req: Request, res: Response) => {
@@ -427,6 +442,10 @@ export const updateDiscoveryPreference = async (req: Request, res: Response) => 
         maxAge: body.maxAge ?? 60,
         maxDistanceKm: body.maxDistanceKm ?? 50,
         globalDiscovery: body.globalDiscovery ?? true,
+        countryCode: body.countryCode ?? null,
+        region: body.region ?? null,
+        city: body.city ?? null,
+        heritagePreference: body.heritagePreference ?? [],
         locationLat: body.locationLat ?? null,
         locationLng: body.locationLng ?? null,
         locationName: body.locationName ?? null,
@@ -441,6 +460,10 @@ export const updateDiscoveryPreference = async (req: Request, res: Response) => 
         maxAge: body.maxAge ?? undefined,
         maxDistanceKm: body.maxDistanceKm ?? undefined,
         globalDiscovery: body.globalDiscovery ?? undefined,
+        countryCode: body.countryCode !== undefined ? body.countryCode : undefined,
+        region: body.region !== undefined ? body.region : undefined,
+        city: body.city !== undefined ? body.city : undefined,
+        heritagePreference: body.heritagePreference ?? undefined,
         locationLat: body.locationLat !== undefined ? body.locationLat : undefined,
         locationLng: body.locationLng !== undefined ? body.locationLng : undefined,
         locationName: body.locationName !== undefined ? body.locationName : undefined,
@@ -470,6 +493,9 @@ export const updateDatingLocation = async (req: Request, res: Response) => {
       latitude?: number;
       longitude?: number;
       locationName?: string | null;
+      countryCode?: string | null;
+      region?: string | null;
+      city?: string | null;
     };
 
     const locationLat = body.locationLat ?? body.latitude;
@@ -497,12 +523,18 @@ export const updateDatingLocation = async (req: Request, res: Response) => {
         locationLat,
         locationLng,
         locationName: body.locationName ?? null,
+        countryCode: body.countryCode ?? null,
+        region: body.region ?? null,
+        city: body.city ?? null,
         locationUpdatedAt: now,
       },
       update: {
         locationLat,
         locationLng,
         ...(body.locationName !== undefined ? { locationName: body.locationName } : {}),
+        ...(body.countryCode !== undefined ? { countryCode: body.countryCode } : {}),
+        ...(body.region !== undefined ? { region: body.region } : {}),
+        ...(body.city !== undefined ? { city: body.city } : {}),
         locationUpdatedAt: now,
       },
     });
