@@ -89,6 +89,7 @@ const USER = {
   accountStatus: "ACTIVE",
   // Widened to the enum so the fixture satisfies AuthUserSource as written.
   ethnicity: "African" as Ethnicity,
+  dateOfBirth: new Date("1990-03-15T00:00:00.000Z"),
   passwordHash: "hashed",
 };
 
@@ -142,6 +143,7 @@ describe("toAuthUser", () => {
       username: "ama_mensah",
       accountType: "USER",
       ethnicity: "African",
+      dateOfBirth: new Date("1990-03-15T00:00:00.000Z"),
       communityAccess: ACCESS_OPEN,
     });
   });
@@ -154,6 +156,13 @@ describe("toAuthUser", () => {
 
     expect(payload).toHaveProperty("ethnicity", null);
     expect(payload.ethnicity).toBeNull();
+  });
+
+  it("carries the saved date of birth, and null when it was never supplied", () => {
+    // Profile preview reads the session object. If a saved date is absent here
+    // it looks unsaved even though the database has it.
+    expect(toAuthUser(USER, ACCESS_OPEN).dateOfBirth).toEqual(new Date("1990-03-15T00:00:00.000Z"));
+    expect(toAuthUser({ ...USER, dateOfBirth: null }, ACCESS_OPEN).dateOfBirth).toBeNull();
   });
 
   it("carries a locked decision through unchanged", () => {

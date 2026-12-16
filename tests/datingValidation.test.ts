@@ -133,6 +133,12 @@ describe("datingProfileSchema", () => {
       expect(datingProfileSchema.safeParse({ lookingFor }).success).toBe(true);
     }
   });
+
+  it("accepts a date_of_birth alias", () => {
+    const result = datingProfileSchema.safeParse({ date_of_birth: "1990-01-01" });
+    expect(result.success).toBe(true);
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+  });
 });
 
 describe("discoveryPreferenceSchema", () => {

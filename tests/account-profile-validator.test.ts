@@ -48,4 +48,25 @@ describe("accountProfileSchema", () => {
     const result = accountProfileSchema.safeParse({ firstName: " " });
     expect(result.success).toBe(false);
   });
+
+  it("accepts and coerces a date of birth", () => {
+    const result = accountProfileSchema.safeParse({ dateOfBirth: "1975-03-15" });
+    expect(result.success).toBe(true);
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+  });
+
+  it("rejects an under-18 date of birth", () => {
+    const date = new Date();
+    date.setUTCFullYear(date.getUTCFullYear() - 17);
+    const result = accountProfileSchema.safeParse({ dateOfBirth: date.toISOString() });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts dob and date_of_birth aliases", () => {
+    for (const key of ["dob", "date_of_birth"]) {
+      const result = accountProfileSchema.safeParse({ [key]: "1975-03-15" });
+      expect(result.success).toBe(true);
+      expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+    }
+  });
 });

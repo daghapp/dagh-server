@@ -188,6 +188,41 @@ Set the app age rating to 18+.
 
 ---
 
+## 16 December 2026 — Date of birth contract (Profile Preview fix)
+
+Symptom: a user enters a date of birth, but Profile Preview says none is on
+record.
+
+Backend causes addressed:
+
+- `PATCH /profile/account` silently dropped `dateOfBirth` (Zod strips unknown
+  keys). It now accepts and saves it with the same 18+ rule as `PATCH /profile`.
+- Login/refresh session payloads (`toAuthUser`) omitted `dateOfBirth`. They now
+  include it, as `null` when never supplied.
+- Profile writes now accept `dateOfBirth`, `dob` and `date_of_birth`, all
+  normalized to `dateOfBirth`. Responses always use `dateOfBirth` — prefer it in
+  requests too.
+- `GET /dating/profile/status`, `POST /dating/profile/init` and
+  `PATCH /dating/profile` now echo the account `dateOfBirth` beside the dating
+  profile. It lives on `User`, so these responses previously showed no date even
+  when one was saved.
+
+App-side checks:
+
+- Send the value at the top level of the JSON body as `dateOfBirth`, not nested
+  under `profile` or `user`.
+- After a successful save, invalidate or refetch the cached profile. Profile
+  Preview must not read a stale copy of the session.
+- If a save returns `200` but the value is unchanged, log the request body: a
+  wrong field name is the usual cause.
+- For a missing field, show “Complete your profile” with **Edit Profile** as the
+  primary action. “Try again” cannot help until the value is saved.
+
+Dating/profile-preview routes are behind the 18+ gate, so a null date of birth
+returns `403 DATE_OF_BIRTH_REQUIRED` before the preview loads.
+
+---
+
 ## 16 December 2026 — Community videos on iOS
 
 App Store guideline 3.2.2 forbids locking content behind an action outside the

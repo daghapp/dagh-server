@@ -72,4 +72,10 @@ describe("profileSettingsSchema", () => {
     const result = profileSettingsSchema.safeParse({ fullName: "A" });
     expect(result.success).toBe(false);
   });
+
+  it("accepts a dob alias for dateOfBirth", () => {
+    const result = profileSettingsSchema.safeParse({ dob: "1975-03-15" });
+    expect(result.success).toBe(true);
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+  });
 });

@@ -27,6 +27,7 @@ interface AccountProfileUpdate {
   firstName?: string;
   lastName?: string;
   profileImageUrl?: string | null;
+  dateOfBirth?: Date;
 }
 
 /**
@@ -59,7 +60,7 @@ export async function getAccountProfile(req: Request, res: Response) {
 
 /**
  * PATCH /profile/account — update the authenticated user's login profile:
- * username, firstName, lastName, profileImageUrl.
+ * username, firstName, lastName, profileImageUrl, dateOfBirth.
  *
  * Any provided name component(s) are also written to the existing required
  * `fullName` column so existing consumers (dating payloads, admin console,
@@ -73,7 +74,8 @@ export async function updateAccountProfile(req: Request, res: Response) {
       return fail(res, 401, "Unauthorized");
     }
 
-    const { username, firstName, lastName, profileImageUrl } = req.body as AccountProfileUpdate;
+    const { username, firstName, lastName, profileImageUrl, dateOfBirth } =
+      req.body as AccountProfileUpdate;
 
     // Username is globally unique (backed by a unique index); check the
     // pre-existing users table first so we can return a clear 409.
@@ -111,6 +113,7 @@ export async function updateAccountProfile(req: Request, res: Response) {
         lastName: lastName ?? undefined,
         ...(profileImageUrl !== undefined ? { profileImageUrl } : {}),
         ...(fullName !== undefined ? { fullName } : {}),
+        ...(dateOfBirth !== undefined ? { dateOfBirth } : {}),
       },
       select: ACCOUNT_PROFILE_SELECT,
     });

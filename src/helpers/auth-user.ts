@@ -48,6 +48,13 @@ export interface AuthUser {
    */
   ethnicity: Ethnicity | null;
   /**
+   * The account's date of birth, or null if never supplied. Included because
+   * profile screens (preview, age display, the 18+ gate's empty state) read the
+   * session object; omitting it made a saved date look missing after login or
+   * refresh.
+   */
+  dateOfBirth: Date | null;
+  /**
    * The YouTube subscription decision as of this session.
    *
    * The same object the community endpoints return, so a client never holds two
@@ -73,6 +80,7 @@ export interface AuthUserSource {
   username: string | null;
   accountType: string | null;
   ethnicity: Ethnicity | null;
+  dateOfBirth?: Date | null;
 }
 
 /**
@@ -94,6 +102,7 @@ export function toAuthUser(user: AuthUserSource, communityAccess: ChannelAccessS
     username: user.username ?? null,
     accountType: user.accountType,
     ethnicity: user.ethnicity ?? null,
+    dateOfBirth: user.dateOfBirth ?? null,
     communityAccess,
   };
 }

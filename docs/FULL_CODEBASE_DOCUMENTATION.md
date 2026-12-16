@@ -190,7 +190,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 | ------ | -------------------- | ---- | ------------------------------------- |
 | POST   | `/profile/init`      | Yes  | Initialize user profile (idempotent)  |
 | GET    | `/profile/account`   | Yes  | Get the login profile                 |
-| PATCH  | `/profile/account`   | Yes  | Update username, names, profile image |
+| PATCH  | `/profile/account`   | Yes  | Update username, names, profile image, date of birth |
 | DELETE | `/profile/account`   | Yes  | Permanently delete the account        |
 | PATCH  | `/profile/`          | Yes  | Update profile settings               |
 | PATCH  | `/profile/ethnicity` | Yes  | Set user ethnicity                    |
@@ -214,6 +214,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 - **Profile init idempotency:** If profile already exists, returns 200 with existing profile — frontend should not show error
 - **Image upload flow:** Must upload to Cloudinary first (`POST /upload`), then save URL via `PATCH /profile/`
+- **Date of birth:** The canonical field is `dateOfBirth` (ISO date, 18+). `PATCH /profile` and `PATCH /profile/account` both save it; `dob` / `date_of_birth` are accepted aliases on writes, but responses always use `dateOfBirth`. Login and refresh session payloads include it (`null` when unset), so a client should not need a second request after saving.
 
 ---
 

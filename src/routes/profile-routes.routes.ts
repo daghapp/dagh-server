@@ -152,7 +152,7 @@ router.patch("/", protectedRoute, validate(profileSettingsSchema), updateOwnProf
  *       401:
  *         description: Unauthorized
  *   patch:
- *     summary: Update the authenticated user's login profile (username, firstName, lastName, profileImageUrl)
+ *     summary: Update the authenticated user's login profile (username, firstName, lastName, profileImageUrl, dateOfBirth)
  *     tags: [Profile]
  *     security:
  *       - bearerAuth: []
@@ -181,6 +181,10 @@ router.patch("/", protectedRoute, validate(profileSettingsSchema), updateOwnProf
  *                 format: uri
  *                 nullable: true
  *                 description: URL from POST /upload (send null to remove the picture)
+ *               dateOfBirth:
+ *                 type: string
+ *                 format: date
+ *                 description: ISO date. Must be in the past and at least 18 years ago. The field is always `dateOfBirth` (not `dob` or `date_of_birth`)
  *     responses:
  *       200:
  *         description: Profile updated

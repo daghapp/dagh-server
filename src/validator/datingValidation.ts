@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { genderPreferenceSchema, genderSchema } from "./genderValidation.js";
 import { ethnicitySchema } from "./ethnicityValidation.js";
-import { isAdult } from "../helpers/age.js";
+import { dateOfBirthSchema, normalizeDateOfBirthKeys } from "./date-of-birth.js";
 import {
   normalizeDiasporaRoot,
   normalizeGhanaianHeritage,
@@ -50,61 +50,60 @@ const countryCodeSchema = z
   .toUpperCase()
   .regex(/^[A-Z]{2}$/, "Country must be a 2-letter ISO code");
 
-export const datingProfileSchema = z.object({
-  headline: z.string().max(80, "Headline must not exceed 80 characters").optional(),
-  about: z.string().max(2000, "Bio must not exceed 2000 characters").optional(),
-  photos: z.array(z.string().url("Invalid photo URL")).max(9, "Maximum of 9 photos").optional(),
-  heightCm: z
-    .number()
-    .int()
-    .min(120, "Height must be at least 120cm")
-    .max(250, "Height must be at most 250cm")
-    .optional(),
-  interests: z.array(z.string().min(1).max(40)).max(20, "Maximum of 20 interests").optional(),
-  lookingFor: lookingForSchema.optional(),
+export const datingProfileSchema = z.preprocess(
+  normalizeDateOfBirthKeys,
+  z.object({
+    headline: z.string().max(80, "Headline must not exceed 80 characters").optional(),
+    about: z.string().max(2000, "Bio must not exceed 2000 characters").optional(),
+    photos: z.array(z.string().url("Invalid photo URL")).max(9, "Maximum of 9 photos").optional(),
+    heightCm: z
+      .number()
+      .int()
+      .min(120, "Height must be at least 120cm")
+      .max(250, "Height must be at most 250cm")
+      .optional(),
+    interests: z.array(z.string().min(1).max(40)).max(20, "Maximum of 20 interests").optional(),
+    lookingFor: lookingForSchema.optional(),
 
-  // --- Basic Info ---
-  location: z.string().max(120, "Location must not exceed 120 characters").optional(),
+    // --- Basic Info ---
+    location: z.string().max(120, "Location must not exceed 120 characters").optional(),
 
-  // --- Education & Career ---
-  degree: z.string().max(120).optional(),
-  university: z.string().max(120).optional(),
-  profession: z.string().max(120).optional(),
-  industry: z.string().max(120).optional(),
-  workLocation: z.string().max(120).optional(),
+    // --- Education & Career ---
+    degree: z.string().max(120).optional(),
+    university: z.string().max(120).optional(),
+    profession: z.string().max(120).optional(),
+    industry: z.string().max(120).optional(),
+    workLocation: z.string().max(120).optional(),
 
-  // --- Cultural Background ---
-  languages: z.array(z.string().min(1).max(40)).max(20, "Maximum of 20 languages").optional(),
-  religion: z.string().max(60).optional(),
-  hometown: z.string().max(120).optional(),
+    // --- Cultural Background ---
+    languages: z.array(z.string().min(1).max(40)).max(20, "Maximum of 20 languages").optional(),
+    religion: z.string().max(60).optional(),
+    hometown: z.string().max(120).optional(),
 
-  // --- Account-level fields (set on the User, sourced from the profile creation forms) ---
-  fullName: z.string().min(2, "Full name must be at least 2 characters long").max(120).optional(),
-  gender: genderSchema.optional(),
-  dateOfBirth: z.coerce
-    .date({ message: "Invalid date of birth" })
-    .refine((date) => date.getTime() < Date.now(), {
-      message: "Date of birth must be in the past",
-    })
-    .refine((date) => isAdult(date), {
-      message: "You must be at least 18 years old",
-    })
-    .optional(),
-  ethnicity: ethnicitySchema.optional(),
+    // --- Account-level fields (set on the User, sourced from the profile creation forms) ---
+    fullName: z.string().min(2, "Full name must be at least 2 characters long").max(120).optional(),
+    gender: genderSchema.optional(),
+    dateOfBirth: dateOfBirthSchema.optional(),
+    ethnicity: ethnicitySchema.optional(),
 
-  // --- Inclusive heritage (tiered) ---
-  heritageIdentities: heritageListSchema(
-    normalizeHeritageIdentity,
-    4,
-    "Invalid heritage identity",
-  ).optional(),
-  ghanaianHeritage: heritageListSchema(
-    normalizeGhanaianHeritage,
-    12,
-    "Invalid Ghanaian heritage",
-  ).optional(),
-  diasporaRoots: heritageListSchema(normalizeDiasporaRoot, 10, "Invalid diaspora root").optional(),
-});
+    // --- Inclusive heritage (tiered) ---
+    heritageIdentities: heritageListSchema(
+      normalizeHeritageIdentity,
+      4,
+      "Invalid heritage identity",
+    ).optional(),
+    ghanaianHeritage: heritageListSchema(
+      normalizeGhanaianHeritage,
+      12,
+      "Invalid Ghanaian heritage",
+    ).optional(),
+    diasporaRoots: heritageListSchema(
+      normalizeDiasporaRoot,
+      10,
+      "Invalid diaspora root",
+    ).optional(),
+  }),
+);
 
 export type DatingProfileInput = z.infer<typeof datingProfileSchema>;
 

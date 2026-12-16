@@ -177,9 +177,16 @@ export const initDatingProfile = async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const body = req.body as Record<string, unknown>;
 
-    const existing = await prisma.datingProfile.findUnique({ where: { userId } });
+    const existing = await prisma.datingProfile.findUnique({
+      where: { userId },
+      include: { user: { select: { dateOfBirth: true } } },
+    });
     if (existing) {
-      return ok(res, existing, "Dating profile already exists.");
+      return ok(
+        res,
+        { ...existing, dateOfBirth: existing.user.dateOfBirth },
+        "Dating profile already exists.",
+      );
     }
 
     const profile = await prisma.datingProfile.create({
@@ -189,6 +196,7 @@ export const initDatingProfile = async (req: Request, res: Response) => {
         interests: [],
         ...buildDatingProfileData(body),
       },
+      include: { user: { select: { dateOfBirth: true } } },
     });
 
     // Persist account-level fields submitted with the creation form.
@@ -199,7 +207,13 @@ export const initDatingProfile = async (req: Request, res: Response) => {
 
     void indexDatingProfile(userId);
 
-    return created(res, profile, "Dating profile created successfully.");
+    // dateOfBirth lives on User; echo it beside the dating profile so a client
+    // checking this response does not conclude the saved value is missing.
+    return created(
+      res,
+      { ...profile, dateOfBirth: accountData.dateOfBirth ?? profile.user.dateOfBirth },
+      "Dating profile created successfully.",
+    );
   } catch (error) {
     console.error("Init dating profile error:", error);
     return fail(res, 500, "Failed to initialize dating profile");
@@ -224,6 +238,7 @@ export const updateDatingProfile = async (req: Request, res: Response) => {
     const profile = await prisma.datingProfile.update({
       where: { userId },
       data: buildDatingProfileData(body),
+      include: { user: { select: { dateOfBirth: true } } },
     });
 
     const accountData = buildAccountProfileData(body);
@@ -233,7 +248,11 @@ export const updateDatingProfile = async (req: Request, res: Response) => {
 
     void indexDatingProfile(userId);
 
-    return ok(res, profile, "Dating profile updated successfully.");
+    return ok(
+      res,
+      { ...profile, dateOfBirth: accountData.dateOfBirth ?? profile.user.dateOfBirth },
+      "Dating profile updated successfully.",
+    );
   } catch (error) {
     console.error("Update dating profile error:", error);
     return fail(res, 500, "Failed to update dating profile");
@@ -251,7 +270,12 @@ export const getDatingProfileStatus = async (req: Request, res: Response) => {
 
     const profile = await prisma.datingProfile.findUnique({
       where: { userId },
-      include: { discoveryPreference: true },
+      include: {
+        discoveryPreference: true,
+        // Account-level date of birth lives on User, not DatingProfile. Preview
+        // screens read it beside the dating profile, so return it here too.
+        user: { select: { dateOfBirth: true } },
+      },
     });
 
     const hasProfile = Boolean(profile);
@@ -260,7 +284,8 @@ export const getDatingProfileStatus = async (req: Request, res: Response) => {
     return ok(res, {
       hasProfile,
       profileStatus,
-      profile: profile ?? null,
+      dateOfBirth: profile?.user.dateOfBirth ?? null,
+      profile: profile ? { ...profile, dateOfBirth: profile.user.dateOfBirth } : null,
     });
   } catch (error) {
     console.error("Get dating profile status error:", error);
