@@ -42,6 +42,7 @@ describe("heritage catalog", () => {
         "AKUAPEM",
         "GA_ADANGME",
         "EWE",
+        "NKONYA_TEPO",
         "MOLE_DAGBANI",
         "GUAN",
         "GURMA",

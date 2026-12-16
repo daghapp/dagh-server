@@ -39,6 +39,10 @@ export const GHANAIAN_HERITAGE_GROUPS = [
   },
   { group: "Ewe", options: [{ value: "EWE", label: "Ewe" }] },
   {
+    group: "Nkonya Tepo",
+    options: [{ value: "NKONYA_TEPO", label: "Nkonya Tepo" }],
+  },
+  {
     group: "Mole-Dagbani",
     options: [{ value: "MOLE_DAGBANI", label: "Mole-Dagbani" }],
   },
@@ -91,6 +95,8 @@ const GHANAIAN_HERITAGE_ALIASES: Record<string, string> = {
   ADANGBE: "GA_ADANGME",
   GA_ADANGBE: "GA_ADANGME",
   ADANGME: "GA_ADANGME",
+  NKONYA: "NKONYA_TEPO",
+  TEPO: "NKONYA_TEPO",
   DAGOMBA: "MOLE_DAGBANI",
   MAMPRUSI: "MOLE_DAGBANI",
   NANUMBA: "MOLE_DAGBANI",

@@ -73,7 +73,7 @@ Tiered heritage lives on the dating profile:
 - `heritageIdentities` — `GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`,
   `OPEN_TO_ALL`
 - `ghanaianHeritage` — all major groups (Akan/Asante/Fante/Akuapem/Bono,
-  Ga-Adangme, Ewe, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other)
+  Ga-Adangme, Ewe, Nkonya Tepo, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other)
 - `diasporaRoots` — African American, Jamaican, Trinidadian, Haitian,
   Afro-Brazilian, Black British/European, Afro-Latino, Other Caribbean, Other
 

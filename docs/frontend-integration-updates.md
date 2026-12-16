@@ -55,7 +55,7 @@ New `DatingProfile` fields, accepted by `POST /dating/profile/init` and
 | Field                | Type     | Values                                                                 |
 | -------------------- | -------- | ---------------------------------------------------------------------- |
 | `heritageIdentities` | string[] | `GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`, `OPEN_TO_ALL`     |
-| `ghanaianHeritage`   | string[] | Full Ghanaian catalog (Akan/Asante/Fante/Akuapem/Bono, Ga-Adangme, Ewe, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other) |
+| `ghanaianHeritage`   | string[] | Full Ghanaian catalog (Akan/Asante/Fante/Akuapem/Bono, Ga-Adangme, Ewe, Nkonya Tepo, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other) |
 | `diasporaRoots`      | string[] | African American, Jamaican, Trinidadian, Haitian, Afro-Brazilian, Black British, Black European, Afro-Latino, Other Caribbean, Other |
 
 **Do not hardcode the lists.** Fetch the canonical catalog:
