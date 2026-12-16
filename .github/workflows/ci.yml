@@ -11,50 +11,30 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dagh_ci
       SESSIONSECRET: ci-session-secret-not-for-production
+    services:
+      postgres:
+        # AWS's public mirror of the official Docker Hub image. Anonymous pulls
+        # from Docker Hub hit 429 rate limits on shared runners (and can fail on
+        # stale credentials); ECR Public serves the same image without Docker
+        # Hub authentication.
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dagh_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-      # Postgres is started as a step rather than a `services:` container on
-      # purpose. Service containers are pulled before any step runs, so a runner
-      # carrying stale Docker Hub credentials fails the whole job at
-      # "Initialize containers" and nothing can clear them first. Running it
-      # here lets us drop inherited credentials, optionally authenticate with
-      # real ones, and fail with a readable error if the pull still breaks.
-      - name: Start PostgreSQL
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          docker logout docker.io || true
-          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-            if ! printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io \
-              --username "$DOCKERHUB_USERNAME" --password-stdin; then
-              echo "::warning::Docker Hub login failed; continuing anonymously"
-              docker logout docker.io || true
-            fi
-          fi
-          # A self-hosted runner keeps containers between jobs; remove leftovers
-          # so the name and port are free.
-          docker rm -f postgres >/dev/null 2>&1 || true
-          docker run -d --name postgres \
-            -e POSTGRES_USER=postgres \
-            -e POSTGRES_PASSWORD=postgres \
-            -e POSTGRES_DB=dagh_ci \
-            -p 5432:5432 \
-            postgres:16
-          for attempt in $(seq 1 30); do
-            if docker exec postgres pg_isready -U postgres >/dev/null 2>&1; then
-              echo "PostgreSQL is ready"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "PostgreSQL did not become ready" >&2
-          docker logs postgres >&2
-          exit 1
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
@@ -68,9 +48,6 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run format:check
-      - name: Stop PostgreSQL
-        if: always()
-        run: docker rm -f postgres >/dev/null 2>&1 || true
 
   deploy:
     name: Deploy Backend to Hostinger VPS
