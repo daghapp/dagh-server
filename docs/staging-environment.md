@@ -61,20 +61,21 @@ sudo certbot --nginx -d staging-api.diasporansync.com
 ### 3. Checkout and deploy script
 
 ```bash
-sudo git clone <repo-url> /docker/dagh-server-staging
-sudo cp /usr/local/sbin/deploy-dagh-server /usr/local/sbin/deploy-dagh-server-staging
+sudo git clone --branch staging git@github-dagh-server:daghapp/dagh-server.git /docker/dagh-server-staging
 ```
 
-Edit the copy and change:
+`/usr/local/sbin/deploy-dagh-server-staging` (root, mode 750) is based on the
+production script, with these differences:
 
-- the working directory: `/docker/dagh-server` → `/docker/dagh-server-staging`
-- the git step: fetch `staging` and check out the requested SHA (it must be on
-  `origin/staging`), instead of fast-forwarding `main`
-- every `docker compose` call: add `-p dagh-server-staging`
-- the image and rollback tags: `dagh-server` → `dagh-server-staging`
-  (`dagh-server-staging:rollback`)
-- the container name used for health checks: `dagh-server-staging`, and port
-  `5001` if the script curls the host port
+- it deploys `origin/staging` with a detached checkout of the exact SHA, so a
+  force-pushed `staging` still deploys (production uses `--ff-only` on `main`)
+- the first deploy, when no container exists yet, skips the rollback image
+- an unhealthy current container doesn't block the deploy; it just isn't used
+  as a rollback target
+- pending migrations are reported, not blocking. The container's `CMD` runs
+  `prisma migrate deploy`, and a failed migration triggers the rollback.
+- it exports `COMPOSE_PROJECT_NAME`, `IMAGE_NAME`, `CONTAINER_NAME` and
+  `HOST_PORT`, and health-checks `https://staging-api.diasporansync.com/health`
 
 Allow the `deploy` user to run it, next to the existing sudoers rule:
 
@@ -92,16 +93,24 @@ deploy ALL=(root) NOPASSWD: /usr/local/sbin/deploy-dagh-server-staging
 
 ### 5. Neon staging branch
 
-Create a `staging` branch from the production branch (Neon console → Branches,
-or `neonctl branches create --name staging`). Copy its **pooled** connection
-string for `DATABASE_URL`.
+Create a `staging` branch from the `production` branch in the Neon project
+`diasporasync` (Neon console → Branches, or the Neon MCP). A new branch keeps
+the parent's roles and passwords, so the staging `DATABASE_URL` and `DIRECT_URL`
+are the production ones with only the endpoint ID changed, and the password
+never has to leave the server. For example:
+
+```bash
+sudo sed -i 's/<prod endpoint id>/<staging endpoint id>/g' /docker/dagh-server-staging/.env
+```
 
 ### 6. Scrub the branch (required after every create or reset)
 
-The branch is a copy of production, so it includes real users' push tokens.
-Expo push needs no server credentials, which means staging's cron jobs (push
-delivery, daily brief, weekly digest, dating proximity) would otherwise notify
-**real users**. Run this against the staging branch:
+The branch is a copy of production, so it includes real users' push tokens and
+email addresses. Staging runs the same cron jobs (push delivery, daily brief,
+weekly digest, dating proximity) and uses the real Resend key (the app won't
+boot without one). Expo push needs no server credentials. Without the scrub,
+staging would notify and email **real users**. Run this against the staging
+branch:
 
 ```sql
 BEGIN;
@@ -113,18 +122,22 @@ DELETE FROM device_tokens;
 -- push-delivery job.
 DELETE FROM call_push_deliveries;
 DELETE FROM message_push_deliveries;
+-- Email addresses. New test accounts signed up on staging keep their own
+-- addresses, so OTP flows still work; prod users can't be emailed.
+UPDATE users SET email = 'staging+' || id || '@diasporansync.com'
+ WHERE email NOT LIKE 'staging+%@diasporansync.com';
+UPDATE tour_bookings SET "contactEmail" = 'staging+booking-' || id || '@diasporansync.com'
+ WHERE "contactEmail" IS NOT NULL;
+DELETE FROM otp;
 COMMIT;
 ```
 
-If you ever give staging a working `RESEND_API_KEY`, also rewrite user emails so
-digests can't reach real inboxes. For example:
+Before running it, check you're on the staging branch with
+`SELECT current_setting('neon.branch_id');`.
 
-```sql
-UPDATE users SET email = 'staging+' || id || '@diasporansync.com';
-```
-
-Then, in the staging admin under Settings → Payment Gateway, check that the
-Hubtel config copied from prod is set to **TEST**.
+If a Hubtel config was ever saved under Settings → Payment Gateway, check in the
+staging admin that the copied config is set to **TEST**. As of the first setup,
+none was stored, so `PAYMENTS_ENABLED=false` in the `.env` covers payments.
 
 ### 7. Staging `.env`
 
@@ -133,22 +146,25 @@ production `.env`, then change:
 
 ```bash
 APP_ENV=staging
+# Also set by the deploy script; kept here so a manual `docker compose` in this
+# directory can never touch the production container or port.
+COMPOSE_PROJECT_NAME=dagh-server-staging
 IMAGE_NAME=dagh-server-staging
 CONTAINER_NAME=dagh-server-staging
 HOST_PORT=5001
 
 API_URL=https://staging-api.diasporansync.com
-ALLOWED_ORIGINS=https://staging-api.diasporansync.com
-DATABASE_URL=<Neon staging branch, pooled>
-# A separate Redis DB index (or a separate Redis). Shared Redis would mix the
-# Socket.IO adapter, rate limits and cron locks with production.
-REDIS_URL=redis://.../1
+Backend_URL=https://staging-api.diasporansync.com/
+DATABASE_URL=<prod URL with the staging endpoint ID>
+DIRECT_URL=<same, direct host>
+# Production has no REDIS_URL. If one is ever added, give staging a separate
+# Redis DB index so the Socket.IO adapter, rate limits and cron locks don't mix.
 
-# New secrets, so tokens from one environment never work in the other.
+# New secrets, so tokens from one environment never work in the other:
+# for k in JWT_ACCESS_SECRET JWT_REFRESH_SECRET JWT_MFA_SECRET SESSIONSECRET; do sudo sed -i "s/^$k=.*/$k=$(openssl rand -hex 32)/" .env; done
 JWT_ACCESS_SECRET=...
 JWT_REFRESH_SECRET=...
 JWT_MFA_SECRET=...
-JWT_SECRET=...
 SESSIONSECRET=...
 # Keep PAYMENT_GATEWAY_ENCRYPTION_KEY identical to production: the branched DB
 # holds gateway and OAuth secrets sealed with it.
@@ -157,7 +173,7 @@ PAYMENTS_ENABLED=false            # or Hubtel test credentials
 APPLE_IAP_ALLOW_SANDBOX=true
 APPLE_IAP_ENVIRONMENT=Sandbox
 # APPLE_APNS_PRODUCTION unset → APNs sandbox
-RESEND_API_KEY=                   # blank, or a test key (see step 6)
+# RESEND_API_KEY stays as in production; step 6 makes that safe.
 OPENSEARCH_INDEX=dagh-dating-profiles-staging
 
 REDIRECTURI=https://staging-api.diasporansync.com/auth/google/callback
