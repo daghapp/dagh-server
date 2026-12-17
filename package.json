@@ -25,6 +25,8 @@
     "db:studio": "prisma studio",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db:migrate": "tsx scripts/with-test-db.ts prisma migrate deploy",
+    "test:db:seed": "tsx scripts/with-test-db.ts tsx src/seed.ts",
     "lint": "eslint src/ tests/ --ext .ts",
     "lint:fix": "eslint src/ tests/ --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",

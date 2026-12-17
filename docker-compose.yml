@@ -1,10 +1,13 @@
+# Production uses the defaults below. The staging stack on the same host sets
+# IMAGE_NAME, CONTAINER_NAME and HOST_PORT in its own .env and runs with
+# `docker compose -p dagh-server-staging` (see docs/staging-environment.md).
 services:
   app:
     build:
       context: .
       dockerfile: Dockerfile
-    image: dagh-server:latest
-    container_name: dagh-server
+    image: ${IMAGE_NAME:-dagh-server}:latest
+    container_name: ${CONTAINER_NAME:-dagh-server}
     env_file:
       - .env
     restart: unless-stopped
