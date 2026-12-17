@@ -186,14 +186,14 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 ### Endpoints
 
-| Method | Path                 | Auth | Description                           |
-| ------ | -------------------- | ---- | ------------------------------------- |
-| POST   | `/profile/init`      | Yes  | Initialize user profile (idempotent)  |
-| GET    | `/profile/account`   | Yes  | Get the login profile                 |
+| Method | Path                 | Auth | Description                                          |
+| ------ | -------------------- | ---- | ---------------------------------------------------- |
+| POST   | `/profile/init`      | Yes  | Initialize user profile (idempotent)                 |
+| GET    | `/profile/account`   | Yes  | Get the login profile                                |
 | PATCH  | `/profile/account`   | Yes  | Update username, names, profile image, date of birth |
-| DELETE | `/profile/account`   | Yes  | Permanently delete the account        |
-| PATCH  | `/profile/`          | Yes  | Update profile settings               |
-| PATCH  | `/profile/ethnicity` | Yes  | Set user ethnicity                    |
+| DELETE | `/profile/account`   | Yes  | Permanently delete the account                       |
+| PATCH  | `/profile/`          | Yes  | Update profile settings                              |
+| PATCH  | `/profile/ethnicity` | Yes  | Set user ethnicity                                   |
 
 ### Logic
 
@@ -214,7 +214,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 - **Profile init idempotency:** If profile already exists, returns 200 with existing profile — frontend should not show error
 - **Image upload flow:** Must upload to Cloudinary first (`POST /upload`), then save URL via `PATCH /profile/`
-- **Date of birth:** The canonical field is `dateOfBirth` (ISO date, 18+). `PATCH /profile` and `PATCH /profile/account` both save it; `dob` / `date_of_birth` are accepted aliases on writes, but responses always use `dateOfBirth`. Login and refresh session payloads include it (`null` when unset), as do `GET /dating/profile` (top level and on `user`), `GET /dating/profile/status`, `POST /dating/profile/init` and `PATCH /dating/profile`, so a client should not need a second request after saving.
+- **Date of birth:** The canonical field is `dateOfBirth` (ISO date, 18+). `PATCH /profile` and `PATCH /profile/account` both save it; `dob` / `date_of_birth` / `birthDate` / `birth_date` are accepted aliases on writes, and empty/null untouched optional fields are ignored rather than rejected, but responses always use `dateOfBirth`. Login and refresh session payloads include it (`null` when unset), as do `GET /dating/profile` (top level and on `user`), `GET /dating/profile/status`, `POST /dating/profile/init` and `PATCH /dating/profile`, so a client should not need a second request after saving.
 
 ---
 
@@ -271,25 +271,25 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 ### Endpoints
 
-| Method | Path                          | Auth | Description                                                  |
-| ------ | ----------------------------- | ---- | ------------------------------------------------------------ |
+| Method | Path                          | Auth | Description                                                                           |
+| ------ | ----------------------------- | ---- | ------------------------------------------------------------------------------------- |
 | GET    | `/dating/profile`             | Yes  | Get own dating profile; includes account `dateOfBirth` at the top level and on `user` |
-| POST   | `/dating/profile/init`        | Yes  | Initialize dating profile (idempotent)                       |
-| PATCH  | `/dating/profile`             | Yes  | Update dating profile                                        |
-| DELETE | `/dating/profile/deactivate`  | Yes  | Deactivate (soft-delete) dating profile                      |
-| GET    | `/dating/profile/status`      | Yes  | Check profile existence + completeness                       |
-| GET    | `/dating/profile/:userId`     | Yes  | View another user's profile; same-gender profiles are always blocked |
-| GET    | `/dating/profile/search`      | Yes  | Find an opposite-gender profile by name (OG metadata)        |
-| GET    | `/dating/profile/suggestions` | Yes  | Opposite-gender typeahead suggestions                        |
-| GET    | `/dating/profile/share`       | Yes  | Generate a shareable profile link                            |
-| GET    | `/dating/preferences`         | Yes  | Get discovery preferences                                    |
-| PUT    | `/dating/preferences`         | Yes  | Create/update discovery preferences                          |
-| GET    | `/dating/heritage-options`    | Yes  | Tiered heritage catalog for pickers                           |
-| POST   | `/dating/swipe`               | Yes  | Record swipe (LIKE/SUPER_LIKE/PASS)                          |
-| GET    | `/dating/recommendations`     | Yes  | Get ranked discovery candidates                              |
-| GET    | `/dating/matches`             | Yes  | Get all active matches                                       |
-| GET    | `/dating/likes-received`      | Yes  | See who liked you (tier-gated)                               |
-| DELETE | `/dating/matches/:matchId`    | Yes  | Unmatch a user                                               |
+| POST   | `/dating/profile/init`        | Yes  | Initialize dating profile (idempotent)                                                |
+| PATCH  | `/dating/profile`             | Yes  | Update dating profile                                                                 |
+| DELETE | `/dating/profile/deactivate`  | Yes  | Deactivate (soft-delete) dating profile                                               |
+| GET    | `/dating/profile/status`      | Yes  | Check profile existence + completeness                                                |
+| GET    | `/dating/profile/:userId`     | Yes  | View another user's profile; same-gender profiles are always blocked                  |
+| GET    | `/dating/profile/search`      | Yes  | Find an opposite-gender profile by name (OG metadata)                                 |
+| GET    | `/dating/profile/suggestions` | Yes  | Opposite-gender typeahead suggestions                                                 |
+| GET    | `/dating/profile/share`       | Yes  | Generate a shareable profile link                                                     |
+| GET    | `/dating/preferences`         | Yes  | Get discovery preferences                                                             |
+| PUT    | `/dating/preferences`         | Yes  | Create/update discovery preferences                                                   |
+| GET    | `/dating/heritage-options`    | Yes  | Tiered heritage catalog for pickers                                                   |
+| POST   | `/dating/swipe`               | Yes  | Record swipe (LIKE/SUPER_LIKE/PASS)                                                   |
+| GET    | `/dating/recommendations`     | Yes  | Get ranked discovery candidates                                                       |
+| GET    | `/dating/matches`             | Yes  | Get all active matches                                                                |
+| GET    | `/dating/likes-received`      | Yes  | See who liked you (tier-gated)                                                        |
+| DELETE | `/dating/matches/:matchId`    | Yes  | Unmatch a user                                                                        |
 
 ### Profile Fields
 
@@ -1128,7 +1128,7 @@ Client connects with: io(url, { auth: { token: "<JWT>" } })
 | `APPLE_KEY_ID`                   | Apple    | Apple private key ID                                                                   |
 | `APPLE_PRIVATE_KEY`              | Apple*   | Inline `.p8` key (use `\n` escapes)                                                    |
 | `APPLE_PRIVATE_KEY_PATH`         | Apple*   | Mounted `.p8` file path (alternative to inline)                                        |
-| `APPLE_CALLBACK_URL`             | Apple    | HTTPS `{API_URL}/auth/apple/callback` (non-HTTPS falls back to the default API URL)             |
+| `APPLE_CALLBACK_URL`             | Apple    | HTTPS `{API_URL}/auth/apple/callback` (non-HTTPS falls back to the default API URL)    |
 | `APP_OAUTH_REDIRECTS`            | No       | Comma-separated allowlisted app return URLs                                            |
 | `APPLE_OAUTH_STATE_SECRET`       | No       | Signs Apple OAuth state; falls back to `JWT_ACCESS_SECRET`                             |
 | `IOS_EXTERNAL_DIGITAL_PURCHASES` | No       | Set `true` only with Apple's external-purchase entitlement                             |

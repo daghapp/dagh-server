@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { genderPreferenceSchema, genderSchema } from "./genderValidation.js";
 import { ethnicitySchema } from "./ethnicityValidation.js";
-import { dateOfBirthSchema, normalizeDateOfBirthKeys } from "./date-of-birth.js";
+import { dateOfBirthSchema } from "./date-of-birth.js";
+import { normalizeProfilePayload } from "./profile-payload.js";
 import {
   normalizeDiasporaRoot,
   normalizeGhanaianHeritage,
@@ -51,7 +52,7 @@ const countryCodeSchema = z
   .regex(/^[A-Z]{2}$/, "Country must be a 2-letter ISO code");
 
 export const datingProfileSchema = z.preprocess(
-  normalizeDateOfBirthKeys,
+  (value) => normalizeProfilePayload(value, ["fullName", "gender", "ethnicity"]),
   z.object({
     headline: z.string().max(80, "Headline must not exceed 80 characters").optional(),
     about: z.string().max(2000, "Bio must not exceed 2000 characters").optional(),

@@ -33,11 +33,11 @@ send any of the new scope fields to `PUT /dating/preferences`:
 }
 ```
 
-| Field         | Type              | Notes                                                                 |
-| ------------- | ----------------- | --------------------------------------------------------------------- |
-| `countryCode` | ISO 3166-1 alpha-2 | Normalized to uppercase (`gh` → `GH`).                                 |
-| `region`      | string \| null    | Ghana region or international region.                                 |
-| `city`        | string \| null    | City / diaspora hub, e.g. `London`, `Toronto`.                          |
+| Field         | Type               | Notes                                          |
+| ------------- | ------------------ | ---------------------------------------------- |
+| `countryCode` | ISO 3166-1 alpha-2 | Normalized to uppercase (`gh` → `GH`).         |
+| `region`      | string \| null     | Ghana region or international region.          |
+| `city`        | string \| null     | City / diaspora hub, e.g. `London`, `Toronto`. |
 
 - All three are optional and combine with AND.
 - They are ignored while `globalDiscovery` is `true`.
@@ -52,9 +52,9 @@ send any of the new scope fields to `PUT /dating/preferences`:
 New `DatingProfile` fields, accepted by `POST /dating/profile/init` and
 `PATCH /dating/profile`:
 
-| Field                | Type     | Values                                                                 |
-| -------------------- | -------- | ---------------------------------------------------------------------- |
-| `heritageIdentities` | string[] | `GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`, `OPEN_TO_ALL`     |
+| Field                | Type     | Values                                                                                                                               |
+| -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `heritageIdentities` | string[] | `GHANAIAN`, `AFRICAN_DIASPORA`, `CONTINENTAL_AFRICAN`, `OPEN_TO_ALL`                                                                 |
 | `ghanaianHeritage`   | string[] | Full Ghanaian catalog (Akan/Asante/Fante/Akuapem/Bono, Ga-Adangme, Ewe, Nkonya Tepo, Mole-Dagbani, Guan, Gurma, Grusi, Mande, Other) |
 | `diasporaRoots`      | string[] | African American, Jamaican, Trinidadian, Haitian, Afro-Brazilian, Black British, Black European, Afro-Latino, Other Caribbean, Other |
 
@@ -159,10 +159,10 @@ submitting.
 `/dating/*`, `/messages/*`, `/calls/*`, itinerary dating selections and call
 signaling return:
 
-| Code                    | Status | When                                                        |
-| ----------------------- | ------ | ----------------------------------------------------------- |
-| `AGE_RESTRICTED`        | 403    | Stored DOB is under 18.                                      |
-| `DATE_OF_BIRTH_REQUIRED` | 403    | No DOB on the account (common for Apple/Google sign-ups).    |
+| Code                     | Status | When                                                      |
+| ------------------------ | ------ | --------------------------------------------------------- |
+| `AGE_RESTRICTED`         | 403    | Stored DOB is under 18.                                   |
+| `DATE_OF_BIRTH_REQUIRED` | 403    | No DOB on the account (common for Apple/Google sign-ups). |
 
 ```json
 {
@@ -199,9 +199,14 @@ Backend causes addressed:
   keys). It now accepts and saves it with the same 18+ rule as `PATCH /profile`.
 - Login/refresh session payloads (`toAuthUser`) omitted `dateOfBirth`. They now
   include it, as `null` when never supplied.
-- Profile writes now accept `dateOfBirth`, `dob` and `date_of_birth`, all
-  normalized to `dateOfBirth`. Responses always use `dateOfBirth` — prefer it in
-  requests too.
+- Profile writes now accept `dateOfBirth`, `dob`, `date_of_birth`, `birthDate`
+  and `birth_date`, all normalized to `dateOfBirth`. Responses always use
+  `dateOfBirth` — prefer it in requests too.
+- Profile-write validators now treat an optional field sent as `null` or `""`
+  as "not supplied" instead of a 400, so submitting a whole settings form that
+  includes untouched empty fields no longer blocks saving the date of birth.
+  Date-only, ISO timestamp, slashes (`DD/MM/YYYY`, `MM/DD/YYYY`) and
+  epoch-seconds values are all parsed on the `dateOfBirth` field.
 - `GET /dating/profile` returned only the `DatingProfile` row, so `dateOfBirth`
   appeared only nested on `user`. It now echoes the account `dateOfBirth` at
   the top level as well, alongside `GET /dating/profile/status`,
@@ -257,10 +262,10 @@ Summary; the full integration guide is
 
 `POST /itinerary/request` accepts two new optional fields:
 
-| Field       | Type                                  | Default    | Notes                        |
-| ----------- | ------------------------------------- | ---------- | ---------------------------- |
-| `startDate` | ISO date (`2026-10-01`)                | `null`     | Day 1 is this date.          |
-| `pace`      | `RELAXED \| BALANCED \| PACKED`        | `BALANCED` | Max sites/day: 2 / 3 / 4.     |
+| Field       | Type                            | Default    | Notes                     |
+| ----------- | ------------------------------- | ---------- | ------------------------- |
+| `startDate` | ISO date (`2026-10-01`)         | `null`     | Day 1 is this date.       |
+| `pace`      | `RELAXED \| BALANCED \| PACKED` | `BALANCED` | Max sites/day: 2 / 3 / 4. |
 
 `GET /itinerary/:tourRequestId` day objects gain:
 

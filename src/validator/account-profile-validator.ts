@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dateOfBirthSchema, normalizeDateOfBirthKeys } from "./date-of-birth.js";
+import { dateOfBirthSchema } from "./date-of-birth.js";
+import { normalizeProfilePayload } from "./profile-payload.js";
 
 /**
  * Login-profile update schema — the account-level profile the logged-in user
@@ -14,7 +15,21 @@ import { dateOfBirthSchema, normalizeDateOfBirthKeys } from "./date-of-birth.js"
  * remove their picture by sending null).
  */
 export const accountProfileSchema = z.preprocess(
-  normalizeDateOfBirthKeys,
+  (value) => {
+    const normalized = normalizeProfilePayload(value, ["username", "firstName", "lastName"]);
+    if (
+      normalized &&
+      typeof normalized === "object" &&
+      !Array.isArray(normalized) &&
+      (normalized as Record<string, unknown>).profileImageUrl === ""
+    ) {
+      // `null` clears the image; an empty string just means the form did not
+      // supply one, so omit it instead of failing URL validation.
+      const { profileImageUrl: _empty, ...rest } = normalized as Record<string, unknown>;
+      return rest;
+    }
+    return normalized;
+  },
   z.object({
     username: z
       .string()

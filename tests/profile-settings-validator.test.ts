@@ -78,4 +78,42 @@ describe("profileSettingsSchema", () => {
     expect(result.success).toBe(true);
     expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
   });
+
+  it("ignores null or empty untouched fields so a settings Save still goes through", () => {
+    const result = profileSettingsSchema.safeParse({
+      fullName: "Hollali Kelvin",
+      gender: null,
+      ethnicity: "",
+      dateOfBirth: "1975-03-15",
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.gender).toBeUndefined();
+    expect(result.data?.ethnicity).toBeUndefined();
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+  });
+
+  it("accepts day-first and US slash dates", () => {
+    for (const [input, iso] of [
+      ["15/01/1975", "1975-01-15T00:00:00.000Z"],
+      ["01/15/1975", "1975-01-15T00:00:00.000Z"],
+      ["15/06/1975", "1975-06-15T00:00:00.000Z"],
+    ] as const) {
+      const result = profileSettingsSchema.safeParse({ dateOfBirth: input });
+      expect(result.success).toBe(true);
+      expect(result.data?.dateOfBirth?.toISOString()).toBe(iso);
+    }
+  });
+
+  it("accepts a numeric epoch-seconds date of birth", () => {
+    // 1975-01-15T00:00:00Z in seconds
+    const result = profileSettingsSchema.safeParse({ dateOfBirth: 158976000 });
+    expect(result.success).toBe(true);
+    expect(result.data?.dateOfBirth?.toISOString()).toBe("1975-01-15T00:00:00.000Z");
+  });
+
+  it("accepts a birthDate alias for dateOfBirth", () => {
+    const result = profileSettingsSchema.safeParse({ birthDate: "1975-03-15" });
+    expect(result.success).toBe(true);
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
+  });
 });

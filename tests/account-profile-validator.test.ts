@@ -44,9 +44,20 @@ describe("accountProfileSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects an empty firstName", () => {
-    const result = accountProfileSchema.safeParse({ firstName: " " });
-    expect(result.success).toBe(false);
+  it("ignores empty or null untouched name fields so a settings Save still goes through", () => {
+    const result = accountProfileSchema.safeParse({
+      username: "",
+      firstName: null,
+      lastName: " ",
+      profileImageUrl: "",
+      dateOfBirth: "1975-03-15",
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.username).toBeUndefined();
+    expect(result.data?.firstName).toBeUndefined();
+    expect(result.data?.lastName).toBeUndefined();
+    expect(result.data?.profileImageUrl).toBeUndefined();
+    expect(result.data?.dateOfBirth).toBeInstanceOf(Date);
   });
 
   it("accepts and coerces a date of birth", () => {
