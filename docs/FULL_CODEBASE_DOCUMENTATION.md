@@ -304,6 +304,13 @@ heritageIdentities (GHANAIAN | AFRICAN_DIASPORA | CONTINENTAL_AFRICAN | OPEN_TO_
 ghanaianHeritage (tiered, all major groups), diasporaRoots (tiered)
 ```
 
+`degree` and `profession` stay free text so the app can offer the extended
+education pills (High School/Secondary, Vocational/Technical, Any Education)
+and profession pills (Business/Entrepreneurship, Creative/Media,
+Trades/Agriculture, Public Service). Empty heritage fields and
+`globalDiscovery: true` are the defaults and represent "Open to All" / global
+discovery.
+
 **Account-level fields (saved on User model):**
 
 ```

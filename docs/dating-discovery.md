@@ -83,12 +83,28 @@ normalized on write, so labels and casing variants are stored as catalog codes.
 have not filled heritage in remain discoverable, and `OPEN_TO_ALL` disables the
 filter.
 
+A fresh profile and preference default to the "Open to All" state: empty
+`heritageIdentities` / `heritagePreference` means no heritage filter, and
+`globalDiscovery` defaults to `true`, so new members see active candidates
+immediately without choosing filters first.
+
 ### Relationship intent
 
 `LookingFor` keeps its original values (`LONG_TERM_PARTNER`, `SHORT_TERM`,
 `FRIENDSHIP`, `NOT_SURE`) and adds the universal labels `MARRIAGE`,
 `LIFE_PARTNER` and `CASUAL`. Older clients that only know the original four keep
-working.
+working. The discovery screen renders these as a 2x2 intent grid; selected vs
+unselected styling is client-side. The server only validates the value and
+applies it as the optional intent filter described above.
+
+### Education & profession
+
+`degree` and `profession` are free-text fields. The extended pills — education
+`High School/Secondary`, `Vocational/Technical`, `Any Education`; profession
+`Business/Entrepreneurship`, `Creative/Media`, `Trades/Agriculture`,
+`Public Service` — are client-side labels submitted as those string fields, so
+no additional server enum is required. `Any Education` can be sent as
+`degree: "Any Education"` (or omitted).
 
 ## Scoring
 

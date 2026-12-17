@@ -134,6 +134,21 @@ describe("datingProfileSchema", () => {
     }
   });
 
+  it("accepts the free-text education and profession pills", () => {
+    const result = datingProfileSchema.safeParse({
+      degree: "High School/Secondary",
+      profession: "Business/Entrepreneurship",
+    });
+    expect(result.success).toBe(true);
+
+    for (const degree of ["Vocational/Technical", "Any Education"]) {
+      expect(datingProfileSchema.safeParse({ degree }).success).toBe(true);
+    }
+    for (const profession of ["Creative/Media", "Trades/Agriculture", "Public Service"]) {
+      expect(datingProfileSchema.safeParse({ profession }).success).toBe(true);
+    }
+  });
+
   it("accepts a date_of_birth alias", () => {
     const result = datingProfileSchema.safeParse({ date_of_birth: "1990-01-01" });
     expect(result.success).toBe(true);

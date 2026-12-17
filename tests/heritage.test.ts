@@ -52,7 +52,27 @@ describe("heritage catalog", () => {
     );
   });
 
-  it("offers Open to All as a primary identity", () => {
-    expect(HERITAGE_CATALOG.primaryHeritage.map((option) => option.value)).toContain("OPEN_TO_ALL");
+  it("exposes the four tier-1 identities in order, with Open to All", () => {
+    expect(HERITAGE_CATALOG.primaryHeritage.map((option) => option.value)).toEqual([
+      "GHANAIAN",
+      "AFRICAN_DIASPORA",
+      "CONTINENTAL_AFRICAN",
+      "OPEN_TO_ALL",
+    ]);
+  });
+
+  it("includes the core diaspora roots", () => {
+    const values = HERITAGE_CATALOG.diasporaRoots.map((option) => option.value);
+
+    expect(values).toEqual(
+      expect.arrayContaining([
+        "AFRICAN_AMERICAN",
+        "JAMAICAN",
+        "TRINIDADIAN",
+        "HAITIAN",
+        "AFRO_BRAZILIAN",
+        "BLACK_BRITISH",
+      ]),
+    );
   });
 });

@@ -92,6 +92,50 @@ router.use((req, res, next) => {
  *     responses:
  *       200:
  *         description: Heritage catalog
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     primaryHeritage:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           value:
+ *                             type: string
+ *                           label:
+ *                             type: string
+ *                     ghanaianHeritage:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           group:
+ *                             type: string
+ *                           options:
+ *                             type: array
+ *                             items:
+ *                               type: object
+ *                               properties:
+ *                                 value:
+ *                                   type: string
+ *                                 label:
+ *                                   type: string
+ *                     diasporaRoots:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           value:
+ *                             type: string
+ *                           label:
+ *                             type: string
  *       401:
  *         description: Unauthorized
  */
@@ -148,7 +192,7 @@ router.get("/profile", getMyDatingProfile);
  *                   type: string
  *               lookingFor:
  *                 type: string
- *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE]
+ *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE, MARRIAGE, LIFE_PARTNER, CASUAL]
  *               location:
  *                 type: string
  *               degree:
@@ -180,6 +224,22 @@ router.get("/profile", getMyDatingProfile);
  *               ethnicity:
  *                 type: string
  *                 enum: [African, Asian, Black_African_American, Caribbean, Caucassian_White, Hispanic_Latino, Middle_Eastern, Mixed, Native_American_Indigenous, Pacific_Islander, Other]
+ *               heritageIdentities:
+ *                 type: array
+ *                 description: Tier-1 heritage identities. Empty defaults to "Open to All".
+ *                 items:
+ *                   type: string
+ *                   enum: [GHANAIAN, AFRICAN_DIASPORA, CONTINENTAL_AFRICAN, OPEN_TO_ALL]
+ *               ghanaianHeritage:
+ *                 type: array
+ *                 description: Tier-2 Ghanaian heritage groups from GET /dating/heritage-options
+ *                 items:
+ *                   type: string
+ *               diasporaRoots:
+ *                 type: array
+ *                 description: Tier-2 diaspora roots from GET /dating/heritage-options
+ *                 items:
+ *                   type: string
  *     responses:
  *       201:
  *         description: Dating profile created
@@ -228,7 +288,7 @@ router.post("/profile/init", validate(datingProfileSchema), profileAdultGate, in
  *                 maxItems: 20
  *               lookingFor:
  *                 type: string
- *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE]
+ *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE, MARRIAGE, LIFE_PARTNER, CASUAL]
  *               location:
  *                 type: string
  *                 description: Basic Info - current location
@@ -273,6 +333,22 @@ router.post("/profile/init", validate(datingProfileSchema), profileAdultGate, in
  *                 type: string
  *                 enum: [African, Asian, Black_African_American, Caribbean, Caucassian_White, Hispanic_Latino, Middle_Eastern, Mixed, Native_American_Indigenous, Pacific_Islander, Other]
  *                 description: Account - ethnicity (saved on the user's account)
+ *               heritageIdentities:
+ *                 type: array
+ *                 description: Tier-1 heritage identities. Empty defaults to "Open to All".
+ *                 items:
+ *                   type: string
+ *                   enum: [GHANAIAN, AFRICAN_DIASPORA, CONTINENTAL_AFRICAN, OPEN_TO_ALL]
+ *               ghanaianHeritage:
+ *                 type: array
+ *                 description: Tier-2 Ghanaian heritage groups from GET /dating/heritage-options
+ *                 items:
+ *                   type: string
+ *               diasporaRoots:
+ *                 type: array
+ *                 description: Tier-2 diaspora roots from GET /dating/heritage-options
+ *                 items:
+ *                   type: string
  *     responses:
  *       200:
  *         description: Dating profile updated
@@ -416,7 +492,7 @@ router.get("/preferences", getDiscoveryPreference);
  *             properties:
  *               lookingFor:
  *                 type: string
- *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE]
+ *                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE, MARRIAGE, LIFE_PARTNER, CASUAL]
  *               genderPreference:
  *                 type: array
  *                 description: Stored but ignored by the server-side opposite-gender rule
@@ -432,6 +508,27 @@ router.get("/preferences", getDiscoveryPreference);
  *               maxDistanceKm:
  *                 type: integer
  *                 minimum: 1
+ *               globalDiscovery:
+ *                 type: boolean
+ *                 description: Master switch. True (default) discovers across Ghana and the global diaspora; false applies the scope fields below.
+ *               countryCode:
+ *                 type: string
+ *                 nullable: true
+ *                 description: ISO 3166-1 alpha-2 code, applied only when globalDiscovery is false
+ *               region:
+ *                 type: string
+ *                 nullable: true
+ *                 description: Ghana region or international region, applied only when globalDiscovery is false
+ *               city:
+ *                 type: string
+ *                 nullable: true
+ *                 description: City or diaspora hub, applied only when globalDiscovery is false
+ *               heritagePreference:
+ *                 type: array
+ *                 description: Tier-1 heritage filter. Empty or OPEN_TO_ALL (default) means no filter.
+ *                 items:
+ *                   type: string
+ *                   enum: [GHANAIAN, AFRICAN_DIASPORA, CONTINENTAL_AFRICAN, OPEN_TO_ALL]
  *               locationLat:
  *                 type: number
  *                 nullable: true
@@ -480,6 +577,16 @@ router.put("/preferences", validate(discoveryPreferenceSchema), updateDiscoveryP
  *               locationLng:
  *                 type: number
  *               locationName:
+ *                 type: string
+ *                 nullable: true
+ *               countryCode:
+ *                 type: string
+ *                 nullable: true
+ *                 description: ISO 3166-1 alpha-2 code for the saved scope
+ *               region:
+ *                 type: string
+ *                 nullable: true
+ *               city:
  *                 type: string
  *                 nullable: true
  *     responses:
@@ -757,6 +864,18 @@ router.post("/swipe", swipeLimiter, validate(swipeSchema), recordSwipe);
  *                         enum: [NONE, INTEREST_SENT, INTEREST_RECEIVED, MATCHED, PASSED, BLOCKED]
  *                       canSendInterest:
  *                         type: boolean
+ *                       heritageIdentities:
+ *                         type: array
+ *                         items:
+ *                           type: string
+ *                       ghanaianHeritage:
+ *                         type: array
+ *                         items:
+ *                           type: string
+ *                       diasporaRoots:
+ *                         type: array
+ *                         items:
+ *                           type: string
  *                       isContactMatch:
  *                         type: boolean
  *                         description: True when the candidate is in the caller's synced contacts
@@ -861,7 +980,7 @@ router.get("/matches", getMyMatches);
  *                                   type: string
  *                               lookingFor:
  *                                 type: string
- *                                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE]
+ *                                 enum: [LONG_TERM_PARTNER, SHORT_TERM, FRIENDSHIP, NOT_SURE, MARRIAGE, LIFE_PARTNER, CASUAL]
  *                               location:
  *                                 type: string
  *                               degree:
@@ -882,6 +1001,18 @@ router.get("/matches", getMyMatches);
  *                                 type: string
  *                               hometown:
  *                                 type: string
+ *                               heritageIdentities:
+ *                                 type: array
+ *                                 items:
+ *                                   type: string
+ *                               ghanaianHeritage:
+ *                                 type: array
+ *                                 items:
+ *                                   type: string
+ *                               diasporaRoots:
+ *                                 type: array
+ *                                 items:
+ *                                   type: string
  *       500:
  *         description: Internal server error
  */
