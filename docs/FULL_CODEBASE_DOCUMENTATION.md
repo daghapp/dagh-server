@@ -214,7 +214,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 - **Profile init idempotency:** If profile already exists, returns 200 with existing profile — frontend should not show error
 - **Image upload flow:** Must upload to Cloudinary first (`POST /upload`), then save URL via `PATCH /profile/`
-- **Date of birth:** The canonical field is `dateOfBirth` (ISO date, 18+). `PATCH /profile` and `PATCH /profile/account` both save it; `dob` / `date_of_birth` are accepted aliases on writes, but responses always use `dateOfBirth`. Login and refresh session payloads include it (`null` when unset), so a client should not need a second request after saving.
+- **Date of birth:** The canonical field is `dateOfBirth` (ISO date, 18+). `PATCH /profile` and `PATCH /profile/account` both save it; `dob` / `date_of_birth` are accepted aliases on writes, but responses always use `dateOfBirth`. Login and refresh session payloads include it (`null` when unset), as do `GET /dating/profile` (top level and on `user`), `GET /dating/profile/status`, `POST /dating/profile/init` and `PATCH /dating/profile`, so a client should not need a second request after saving.
 
 ---
 
@@ -273,7 +273,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 | Method | Path                          | Auth | Description                                                  |
 | ------ | ----------------------------- | ---- | ------------------------------------------------------------ |
-| GET    | `/dating/profile`             | Yes  | Get own dating profile                                       |
+| GET    | `/dating/profile`             | Yes  | Get own dating profile; includes account `dateOfBirth` at the top level and on `user` |
 | POST   | `/dating/profile/init`        | Yes  | Initialize dating profile (idempotent)                       |
 | PATCH  | `/dating/profile`             | Yes  | Update dating profile                                        |
 | DELETE | `/dating/profile/deactivate`  | Yes  | Deactivate (soft-delete) dating profile                      |

@@ -202,10 +202,12 @@ Backend causes addressed:
 - Profile writes now accept `dateOfBirth`, `dob` and `date_of_birth`, all
   normalized to `dateOfBirth`. Responses always use `dateOfBirth` — prefer it in
   requests too.
-- `GET /dating/profile/status`, `POST /dating/profile/init` and
-  `PATCH /dating/profile` now echo the account `dateOfBirth` beside the dating
-  profile. It lives on `User`, so these responses previously showed no date even
-  when one was saved.
+- `GET /dating/profile` returned only the `DatingProfile` row, so `dateOfBirth`
+  appeared only nested on `user`. It now echoes the account `dateOfBirth` at
+  the top level as well, alongside `GET /dating/profile/status`,
+  `POST /dating/profile/init` and `PATCH /dating/profile`. It lives on `User`,
+  so these responses previously showed no date to a top-level reader even when
+  one was saved.
 
 App-side checks:
 

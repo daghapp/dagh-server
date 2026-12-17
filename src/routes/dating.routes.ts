@@ -83,12 +83,13 @@ router.get("/heritage-options", getHeritageOptions);
  * /dating/profile:
  *   get:
  *     summary: Get the authenticated user's dating profile
+ *     description: Returns the dating profile with discovery preferences. `dateOfBirth` is the account-level value and is included at the top level as well as on `user`.
  *     tags: [Dating]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: The user's dating profile with discovery preferences
+ *         description: The user's dating profile with discovery preferences and account-level dateOfBirth
  *       404:
  *         description: Dating profile not found
  *       500:

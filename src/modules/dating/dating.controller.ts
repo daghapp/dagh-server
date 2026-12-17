@@ -160,7 +160,9 @@ export const getMyDatingProfile = async (req: Request, res: Response) => {
       return fail(res, 404, "Dating profile not found. Initialize it first.");
     }
 
-    return ok(res, profile);
+    // dateOfBirth lives on User; echo it beside the dating profile so a client
+    // decoding a top-level `dateOfBirth` does not read it as missing.
+    return ok(res, { ...profile, dateOfBirth: profile.user.dateOfBirth });
   } catch (error) {
     console.error("Get dating profile error:", error);
     return fail(res, 500, "Failed to fetch dating profile");
