@@ -1326,6 +1326,12 @@ Production runs on a Hostinger VPS at <https://api.diasporansync.com>
   "authentication required"; ECR Public serves the same image without Docker
   Hub authentication.
 
+**Staging** runs on the same VPS at <https://staging-api.diasporansync.com>, as a
+second Compose stack (`/docker/dagh-server-staging`, port 5001) on a Neon branch
+of the production database. Pushes to the `staging` branch deploy it through the
+`deploy-staging` job. See [docs/staging-environment.md](docs/staging-environment.md)
+for setup, resetting the data, and running tests against a Neon `test` branch.
+
 Migrations are written to be **re-runnable** — DDL is guarded with
 `IF NOT EXISTS`, so a partially-applied previous attempt can be recovered by
 re-running `migrate deploy`.

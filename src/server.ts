@@ -267,12 +267,17 @@ setupSwagger(app);
  *                   type: string
  *                   format: date-time
  *                   example: 2026-05-04T10:00:00Z
+ *                 env:
+ *                   type: string
+ *                   description: Deployment environment (APP_ENV, falling back to NODE_ENV)
+ *                   example: staging
  */
 app.get("/health", (_req, res) => {
   res.status(200).json({
     status: "OK",
     uptime: process.uptime(),
     timestamp: new Date(),
+    env: process.env.APP_ENV ?? process.env.NODE_ENV ?? "development",
   });
 });
 
