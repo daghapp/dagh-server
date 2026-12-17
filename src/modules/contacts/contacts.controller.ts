@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
+import { getClientPlatform } from "../../helpers/client-platform.js";
 import * as contactsService from "./contacts.service.js";
 import type { ContactInput } from "./contacts.service.js";
 
@@ -23,7 +24,7 @@ export class ContactsController {
       const result = await contactsService.syncContacts(userId, contacts);
       let invite: Awaited<ReturnType<typeof contactsService.buildInviteLink>> | null = null;
       try {
-        invite = await contactsService.buildInviteLink(userId);
+        invite = await contactsService.buildInviteLink(userId, getClientPlatform(req));
       } catch (e) {
         console.warn("[contacts.sync] failed to build invite link", e);
       }
@@ -45,7 +46,7 @@ export class ContactsController {
       const summary = await contactsService.getContactMatchSummary(userId);
       let invite: Awaited<ReturnType<typeof contactsService.buildInviteLink>> | null = null;
       try {
-        invite = await contactsService.buildInviteLink(userId);
+        invite = await contactsService.buildInviteLink(userId, getClientPlatform(req));
       } catch (e) {
         console.warn("[contacts.getMatches] failed to build invite link", e);
       }
@@ -64,7 +65,7 @@ export class ContactsController {
     try {
       const userId = req.user?.id;
       if (!userId) return fail(res, 401, "Unauthorized");
-      const invite = await contactsService.buildInviteLink(userId);
+      const invite = await contactsService.buildInviteLink(userId, getClientPlatform(req));
       return ok(res, invite, "Invite link generated");
     } catch (error) {
       console.error("[contacts.invite]", error);

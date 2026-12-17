@@ -11,6 +11,7 @@ import {
   phoneNumbersMatch,
 } from "../../helpers/phoneHash.js";
 import * as deepLinkService from "../deep-links/deep-link.service.js";
+import type { ClientPlatform } from "../../helpers/client-platform.js";
 
 export interface ContactInput {
   name?: string;
@@ -814,7 +815,10 @@ export async function clearContactMatches(userId: string): Promise<void> {
 }
 
 /** Shareable invite link so unmatched contacts can be invited to the app. */
-export async function buildInviteLink(userId: string): Promise<{
+export async function buildInviteLink(
+  userId: string,
+  platform?: ClientPlatform,
+): Promise<{
   inviterName: string;
   shareUrl: string;
   title: string;
@@ -836,6 +840,7 @@ export async function buildInviteLink(userId: string): Promise<{
     id: userId,
     inviterId: userId,
     inviterName,
+    platform,
   });
 
   return {

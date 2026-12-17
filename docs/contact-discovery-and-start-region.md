@@ -200,15 +200,15 @@ Each contact may be a string or an object:
     "banner": "2 people in your contact list (including Ama Mensah) are already on Diaspora Sync!",
     "invite": {
       "inviterName": "Kojo",
-      "shareUrl": "https://diasporansync.com/download?token=<jwt>&inviter=Kojo",
+      "shareUrl": "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync&referrer=token%3D<jwt>",
       "title": "Kojo wants to connect with you on Diaspora Sync",
       "imageUrl": "https://…",
       "token": "<jwt>",
       "deepLink": "diasporansync://share/app/<userId>?token=<jwt>",
       "deferredDeepLink": "diasporansync://deferred?token=<jwt>",
-      "storeUrl": "https://play.google.com/…",
-      "playStoreUrl": "https://play.google.com/…",
-      "appStoreUrl": "https://apps.apple.com/…"
+      "storeUrl": "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync&referrer=token%3D<jwt>",
+      "playStoreUrl": "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
+      "appStoreUrl": "https://apps.apple.com/app/id6828555692"
     }
   }
 }
@@ -264,17 +264,25 @@ generation is best-effort: if deep-link configuration is missing, `invite` is
 2. Compare the returned `contactsOnAppCount` (alias `appUserCount`) with
    `totalContacts`/`unmatchedCount`.
 3. If there are unmatched contacts, present “Invite to Diaspora Sync” using the
-   returned `invite.shareUrl` (branded store redirect) or `invite.deepLink`
+   returned `invite.shareUrl` (direct store listing) or `invite.deepLink`
    (in-app navigation). The client can forward the link through the OS share
    sheet / SMS.
-4. To regenerate the link later, call `GET /contacts/invite-link`.
+4. To regenerate the link later, call `GET /contacts/invite-link` (or
+   `GET /contacts/invite`).
 
-`invite.shareUrl` points at `SHARE_DOWNLOAD_URL` (default
-`https://diasporansync.com/download`) with the invite `token` and `inviter` name.
-That public endpoint detects the visitor's device and redirects Android to the
-Play Store and iOS to the App Store, falling back to the Play Store while
-`APP_STORE_URL` is unset. Set `SHARE_DOWNLOAD_URL` to the public branded URL and
-route that path to `GET /download` on the API.
+`invite.shareUrl` is the direct store listing for the caller's platform, with
+the invite `token` attached for attribution: the Play Store listing for Android
+and the App Store listing for iOS. The server picks the platform from
+`X-Client-Platform` (body `platform` and User-Agent fallbacks also work).
+`invite.playStoreUrl` and `invite.appStoreUrl` are also returned, and
+`invite.storeUrl` matches `invite.shareUrl`. Existing `/download` and
+`/share/app` routes remain available for links shared before this change.
+
+The Play Store URL is `PLAY_STORE_URL` (default
+`https://play.google.com/store/apps/details?id=com.simplymark.diasporansync`;
+legacy Play Store search URLs are ignored so the listing opens directly). The
+App Store URL is `APP_STORE_URL`, or `https://apps.apple.com/app/id<id>` derived
+from `APPLE_APP_APPLE_ID` (default `6828555692`) when `APP_STORE_URL` is unset.
 
 ### 2.6 Client checklist
 
@@ -288,15 +296,15 @@ route that path to `GET /download` on the API.
 
 ### 2.7 Environment
 
-| Variable                          | Default                       | Purpose                                                         |
-| --------------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| `DEFAULT_PHONE_COUNTRY_CODES`     | `233`                         | Comma-separated country codes for expanding local phone numbers |
-| `DEFAULT_PHONE_COUNTRY_CODE`      | `233`                         | Legacy singular fallback for one country code                   |
-| `API_URL`                         | —                             | Base URL for profile/event/post preview links                   |
-| `SHARE_DOWNLOAD_URL`              | `https://diasporansync.com/download` | Branded app-invite URL; must route to `GET /download` |
-| `PLAY_STORE_URL`                  | configured Play Store listing | Android invite fallback                                         |
-| `APP_STORE_URL`                   | —                             | iOS invite fallback (Play Store fallback when unset)            |
-| `APP_DEEP_LINK_SCHEME`            | `diasporansync`               | Deep-link scheme in `invite.deepLink`                           |
+| Variable                      | Default                           | Purpose                                                         |
+| ----------------------------- | --------------------------------- | --------------------------------------------------------------- |
+| `DEFAULT_PHONE_COUNTRY_CODES` | `233`                             | Comma-separated country codes for expanding local phone numbers |
+| `DEFAULT_PHONE_COUNTRY_CODE`  | `233`                             | Legacy singular fallback for one country code                   |
+| `API_URL`                     | —                                 | Base URL for profile/event/post preview links                   |
+| `PLAY_STORE_URL`              | Play Store app listing            | Android invite link target (search URLs are ignored)            |
+| `APP_STORE_URL`               | derived from `APPLE_APP_APPLE_ID` | iOS invite link target                                          |
+| `APPLE_APP_APPLE_ID`          | `6828555692`                      | App Store Connect ID used to derive the App Store URL           |
+| `APP_DEEP_LINK_SCHEME`        | `diasporansync`                   | Deep-link scheme in `invite.deepLink`                           |
 
 ### 2.8 Files
 
@@ -307,7 +315,7 @@ route that path to `GET /download` on the API.
 | `src/modules/contacts/contacts.service.ts`                     | Lookup candidates, email matching, persistence, invite builder, DB-backed matches |
 | `src/modules/contacts/contacts.controller.ts`                  | Async matches/clear, invite handler, invite in sync responses                     |
 | `src/routes/contacts.routes.ts`                                | Added `/invite-link` and `/invite`                                                |
-| `src/services/dating-contacts.service.ts`                      | Uses shared matching; persists all matches; sync response opposite-gender only |
+| `src/services/dating-contacts.service.ts`                      | Uses shared matching; persists all matches; sync response opposite-gender only    |
 | `src/modules/dating/dating-contacts.controller.ts`             | Includes invite in matches response                                               |
 | `src/validator/datingValidation.ts`                            | Contact entries accept `email`                                                    |
 | `src/config/swagger-schemas.ts`, `src/routes/dating.routes.ts` | Schema/docs updated                                                               |

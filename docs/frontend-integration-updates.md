@@ -13,6 +13,31 @@ Related deep dives:
 
 ---
 
+## 17 December 2026 — Invite links go directly to the app stores
+
+`invite.shareUrl` from the contact endpoints is now a direct store listing with
+the invite token, not a backend redirect URL:
+
+- Android / default: `https://play.google.com/store/apps/details?id=com.simplymark.diasporansync&referrer=token%3D<token>`
+- iOS: `https://apps.apple.com/app/id6828555692?ct=diasporansync&pt=token-<token>`
+
+Endpoints affected: `GET /contacts/invite-link` (alias `/contacts/invite`),
+the `invite` object in `POST /contacts/sync`, `POST /contacts/match`,
+`GET /contacts/matches`, `GET /contacts/suggestions`, `POST /dating/contacts/sync`,
+`GET /dating/contacts/matches`, and `POST /share/links` /
+`POST /deep-links/links` with `type: "app"`.
+
+The server chooses the store link from the caller's platform
+(`X-Client-Platform`, then body `platform`, then User-Agent). Keep sending
+`X-Client-Platform` on requests so the selected store is deterministic. The
+response still includes `playStoreUrl`, `appStoreUrl`, `storeUrl`, `deepLink`,
+`deferredDeepLink`, and `token`. App Store URLs are derived from
+`APPLE_APP_APPLE_ID` when `APP_STORE_URL` is unset, and legacy Play Store search
+URLs in `.env` are ignored in favor of the direct listing. Existing `/download`
+and `/share/app` URLs remain live for older shared links.
+
+---
+
 ## 16 December 2026 — Universal discovery & inclusive heritage
 
 Dating discovery is no longer diaspora-only or limited to a short ethnic list.

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
+import { getClientPlatform } from "../../helpers/client-platform.js";
 import * as deepLinkService from "./deep-link.service.js";
 
 export class DeepLinksController {
@@ -11,7 +12,12 @@ export class DeepLinksController {
       if (!type || !id || !["profile", "event", "post", "app"].includes(type)) {
         return fail(res, 400, "Invalid type or id");
       }
-      const link = await deepLinkService.createSmartLink({ type, id, inviterId: userId });
+      const link = await deepLinkService.createSmartLink({
+        type,
+        id,
+        inviterId: userId,
+        platform: getClientPlatform(req),
+      });
       return ok(res, link, "Smart link created");
     } catch (error) {
       console.error("[deep-links.create]", error);

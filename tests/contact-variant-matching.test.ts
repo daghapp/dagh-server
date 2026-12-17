@@ -24,12 +24,12 @@ vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 const deepLinkMock = {
   createSmartLink: vi.fn(async () => ({
     token: "invite-token",
-    shareUrl: "https://diasporansync.com/download?token=invite-token&inviter=Kojo",
+    shareUrl: "https://apps.apple.com/app/id6828555692?ct=diasporansync&pt=token-invite-token",
     deepLink: "diasporansync://share/app/u1?token=invite-token",
     deferredDeepLink: "diasporansync://deferred?token=invite-token",
-    storeUrl: "https://play.google.com/store/apps/details?id=app",
-    playStoreUrl: "https://play.google.com/store/apps/details?id=app",
-    appStoreUrl: "",
+    storeUrl: "https://apps.apple.com/app/id6828555692?ct=diasporansync&pt=token-invite-token",
+    playStoreUrl: "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
+    appStoreUrl: "https://apps.apple.com/app/id6828555692",
   })),
 };
 
@@ -229,22 +229,24 @@ describe("pre-hashed contact matching", () => {
 describe("invite link", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("includes the deep-link token in the share URL for attribution", async () => {
+  it("returns the direct store URL with the caller platform passed through", async () => {
     prismaMock.user.findUnique.mockResolvedValue({
       fullName: "Kojo",
       username: "kojo",
       profileImageUrl: null,
     });
 
-    const invite = await buildInviteLink("u1");
+    const invite = await buildInviteLink("u1", "ios");
 
     expect(invite.shareUrl).toBe(
-      "https://diasporansync.com/download?token=invite-token&inviter=Kojo",
+      "https://apps.apple.com/app/id6828555692?ct=diasporansync&pt=token-invite-token",
     );
     expect(invite.shareUrl).not.toContain("/share/app");
+    expect(invite.shareUrl).not.toContain("/download");
     expect(deepLinkMock.createSmartLink).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "app", inviterName: "Kojo" }),
+      expect.objectContaining({ type: "app", inviterName: "Kojo", platform: "ios" }),
     );
     expect(invite.token).toBe("invite-token");
+    expect(invite.appStoreUrl).toBe("https://apps.apple.com/app/id6828555692");
   });
 });

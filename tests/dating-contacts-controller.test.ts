@@ -16,10 +16,12 @@ const serviceMock = {
   syncDatingContacts: vi.fn(),
 };
 
-vi.mock("../src/services/dating-contacts.service.js", () => serviceMock);
-vi.mock("../src/modules/contacts/contacts.service.js", () => ({
+const contactsMock = vi.hoisted(() => ({
   buildInviteLink: vi.fn(async () => ({ token: "invite-token" })),
 }));
+
+vi.mock("../src/services/dating-contacts.service.js", () => serviceMock);
+vi.mock("../src/modules/contacts/contacts.service.js", () => contactsMock);
 
 const { getContactsForDating } =
   await import("../src/modules/dating/dating-contacts.controller.js");
@@ -40,8 +42,8 @@ function makeRes() {
   return res;
 }
 
-function makeReq(query: Record<string, unknown> = {}) {
-  return { user: { id: "caller" }, query } as never;
+function makeReq(query: Record<string, unknown> = {}, headers: Record<string, string> = {}) {
+  return { user: { id: "caller" }, query, headers } as never;
 }
 
 describe("GET /dating/contacts/matches scope", () => {
@@ -75,5 +77,11 @@ describe("GET /dating/contacts/matches scope", () => {
     expect(serviceMock.getDatingContactSummary).toHaveBeenNthCalledWith(2, "caller", {
       allGenders: true,
     });
+  });
+
+  it("passes the caller platform through to the invite link", async () => {
+    await getContactsForDating(makeReq({}, { "x-client-platform": "ios" }), makeRes() as never);
+
+    expect(contactsMock.buildInviteLink).toHaveBeenCalledWith("caller", "ios");
   });
 });

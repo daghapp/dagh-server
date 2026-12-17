@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
+import { getClientPlatform } from "../../helpers/client-platform.js";
 import {
   getContactSyncStatus,
   getDatingContactSummary,
@@ -106,7 +107,7 @@ export const syncContactsForDating = async (req: Request, res: Response) => {
       return fail(res, 400, "At least one contact is required");
     }
 
-    const result = await syncDatingContacts(userId, contacts, consent);
+    const result = await syncDatingContacts(userId, contacts, consent, getClientPlatform(req));
     return ok(res, result, "Contacts synced for dating discovery");
   } catch (error) {
     return respondWithDatingContactError(res, "[dating.contacts.sync]", error, {
@@ -128,7 +129,7 @@ export const getContactsForDating = async (req: Request, res: Response) => {
     const summary = await getDatingContactSummary(userId, { allGenders: !datingOnly });
     let invite: Awaited<ReturnType<typeof buildInviteLink>> | null = null;
     try {
-      invite = await buildInviteLink(userId);
+      invite = await buildInviteLink(userId, getClientPlatform(req));
     } catch (error) {
       console.warn("[dating.contacts.matches] failed to build invite link", error);
     }

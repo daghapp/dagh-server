@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import type { ClientPlatform } from "../../helpers/client-platform.js";
 
 export type ShareType = "profile" | "event" | "post" | "brief" | "app";
 
@@ -20,12 +21,30 @@ export interface SmartLink {
 
 const APP_SCHEME = (process.env.APP_DEEP_LINK_SCHEME || "diasporansync").trim();
 const API_BASE_URL = (process.env.API_URL || "").replace(/\/$/, "");
-const PLAY_STORE_URL =
-  process.env.PLAY_STORE_URL?.trim() ||
+const DEFAULT_PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync";
-const APP_STORE_URL = process.env.APP_STORE_URL?.trim() || "";
-const SHARE_DOWNLOAD_URL =
-  process.env.SHARE_DOWNLOAD_URL?.trim() || "https://diasporansync.com/download";
+// The App Store listing can be configured directly, otherwise it is derived
+// from the numeric App Store Connect ID already required for IAP verification.
+const DEFAULT_APPLE_APP_ID = "6828555692";
+
+function configuredPlayStoreUrl(): string {
+  const configured = process.env.PLAY_STORE_URL?.trim();
+  // Older env files used a Play Store search URL. Invite links must open the
+  // app listing directly, so ignore search URLs instead of forwarding them.
+  if (configured && !/\/store\/search\b/i.test(configured)) return configured;
+  return DEFAULT_PLAY_STORE_URL;
+}
+
+function configuredAppStoreUrl(): string {
+  const configured = process.env.APP_STORE_URL?.trim();
+  if (configured) return configured;
+  const appleId = process.env.APPLE_APP_APPLE_ID?.trim() || DEFAULT_APPLE_APP_ID;
+  if (/^\d+$/.test(appleId)) return `https://apps.apple.com/app/id${appleId}`;
+  return "";
+}
+
+const PLAY_STORE_URL = configuredPlayStoreUrl();
+const APP_STORE_URL = configuredAppStoreUrl();
 const DEEP_LINK_SECRET =
   process.env.DEEP_LINK_SECRET ||
   process.env.JWT_ACCESS_SECRET ||
@@ -81,15 +100,13 @@ export function verifyDeepLinkToken(
 }
 
 export function buildStoreUrl(platform: "android" | "ios" | "web" | "bot", token: string): string {
-  if (platform === "android") {
-    const separator = PLAY_STORE_URL.includes("?") ? "&" : "?";
-    return `${PLAY_STORE_URL}${separator}referrer=${encodeURIComponent(`token=${token}`)}`;
-  }
-  if (platform === "ios" && APP_STORE_URL) {
+  if (platform === "ios") {
+    if (!APP_STORE_URL) return PLAY_STORE_URL;
     const separator = APP_STORE_URL.includes("?") ? "&" : "?";
     return `${APP_STORE_URL}${separator}ct=diasporansync&pt=token-${encodeURIComponent(token)}`;
   }
-  return APP_STORE_URL || PLAY_STORE_URL;
+  const separator = PLAY_STORE_URL.includes("?") ? "&" : "?";
+  return `${PLAY_STORE_URL}${separator}referrer=${encodeURIComponent(`token=${token}`)}`;
 }
 
 export function buildDeepLink(target: DeepLinkTarget, token?: string): string {
@@ -101,31 +118,28 @@ export function buildDeferredDeepLink(token: string): string {
   return `${APP_SCHEME}://deferred?token=${encodeURIComponent(token)}`;
 }
 
-export function buildDownloadUrl(params: { token?: string; inviterName?: string } = {}): string {
-  const url = new URL(SHARE_DOWNLOAD_URL);
-  if (params.token) url.searchParams.set("token", params.token);
-  if (params.inviterName) url.searchParams.set("inviter", params.inviterName);
-  return url.toString();
-}
-
 export async function createSmartLink(params: {
   type: ShareType;
   id: string;
   inviterId?: string;
   inviterName?: string;
+  /** Platform of the caller requesting the link (choose the invite store listing). */
+  platform?: ClientPlatform;
 }): Promise<SmartLink> {
   const target: DeepLinkTarget = { type: params.type, id: params.id };
   const token = createDeepLinkToken(target, params.inviterId);
+  const storePlatform = params.platform === "ios" ? "ios" : "android";
+  const storeUrl = buildStoreUrl(storePlatform, token);
   const shareUrl =
     params.type === "app"
-      ? buildDownloadUrl({ token, inviterName: params.inviterName })
+      ? storeUrl
       : `${API_BASE_URL}/share/${params.type}/${encodeURIComponent(params.id)}?token=${encodeURIComponent(token)}`;
   return {
     token,
     shareUrl,
     deepLink: buildDeepLink(target, token),
     deferredDeepLink: buildDeferredDeepLink(token),
-    storeUrl: buildStoreUrl("android", token),
+    storeUrl,
     playStoreUrl: PLAY_STORE_URL,
     appStoreUrl: APP_STORE_URL,
     target,

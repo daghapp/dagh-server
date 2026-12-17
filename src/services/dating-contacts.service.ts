@@ -1,5 +1,6 @@
 import { prisma } from "../config/index.js";
 import { canDatingInteract, oppositeGenderPreference } from "../helpers/dating-gender.js";
+import type { ClientPlatform } from "../helpers/client-platform.js";
 import {
   buildInviteLink,
   chunkValues,
@@ -97,6 +98,7 @@ export async function syncDatingContacts(
   userId: string,
   contacts: Array<ContactInput | string>,
   consent?: boolean,
+  platform?: ClientPlatform,
 ): Promise<DatingContactSyncResult> {
   let existingGranted = false;
   try {
@@ -143,7 +145,7 @@ export async function syncDatingContacts(
 
   let invite: Awaited<ReturnType<typeof buildInviteLink>> | null = null;
   try {
-    invite = await buildInviteLink(userId);
+    invite = await buildInviteLink(userId, platform);
   } catch (error) {
     console.warn("[dating.contacts] failed to build invite link", { userId, error });
   }

@@ -2,13 +2,12 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/index.js";
 import * as deepLinkService from "../deep-links/deep-link.service.js";
 import { ok, fail } from "../../helpers/response.js";
+import { getClientPlatform } from "../../helpers/client-platform.js";
 import { CANONICAL_PUBLIC_ORIGIN } from "../../config/public-url.js";
 import { curatedItemsFromBrief, type CuratedBriefItem } from "../daily-brief/curated-content.js";
 
-const PLAY_STORE_URL =
-  process.env.PLAY_STORE_URL?.trim() ||
-  "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync";
-const APP_STORE_URL = process.env.APP_STORE_URL?.trim() || "";
+const PLAY_STORE_URL = deepLinkService.getPlayStoreUrl();
+const APP_STORE_URL = deepLinkService.getAppStoreUrl();
 const APP_SCHEME = process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync";
 const API_BASE_URL = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN).replace(/\/$/, "");
 
@@ -428,6 +427,7 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         id: userId,
         inviterId: userId,
         inviterName: name,
+        platform: getClientPlatform(req),
       });
       return ok(res, {
         shareUrl: smart.shareUrl,
@@ -461,7 +461,12 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
     }
     const meta = await fetchMeta(type, id);
     if (!meta) return fail(res, 404, "Not found");
-    const smart = await deepLinkService.createSmartLink({ type, id, inviterId: userId });
+    const smart = await deepLinkService.createSmartLink({
+      type,
+      id,
+      inviterId: userId,
+      platform: getClientPlatform(req),
+    });
     return ok(res, {
       shareUrl: meta.url,
       title: meta.title,

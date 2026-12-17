@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.stubEnv("API_URL", "https://api.diasporansync.com");
 vi.stubEnv("JWT_ACCESS_SECRET", "test-secret");
 vi.stubEnv("APP_STORE_URL", "");
-vi.stubEnv("SHARE_DOWNLOAD_URL", "https://diasporansync.com/download");
+vi.stubEnv("APPLE_APP_APPLE_ID", "6828555692");
+vi.stubEnv(
+  "PLAY_STORE_URL",
+  "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
+);
+// Legacy env value: invite links must ignore this backend redirect now.
+vi.stubEnv("SHARE_DOWNLOAD_URL", "https://api.diasporansync.com/share/app");
 
 vi.mock("../src/config/index.js", () => ({ prisma: {} }));
 
@@ -28,24 +34,44 @@ function makeRes() {
   return res;
 }
 
-describe("app download share links", () => {
+describe("app invite store links", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
   });
 
-  it("builds the branded download URL with invite attribution", async () => {
+  it("returns a direct Play Store invite link for Android callers", async () => {
     const link = await deepLinkService.createSmartLink({
       type: "app",
       id: "u1",
       inviterId: "u1",
       inviterName: "Kojo",
+      platform: "android",
     });
 
-    expect(link.shareUrl).toContain("https://diasporansync.com/download?");
-    expect(link.shareUrl).toContain("token=");
-    expect(link.shareUrl).toContain("inviter=Kojo");
+    expect(link.shareUrl).toBe(link.storeUrl);
+    expect(link.shareUrl).toContain(
+      "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
+    );
+    expect(link.shareUrl).toContain("referrer=token%3D");
     expect(link.shareUrl).not.toContain("/share/app");
+    expect(link.shareUrl).not.toContain("/download");
+  });
+
+  it("returns a direct App Store invite link for iOS callers", async () => {
+    const link = await deepLinkService.createSmartLink({
+      type: "app",
+      id: "u1",
+      inviterId: "u1",
+      inviterName: "Kojo",
+      platform: "ios",
+    });
+
+    expect(link.shareUrl).toContain("https://apps.apple.com/app/id6828555692");
+    expect(link.shareUrl).toContain("pt=token-");
+    expect(link.shareUrl).not.toContain("play.google.com");
+    expect(link.shareUrl).not.toContain("/share/app");
+    expect(link.appStoreUrl).toBe("https://apps.apple.com/app/id6828555692");
   });
 
   it("keeps backend preview links for profile, event, and post shares", async () => {
@@ -58,26 +84,38 @@ describe("app download share links", () => {
     expect(link.shareUrl).toMatch(/^https:\/\/api\.diasporansync\.com\/share\/profile\/p1\?token=/);
   });
 
-  it("redirects Android to the Play Store with the invite token", () => {
-    const res = makeRes();
-
+  it("still lets legacy /download links redirect to the matching store", () => {
+    const androidRes = makeRes();
     appDownload(
       {
         query: { token: "invite-token" },
         headers: { "user-agent": "Mozilla/5.0 (Linux; Android 14)" },
       } as never,
-      res as never,
+      androidRes as never,
     );
 
-    expect(res.statusCode).toBe(302);
-    expect(res.redirectUrl).toContain(
+    expect(androidRes.statusCode).toBe(302);
+    expect(androidRes.redirectUrl).toContain(
       "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
     );
-    expect(res.redirectUrl).toContain("referrer=token%3Dinvite-token");
-    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(androidRes.redirectUrl).toContain("referrer=token%3Dinvite-token");
+    expect(androidRes.headers["cache-control"]).toBe("no-store");
+
+    const iosRes = makeRes();
+    appDownload(
+      {
+        query: { token: "invite-token" },
+        headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" },
+      } as never,
+      iosRes as never,
+    );
+
+    expect(iosRes.statusCode).toBe(302);
+    expect(iosRes.redirectUrl).toContain("https://apps.apple.com/app/id6828555692");
+    expect(iosRes.redirectUrl).toContain("pt=token-invite-token");
   });
 
-  it("routes iOS to the App Store when APP_STORE_URL is configured", async () => {
+  it("routes iOS to the configured App Store URL when APP_STORE_URL is set", async () => {
     vi.resetModules();
     vi.stubEnv("APP_STORE_URL", "https://apps.apple.com/app/id123");
     vi.stubEnv("JWT_ACCESS_SECRET", "test-secret");
@@ -89,18 +127,22 @@ describe("app download share links", () => {
     expect(url).toContain("pt=token-invite-token");
   });
 
-  it("falls back to the Play Store for iOS until an App Store URL is configured", () => {
-    const res = makeRes();
+  it("ignores a legacy Play Store search URL and uses the app listing", async () => {
+    vi.resetModules();
+    vi.stubEnv("PLAY_STORE_URL", "https://play.google.com/store/search?q=Diasporan+sync&c=apps");
+    vi.stubEnv("JWT_ACCESS_SECRET", "test-secret");
+    const configured = await import("../src/modules/deep-links/deep-link.service.js");
 
-    appDownload(
-      {
-        query: { token: "invite-token" },
-        headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)" },
-      } as never,
-      res as never,
+    const link = await configured.createSmartLink({
+      type: "app",
+      id: "u1",
+      inviterId: "u1",
+      platform: "android",
+    });
+
+    expect(link.shareUrl).toContain(
+      "https://play.google.com/store/apps/details?id=com.simplymark.diasporansync",
     );
-
-    expect(res.statusCode).toBe(302);
-    expect(res.redirectUrl).toContain("play.google.com/store/apps/details");
+    expect(link.shareUrl).not.toContain("/store/search");
   });
 });

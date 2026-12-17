@@ -93,7 +93,7 @@ export const DATING_CONTACT_SYNC_RESULT_SCHEMA = {
     invite: {
       type: "object",
       description:
-        "Shareable app-download link for contacts who are not on the platform yet. Routes to the correct store based on the visitor's device.",
+        "Shareable app invite direct to the store listing (Play Store for Android, App Store for iOS) with the invite token; responses also include playStoreUrl and appStoreUrl.",
     },
   },
 };
