@@ -388,7 +388,7 @@ Swipe (LIKE) → Check mutual → If target already liked you → Create Match +
 - **Profile deactivation:** After `DELETE /dating/profile/deactivate`, all GET/PATCH profile endpoints return 404 — redirect to onboarding
 - **Super-like 429:** Frontend must handle `429` status specifically, not generic error
 - **Likes-received response shape:** Always `{ count, profiles }` — don't assume array
-- **Age validation:** Every dating route requires a stored DOB of 18+ (`requireAdult` middleware). Under-18 accounts get `403 AGE_RESTRICTED`; a missing DOB gets `403 DATE_OF_BIRTH_REQUIRED`. Test data with ages <18 will fail, and a swipe on a known under-18 target is refused.
+- **Age validation:** Every dating route requires a stored DOB of 18+ (`requireAdult` middleware). Under-18 accounts get `403 AGE_RESTRICTED`; a missing DOB gets `403 DATE_OF_BIRTH_REQUIRED`. Exception: `POST /dating/profile/init` and `PATCH /dating/profile` let an account with no stored DOB through when the request body carries a valid `dateOfBirth`, which the handler then saves to `User`. Test data with ages <18 will fail, and a swipe on a known under-18 target is refused.
 - **Photo upload:** Photos are URLs — upload to Cloudinary first, then save URLs
 - **Match creation:** Mutual LIKE creates a match AND a conversation automatically — frontend should listen for `match:mutual` socket event for instant UI update
 

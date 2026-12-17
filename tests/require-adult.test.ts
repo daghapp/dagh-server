@@ -89,4 +89,54 @@ describe("requireAdult", () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(res.statusCode).toBe(200);
   });
+
+  it("uses a validated body dateOfBirth when allowDateOfBirthFromBody is set", () => {
+    const res = makeRes();
+    const next = vi.fn();
+
+    requireAdult("dating", { allowDateOfBirthFromBody: true })(
+      {
+        user: { id: "u1", dateOfBirth: null },
+        body: { dateOfBirth: new Date("1990-01-15T00:00:00.000Z") },
+      } as never,
+      res as never,
+      next,
+    );
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.statusCode).toBe(200);
+  });
+
+  it("still rejects when allowDateOfBirthFromBody is set but the body has none and the account has none", () => {
+    const res = makeRes();
+    const next = vi.fn();
+
+    requireAdult("dating", { allowDateOfBirthFromBody: true })(
+      { user: { id: "u1", dateOfBirth: null }, body: {} } as never,
+      res as never,
+      next,
+    );
+
+    expect(res.statusCode).toBe(403);
+    expect((res.body as { error: { code: string } }).error.code).toBe("DATE_OF_BIRTH_REQUIRED");
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("rejects an under-18 body dateOfBirth when allowDateOfBirthFromBody is set", () => {
+    const res = makeRes();
+    const next = vi.fn();
+
+    requireAdult("dating", { allowDateOfBirthFromBody: true })(
+      {
+        user: { id: "u1", dateOfBirth: null },
+        body: { dateOfBirth: yearsAgo(17) },
+      } as never,
+      res as never,
+      next,
+    );
+
+    expect(res.statusCode).toBe(403);
+    expect((res.body as { error: { code: string } }).error.code).toBe("AGE_RESTRICTED");
+    expect(next).not.toHaveBeenCalled();
+  });
 });

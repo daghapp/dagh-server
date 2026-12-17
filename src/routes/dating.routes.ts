@@ -53,9 +53,28 @@ const swipeLimiter = rateLimit({
 });
 
 router.use(protectedRoute);
+
 // Dating is 18+. The picker check is client-side and skippable; this rejects
 // under-18 accounts (and accounts with no date of birth) server-side.
-router.use(requireAdult("dating"));
+//
+// Profile setup (`POST /profile/init` and `PATCH /profile`) is exempt here:
+// the account with no stored date of birth has to be able to submit the form
+// that supplies one. Those two routes run the same gate after validation, with
+// `allowDateOfBirthFromBody`, and the handler persists the value.
+const profileSetupRoutes = new Set(["POST /profile/init", "PATCH /profile"]);
+const adultGate = requireAdult("dating");
+const profileAdultGate = requireAdult("dating", { allowDateOfBirthFromBody: true });
+
+function normalizedRoutePath(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+router.use((req, res, next) => {
+  if (profileSetupRoutes.has(`${req.method} ${normalizedRoutePath(req.path)}`)) {
+    return next();
+  }
+  return adultGate(req, res, next);
+});
 
 /**
  * @swagger
@@ -169,7 +188,7 @@ router.get("/profile", getMyDatingProfile);
  *       500:
  *         description: Internal server error
  */
-router.post("/profile/init", validate(datingProfileSchema), initDatingProfile);
+router.post("/profile/init", validate(datingProfileSchema), profileAdultGate, initDatingProfile);
 
 /**
  * @swagger
@@ -262,7 +281,7 @@ router.post("/profile/init", validate(datingProfileSchema), initDatingProfile);
  *       500:
  *         description: Internal server error
  */
-router.patch("/profile", validate(datingProfileSchema), updateDatingProfile);
+router.patch("/profile", validate(datingProfileSchema), profileAdultGate, updateDatingProfile);
 
 /**
  * @swagger

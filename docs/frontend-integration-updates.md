@@ -226,7 +226,13 @@ App-side checks:
   primary action. “Try again” cannot help until the value is saved.
 
 Dating/profile-preview routes are behind the 18+ gate, so a null date of birth
-returns `403 DATE_OF_BIRTH_REQUIRED` before the preview loads.
+returns `403 DATE_OF_BIRTH_REQUIRED` before the preview loads. The two profile
+setup routes, `POST /dating/profile/init` and `PATCH /dating/profile`, are the
+exception: an account with no stored date of birth can still submit them when
+the request body carries `dateOfBirth` (or an accepted alias), because the
+handler is what saves it. The same 18+ validation runs on that value. Without
+a date of birth in the body (and none on the account) they still return
+`403 DATE_OF_BIRTH_REQUIRED`.
 
 ---
 

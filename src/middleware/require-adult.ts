@@ -14,14 +14,29 @@ import { isAdult, MINIMUM_ADULT_AGE } from "../helpers/age.js";
  * A missing date of birth is rejected too. "We don't know" is not "adult", and
  * letting it through would make clearing the field a way around the gate.
  */
-export function requireAdult(action?: string) {
+export interface RequireAdultOptions {
+  /**
+   * Prefer `req.body.dateOfBirth` (a validated Date from the route's schema)
+   * over the stored value. Profile-setup routes use this because an account
+   * with no stored date of birth must still be able to save the form that
+   * supplies one — the exact gate this middleware enforces.
+   */
+  allowDateOfBirthFromBody?: boolean;
+}
+
+export function requireAdult(action?: string, options: RequireAdultOptions = {}) {
   return (req: Request, res: Response, next: NextFunction) => {
     const user = req.user;
     if (!user?.id) {
       return fail(res, 401, "Unauthorized");
     }
 
-    if (!user.dateOfBirth) {
+    const bodyDateOfBirth = options.allowDateOfBirthFromBody
+      ? (req.body as { dateOfBirth?: Date | string | null } | undefined)?.dateOfBirth
+      : undefined;
+    const dateOfBirth = bodyDateOfBirth ?? user.dateOfBirth;
+
+    if (!dateOfBirth) {
       return fail(res, 403, {
         code: "DATE_OF_BIRTH_REQUIRED",
         message: "Add your date of birth in your profile settings before using this feature",
@@ -30,7 +45,7 @@ export function requireAdult(action?: string) {
       });
     }
 
-    if (!isAdult(user.dateOfBirth)) {
+    if (!isAdult(dateOfBirth)) {
       return fail(res, 403, {
         code: "AGE_RESTRICTED",
         message: "You must be at least 18 years old to use this feature",
