@@ -69,6 +69,12 @@ model User {
   contributions           Contribution[]
   hostedWebinars          Webinar[] @relation("HostedWebinars")
   webinarRegistrations    WebinarRegistration[] @relation("WebinarRegistrations")
+  webinarQuestions        WebinarQuestion[]      @relation("WebinarQuestions")
+  webinarAnswers          WebinarQuestion[]      @relation("WebinarAnswers")
+  webinarPollVotes        WebinarPollVote[]
+  providerReviews         ProviderReview[]
+  eventsCreated           Event[]                @relation("EventsCreated")
+  eventRegistrations      EventRegistration[]    @relation("EventRegistrations")
   tourBookings            tour_bookings[]
   sentMessages            Message[]                @relation("SentMessages")
   receivedMessages        Message[]                @relation("ReceivedMessages")
@@ -1663,6 +1669,7 @@ enum PaymentTargetType {
   MEMBERSHIP_SUBSCRIPTION
   CROWDFUNDING
   WEBINAR_TICKET
+  EVENT_TICKET
 }
 
 enum AccountStatus {
@@ -1944,6 +1951,16 @@ model PropertyListing {
   badgeIssuedAt DateTime?
   gelisRef      String?
   lawyerId      String?
+  // Rent Act, 1963 (Act 220) disclosures the listing UI is expected to show.
+  rentAdvanceMonths         Int?
+  statutoryAdvanceCapMonths Int?
+  tenancyAgreementUrl       String?
+  utilityMetersSeparated    Boolean?
+  landlordIdVerified        Boolean @default(false)
+  landlordIdDocUrl          String?
+  // Location / title due-diligence inputs.
+  ghanaPostGps String?
+  parcelGeoJson Json?
   expiresAt     DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -1999,6 +2016,7 @@ model Campaign {
   currency      String            @default("GHS")
   raisedAmount  Decimal           @default(0) @db.Decimal(18, 2)
   status        CrowdfundingStatus @default(DRAFT)
+  category      CampaignCategory  @default(GENERAL)
   startDate     DateTime?
   endDate       DateTime?
   createdAt     DateTime          @default(now())
@@ -2034,6 +2052,14 @@ enum CrowdfundingStatus {
   CANCELLED
 }
 
+enum CampaignCategory {
+  GENERAL
+  ADVOCACY
+  CHARITY
+  PERSONAL
+  COMMUNITY
+}
+
 enum PaymentProviderExt {
   HUBTEL_MOMO
   STRIPE
@@ -2058,6 +2084,8 @@ model Webinar {
   updatedAt       DateTime              @updatedAt
   host            User                  @relation("HostedWebinars", fields: [hostId], references: [id], onDelete: Cascade)
   registrations   WebinarRegistration[]
+  questions       WebinarQuestion[]
+  polls           WebinarPoll[]
   @@index([status, startTime])
   @@map("webinars")
 }
@@ -2225,6 +2253,7 @@ model Provider {
   audit_logs       AuditLog[]
   service_requests ServiceRequest[]
   itinerary_days   ItineraryDay[]
+  reviews          ProviderReview[]
 }
 
 model TourGuide {
@@ -2913,4 +2942,145 @@ model SupportTicket {
 
   @@index([userId])
   @@map("support_tickets")
+}
+
+// ─────────────────────────────────────────
+// Module 3 extensions: provider reviews, webinar Q&A/polls, events, guides
+// ─────────────────────────────────────────
+
+model ProviderReview {
+  id         String   @id @default(uuid())
+  providerId String
+  authorId   String
+  /// 1–5. The provider's avg_rating / review_count are recomputed from these.
+  rating     Int
+  body       String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [provider_id], onDelete: Cascade)
+  author   User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  // One review per member per provider; re-posting updates it.
+  @@unique([providerId, authorId])
+  @@index([providerId, createdAt])
+  @@map("provider_reviews")
+}
+
+model WebinarQuestion {
+  id           String    @id @default(uuid())
+  webinarId    String
+  authorId     String
+  body         String    @db.Text
+  answer       String?   @db.Text
+  answeredById String?
+  answeredAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  webinar    Webinar @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  author     User    @relation("WebinarQuestions", fields: [authorId], references: [id], onDelete: Cascade)
+  answeredBy User?   @relation("WebinarAnswers", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([webinarId, createdAt])
+  @@map("webinar_questions")
+}
+
+model WebinarPoll {
+  id        String   @id @default(uuid())
+  webinarId String
+  question  String
+  isOpen    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  webinar Webinar             @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  options WebinarPollOption[]
+  votes   WebinarPollVote[]
+
+  @@index([webinarId, createdAt])
+  @@map("webinar_polls")
+}
+
+model WebinarPollOption {
+  id     String @id @default(uuid())
+  pollId String
+  label  String
+
+  poll  WebinarPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes WebinarPollVote[]
+
+  @@index([pollId])
+  @@map("webinar_poll_options")
+}
+
+model WebinarPollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  poll   WebinarPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option WebinarPollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One vote per member per poll.
+  @@unique([pollId, userId])
+  @@map("webinar_poll_votes")
+}
+
+model Event {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  title       String
+  description String    @db.Text
+  startsAt    DateTime
+  endsAt      DateTime?
+  location    String?
+  imageUrl    String?
+  isPaid      Boolean   @default(false)
+  price       Decimal?  @db.Decimal(18, 2)
+  currency    String    @default("GHS")
+  capacity    Int?
+  /// Admin-only: members can never create or publish an event.
+  isPublished Boolean   @default(false)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy     User                @relation("EventsCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  registrations EventRegistration[]
+
+  @@index([isPublished, startsAt])
+  @@map("events")
+}
+
+model EventRegistration {
+  id        String   @id @default(uuid())
+  eventId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation("EventRegistrations", fields: [userId], references: [id], onDelete: Cascade)
+
+  // Registration identity is never exposed by the API; only aggregate counts.
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@map("event_registrations")
+}
+
+model ContentGuide {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  category    String
+  summary     String   @db.Text
+  body        String   @db.Text
+  isPublished Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category, isPublished])
+  @@map("content_guides")
 }

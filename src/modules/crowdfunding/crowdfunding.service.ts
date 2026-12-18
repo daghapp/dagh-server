@@ -5,11 +5,13 @@ import {
   PaymentProviderExt as PPE,
   PaymentTargetType,
   PaymentProvider,
+  CampaignCategory as CC,
 } from "../../../generated/prisma/client.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 import { getAccountId } from "../../helpers/ledger.js";
 
 export async function createCampaign(creatorId: string, data: any) {
+  const category = Object.values(CC).includes(data.category) ? (data.category as CC) : CC.GENERAL;
   return prisma.campaign.create({
     data: {
       creatorId,
@@ -18,6 +20,7 @@ export async function createCampaign(creatorId: string, data: any) {
       goalAmount: data.goalAmount,
       currency: data.currency ?? "GHS",
       status: CS.DRAFT,
+      category,
       startDate: data.startDate ? new Date(data.startDate) : null,
       endDate: data.endDate ? new Date(data.endDate) : null,
     },
