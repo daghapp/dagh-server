@@ -36,6 +36,10 @@ import { router as AdminCrowdfundingRoutes } from "./modules/crowdfunding/admin-
 import { router as AdminForumsRoutes } from "./modules/forums/admin-forums.routes.js";
 import { router as AdminContentModerationRoutes } from "./modules/content-moderation/admin-content-moderation.routes.js";
 import { router as AdminVerificationRoutes } from "./modules/identity-verification/admin-verification.routes.js";
+import { router as EventsRoutes } from "./modules/events/events.routes.js";
+import { router as AdminEventsRoutes } from "./modules/events/admin-events.routes.js";
+import { router as GuidesRoutes } from "./modules/guides/guides.routes.js";
+import { router as AdminGuidesRoutes } from "./modules/guides/admin-guides.routes.js";
 
 import { router as AdminRoutes } from "./routes/admin.routes.js";
 import { router as AdminAuthRoutes } from "./routes/admin-auth.routes.js";
@@ -326,6 +330,8 @@ app.use(ListingsRoutes);
 app.use(CrowdfundingRoutes);
 app.use(WebinarsRoutes);
 app.use(DailyBriefRoutes);
+app.use(EventsRoutes);
+app.use(GuidesRoutes);
 app.use("/profile", ProfileEthnicityRoutes);
 
 app.use("/admin", AdminRoutes);
@@ -341,6 +347,8 @@ app.use("/admin/forums", AdminForumsRoutes);
 app.use("/admin/briefs", AdminDailyBriefRoutes);
 app.use("/admin/listings", AdminListingsRoutes);
 app.use("/admin/crowdfunding", AdminCrowdfundingRoutes);
+app.use("/admin/events", AdminEventsRoutes);
+app.use("/admin/guides", AdminGuidesRoutes);
 app.use("/admin", AdminPaymentGatewayRoutes);
 app.use("/admin/payments", AdminPaymentsRoutes);
 app.use("/admin/dating", AdminDatingRoutes);

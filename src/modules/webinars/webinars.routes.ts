@@ -15,4 +15,20 @@ router.post("/webinars/:id/join", protectedRoute, c.join.bind(c));
 router.post("/webinars/:id/recording", protectedRoute, c.uploadRecording.bind(c));
 router.get("/webinars/:id/recording", protectedRoute, c.getRecording.bind(c));
 
+// Q&A
+router.get("/webinars/:id/questions", protectedRoute, c.listQuestions.bind(c));
+router.post(
+  "/webinars/:id/questions",
+  protectedRoute,
+  requireVerified("post"),
+  c.askQuestion.bind(c),
+);
+router.post("/webinars/:id/questions/:questionId/answer", protectedRoute, c.answerQuestion.bind(c));
+
+// Polls
+router.get("/webinars/:id/polls", protectedRoute, c.listPolls.bind(c));
+router.post("/webinars/:id/polls", protectedRoute, c.createPoll.bind(c));
+router.post("/webinars/:id/polls/:pollId/vote", protectedRoute, c.votePoll.bind(c));
+router.patch("/webinars/:id/polls/:pollId/close", protectedRoute, c.closePoll.bind(c));
+
 export { router };

@@ -7,6 +7,21 @@ import {
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 
 export async function createListing(ownerId: string, data: any) {
+  // Rent Act, 1963 (Act 220): a residential landlord may not take more than the
+  // statutory advance. Rejecting an over-cap figure here means a listing cannot
+  // advertise an unlawful demand and then discover it at the verification step.
+  const rentAdvanceMonths = data.rentAdvanceMonths ?? null;
+  const statutoryAdvanceCapMonths = data.statutoryAdvanceCapMonths ?? null;
+  if (
+    rentAdvanceMonths != null &&
+    statutoryAdvanceCapMonths != null &&
+    Number(rentAdvanceMonths) > Number(statutoryAdvanceCapMonths)
+  ) {
+    throw new Error(
+      "rentAdvanceMonths exceeds the statutory advance cap (Rent Act, 1963 [Act 220])",
+    );
+  }
+
   return prisma.propertyListing.create({
     data: {
       ownerId,
@@ -23,6 +38,16 @@ export async function createListing(ownerId: string, data: any) {
       images: data.images ?? [],
       documents: data.documents ?? [],
       status: LS.DRAFT,
+      // Rent Act disclosures
+      rentAdvanceMonths,
+      statutoryAdvanceCapMonths,
+      tenancyAgreementUrl: data.tenancyAgreementUrl ?? null,
+      utilityMetersSeparated: data.utilityMetersSeparated ?? null,
+      landlordIdVerified: Boolean(data.landlordIdVerified),
+      landlordIdDocUrl: data.landlordIdDocUrl ?? null,
+      // Location / title due diligence
+      ghanaPostGps: data.ghanaPostGps ?? null,
+      ...(data.parcelGeoJson !== undefined ? { parcelGeoJson: data.parcelGeoJson } : {}),
     },
   });
 }

@@ -1,13 +1,49 @@
 import { prisma } from "../../config/index.js";
 import { ContentKind as CK, ModerationStatus as MS } from "../../../generated/prisma/client.js";
+import axios from "axios";
 
 export const AUTO_APPROVE_THRESHOLD = 0.3;
 export const FLAG_THRESHOLD = 0.7;
 
-// Placeholder AI screening. Replace with real provider (OpenAI Moderation / Azure Content Safety).
-export async function screenContent(
+const OPENAI_KEY = process.env.OPENAI_API_KEY;
+
+/**
+ * Real moderation when a provider is configured, heuristic otherwise.
+ *
+ * The heuristic is the fallback, not the product: it only catches literal
+ * keywords. OpenAI's moderation endpoint is used when `OPENAI_API_KEY` is set,
+ * and any failure (no key, timeout, provider error) degrades to the heuristic
+ * rather than blocking a post from being screened at all.
+ */
+async function openAiScreen(
   text: string,
-): Promise<{ score: number; labels: string[]; provider: string }> {
+): Promise<{ score: number; labels: string[]; provider: string } | null> {
+  if (!OPENAI_KEY) return null;
+  try {
+    const res = await axios.post(
+      "https://api.openai.com/v1/moderations",
+      { model: "omni-moderation-latest", input: text },
+      {
+        headers: { Authorization: `Bearer ${OPENAI_KEY}`, "Content-Type": "application/json" },
+        timeout: 5000,
+      },
+    );
+    const result = res.data?.results?.[0];
+    if (!result) return null;
+    const labels = Object.entries(result.categories ?? {})
+      .filter(([, flagged]) => flagged === true)
+      .map(([label]) => label);
+    const score = Math.max(
+      0,
+      ...Object.values(result.category_scores ?? {}).map((v) => Number(v)),
+    );
+    return { score: Number(score.toFixed(4)), labels, provider: "openai-moderation" };
+  } catch {
+    return null;
+  }
+}
+
+function heuristicScreen(text: string): { score: number; labels: string[]; provider: string } {
   const lower = text.toLowerCase();
   const labels: string[] = [];
   let score = 0.05;
@@ -20,6 +56,12 @@ export async function screenContent(
     score = Math.max(score, 0.8);
   }
   return { score, labels, provider: "local-heuristic" };
+}
+
+export async function screenContent(
+  text: string,
+): Promise<{ score: number; labels: string[]; provider: string }> {
+  return (await openAiScreen(text)) ?? heuristicScreen(text);
 }
 
 async function notifyContentStatus(post: {

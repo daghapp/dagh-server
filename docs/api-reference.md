@@ -866,8 +866,9 @@ yet" rather than "nobody watched this".
 
 A YouTube subscription is to the **channel**, not to an individual video, so one
 successful verification unlocks the whole feed — including videos published
-later. `meta` describes the page as a whole; the per-card `isUnlocked` is still
-present and authoritative, so a client can render from the cards alone.
+later. `meta` describes the page as a whole. The per-card `isUnlocked` is
+derived from the same decision, so do not use it as the gate; branch on
+`meta.hasChannelAccess` or `meta.access`.
 
 ```json
 {
@@ -876,21 +877,30 @@ present and authoritative, so a client can render from the cards alone.
   "pagination": { "total": 12, "page": 1, "limit": 20, "totalPages": 1 },
   "meta": {
     "hasChannelAccess": true,
-    "channelAccess": {
+    "gateExempt": false,
+    "sort": "NEWEST",
+    "access": {
       "channelId": "UC...",
-      "unlockedAt": "2026-10-01T00:00:00.000Z",
-      "verifiedAt": "2026-10-01T00:00:00.000Z"
+      "status": "SUBSCRIBED",
+      "hasChannelAccess": true,
+      "verifiedAt": "2026-10-01T00:00:00.000Z",
+      "accessExpiresAt": "2026-10-01T00:01:00.000Z",
+      "accessVersion": 7,
+      "requiresGoogleConnection": false,
+      "reason": null
     }
   }
 }
 ```
 
-`hasChannelAccess` is `true` when the caller holds a durable channel grant, and
-`channelAccess` is `null` otherwise. Use it to hide every "Subscribe to Unlock Preview"
-call to action at once instead of deriving the state card by card — otherwise a
-subscriber sees subscribe prompts on cards the server has already opened.
+`hasChannelAccess` is the combined open flag for the page: a live subscription
+lease **or** the iOS platform exemption. `access` is the full decision it was
+derived from, and `gateExempt` distinguishes "open by policy" (iOS) from
+"subscribed". Use it to hide every "Subscribe to Unlock Preview" call to action
+at once instead of deriving the state card by card. `access.hasChannelAccess` is
+the factual subscription verdict and stays `false` on an exempt iOS client.
 `verifiedAt` is when the subscription was last confirmed. YouTube publishes no
-event for an unsubscribe, so the grant is re-checked two ways (see
+event for an unsubscribe, so the grant is re-checked on read and at login (see
 [YouTube channel unlocks](youtube-video-feed-setup.md#locking-on-read--why-the-sweep-is-not-the-whole-answer)):
 
 - **On read.** The first feed / card / `my-unlocks` / `status` / `unlock` call

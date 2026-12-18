@@ -869,12 +869,47 @@ Frontend → FormData with "image" field → POST /upload/
 | Method | Path                       | Auth | Description                           |
 | ------ | -------------------------- | ---- | ------------------------------------- |
 | GET    | `/providers/nearby-hotels` | Yes  | Get nearby hotels (for tour packages) |
+| GET    | `/providers/nearby-rentals` | Yes | Get nearby verified car rentals |
+| GET    | `/providers/:id` | Yes | Provider detail by UUID or `ext:` Google Places id |
+| GET    | `/providers/:id/reviews` | Yes | Paginated member reviews |
+| POST   | `/providers/:id/reviews` | Yes + identity | Create/update your review (`rating` 1–5, optional `body`) |
+| DELETE | `/providers/:id/reviews` | Yes | Delete your own review |
+
+`avg_rating` / `review_count` on the provider are recomputed from the review
+rows after every write, so the detail response always agrees with the list.
 
 ### Frontend Implementation
 
 1. Pass user's location coordinates as query parameters
 2. Returns hotels near the user's current location
 3. Used in tour booking flow to suggest accommodations
+
+---
+
+## 14b. Module: Community Hub & Member Publishing
+
+The member-generated side of the community. Writes are identity-gated
+(`requireVerified`) where noted; most reads are public. Full contracts live in
+`docs/community-api.md`, `docs/community-module-3-blueprint-map.md` and
+`docs/frontend-forums-comments-guide.md`.
+
+| Area | Base path | Highlights |
+| --- | --- | --- |
+| YouTube feed | `/community` | Feed, unlock, subscribe-intent, status, admin sync |
+| Forums | `/forums` | Categories, threads, threaded comments (identity-verified to post) |
+| Listings | `/listings` | Property/land cards, verification requests, Rent Act disclosures |
+| Crowdfunding | `/campaigns` | Campaigns by category, contributions, payment webhook |
+| Webinars | `/webinars` | Register, paid register, LiveKit join, recording |
+| Webinar Q&A | `/webinars/:id/questions` | Ask (verified), list, host answers |
+| Webinar polls | `/webinars/:id/polls` | Host creates/closes, members vote once |
+| Daily brief | `/briefs` | Latest / by date; admin generate + publish |
+| Events | `/events` | Public list/detail + register; admin-only publish (`/admin/events`) |
+| Guides | `/guides` | Resource hub; admin CRUD (`/admin/guides`) |
+| Identity | `/verification/identity` | Government ID, selfie, OTP, submit, appeal |
+
+**Access rule for the YouTube feed:** branch on `access.hasChannelAccess` (plus
+`gateExempt` on iOS), never on a card's `isUnlocked` or the `unlocks` array.
+Per-video unlock rows are analytics and never open the feed on their own.
 
 ---
 
@@ -985,6 +1020,7 @@ Client connects with: io(url, { auth: { token: "<JWT>" } })
 | `new_message`     | `{ message object }`                 | New message received          |
 | `match:mutual`    | `{ match }`                          | Mutual match created (dating) |
 | `match:incoming`  | `{ swiperId, direction }`            | Someone liked you (dating)    |
+| `community.access.changed` | `{ type, channelId, hasChannelAccess, status, accessVersion, verifiedAt, accessExpiresAt, requiresGoogleConnection, reason }` | Channel-access verdict changed. Apply only if `accessVersion` is newer than the one you hold. It is a best-effort optimisation — it cannot reach an offline client, so keep honouring the lease / polling. |
 
 ### Call Namespace Events
 

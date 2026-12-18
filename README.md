@@ -305,7 +305,10 @@ src/
 > admin-authored service announcements and opt-in promotional push broadcasts
 > (audience preview, scheduling, delivery lifecycle, and consent rules). See
 > `docs/youtube-video-feed-setup.md` for the credentials and steps required to
-> populate the community YouTube video feed, and
+> populate the community YouTube video feed, `docs/community-api.md` for the
+> community feed API reference, `docs/community-module-3-blueprint-map.md` for
+> the Module 3 blueprint-to-code map, `docs/module3-keys-for-project-manager.md`
+> for the external keys the project needs, and
 > `docs/access-grants.md` for **complimentary (comped) membership** — how an
 > admin grants a specific user paid-tier access without a payment, including
 > admin-controlled **lifetime free** accounts that waive every service fee, and

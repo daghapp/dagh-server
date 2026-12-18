@@ -151,3 +151,128 @@ export async function getRecording(webinarId: string, userId: string) {
   if (!w.recordingUrl) throw new Error("Recording not available");
   return w.recordingUrl;
 }
+
+// ── Q&A ──────────────────────────────────────────────────────────────────────
+
+const QUESTION_INCLUDE = {
+  author: { select: { id: true, fullName: true, profileImageUrl: true } },
+  answeredBy: { select: { id: true, fullName: true } },
+} as const;
+
+export async function askQuestion(webinarId: string, userId: string, body: string) {
+  if (!body || !body.trim()) throw new Error("Question body is required");
+  const w = await prisma.webinar.findUnique({ where: { id: webinarId }, select: { id: true } });
+  if (!w) throw new Error("Webinar not found");
+  return prisma.webinarQuestion.create({
+    data: { webinarId, authorId: userId, body: body.trim() },
+    include: QUESTION_INCLUDE,
+  });
+}
+
+export async function listQuestions(webinarId: string) {
+  return prisma.webinarQuestion.findMany({
+    where: { webinarId },
+    orderBy: { createdAt: "asc" },
+    include: QUESTION_INCLUDE,
+  });
+}
+
+export async function answerQuestion(
+  webinarId: string,
+  questionId: string,
+  userId: string,
+  answer: string,
+) {
+  if (!answer || !answer.trim()) throw new Error("Answer is required");
+  const w = await prisma.webinar.findUnique({ where: { id: webinarId }, select: { hostId: true } });
+  if (!w || w.hostId !== userId) throw new Error("Only the host can answer questions");
+  const q = await prisma.webinarQuestion.findFirst({ where: { id: questionId, webinarId } });
+  if (!q) throw new Error("Question not found");
+  return prisma.webinarQuestion.update({
+    where: { id: questionId },
+    data: { answer: answer.trim(), answeredById: userId, answeredAt: new Date() },
+    include: QUESTION_INCLUDE,
+  });
+}
+
+// ── Polls ────────────────────────────────────────────────────────────────────
+
+export async function createPoll(
+  webinarId: string,
+  userId: string,
+  question: string,
+  options: unknown,
+) {
+  if (!question || !question.trim()) throw new Error("Poll question is required");
+  const labels = Array.isArray(options)
+    ? options.map((o) => String(o).trim()).filter(Boolean)
+    : [];
+  if (labels.length < 2 || labels.length > 10) {
+    throw new Error("A poll needs 2-10 options");
+  }
+
+  const w = await prisma.webinar.findUnique({ where: { id: webinarId }, select: { hostId: true } });
+  if (!w) throw new Error("Webinar not found");
+  if (w.hostId !== userId) throw new Error("Only the host can create polls");
+
+  return prisma.webinarPoll.create({
+    data: { webinarId, question: question.trim(), options: { create: labels.map((label) => ({ label })) } },
+    include: { options: true },
+  });
+}
+
+export async function listPolls(webinarId: string, userId: string) {
+  const polls = await prisma.webinarPoll.findMany({
+    where: { webinarId },
+    orderBy: { createdAt: "asc" },
+    include: {
+      options: { include: { _count: { select: { votes: true } } } },
+      votes: { where: { userId }, select: { optionId: true } },
+      _count: { select: { votes: true } },
+    },
+  });
+
+  return polls.map((p) => ({
+    id: p.id,
+    webinarId: p.webinarId,
+    question: p.question,
+    isOpen: p.isOpen,
+    createdAt: p.createdAt,
+    totalVotes: p._count.votes,
+    myOptionId: p.votes[0]?.optionId ?? null,
+    options: p.options.map((o) => ({ id: o.id, label: o.label, votes: o._count.votes })),
+  }));
+}
+
+export async function votePoll(
+  webinarId: string,
+  pollId: string,
+  userId: string,
+  optionId: string,
+) {
+  const poll = await prisma.webinarPoll.findFirst({
+    where: { id: pollId, webinarId },
+    include: { options: { select: { id: true } } },
+  });
+  if (!poll) throw new Error("Poll not found");
+  if (!poll.isOpen) throw new Error("Poll is closed");
+  if (!poll.options.some((o) => o.id === optionId)) {
+    throw new Error("Option does not belong to this poll");
+  }
+
+  // One vote per member per poll; re-voting moves the vote rather than stacking.
+  await prisma.webinarPollVote.upsert({
+    where: { pollId_userId: { pollId, userId } },
+    update: { optionId },
+    create: { pollId, userId, optionId },
+  });
+  return listPolls(webinarId, userId).then((polls) => polls.find((p) => p.id === pollId));
+}
+
+export async function closePoll(webinarId: string, pollId: string, userId: string) {
+  const w = await prisma.webinar.findUnique({ where: { id: webinarId }, select: { hostId: true } });
+  if (!w || w.hostId !== userId) throw new Error("Only the host can close polls");
+  const poll = await prisma.webinarPoll.findFirst({ where: { id: pollId, webinarId } });
+  if (!poll) throw new Error("Poll not found");
+  return prisma.webinarPoll.update({ where: { id: pollId }, data: { isOpen: false } });
+}
