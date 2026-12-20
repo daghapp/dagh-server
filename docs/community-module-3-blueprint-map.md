@@ -203,6 +203,110 @@ create/update/publish routes live under `/admin/events` and require
 
 ---
 
+## Endpoint index (frontend quick reference)
+
+All user routes are Bearer-authenticated unless marked public. Admin routes live
+under `/admin` and are permission-gated as noted.
+
+**Identity, membership and the card vault**
+
+- `POST /verification/identity/start` · `GET /verification/identity/status`
+- `POST /verification/identity/id` · `POST /verification/identity/selfie`
+- `POST /verification/identity/otp/send` · `POST /verification/identity/otp/verify`
+- `POST /verification/identity/submit` · `POST /verification/identity/appeal`
+- `GET /verification/cards/membership` · `GET /verification/cards/me`
+- `POST /verification/cards` · `POST /verification/cards/:cardId/link`
+- `POST /verification/cards/:cardId/gender/confirm`
+- Admin: `GET /admin/verifications` · `PATCH /admin/verifications/:userId/decide`
+  · `PATCH /admin/verifications/appeals/:appealId/decide`
+  · `GET /admin/verification-cards` · `GET /admin/verification-cards/:cardId`
+  · `POST /admin/verification-cards/:cardId/decide`
+
+**Posts, comments and moderation**
+
+- `POST /content/posts` · `GET /content/posts` · `GET /content/posts/:id`
+- `POST /content/posts/:id/appeal`
+- `GET /content/posts/:id/comments` · `POST /content/posts/:id/comments`
+- `PATCH /content/comments/:id` · `DELETE /content/comments/:id`
+- Admin: `GET /admin/moderation/queue`
+  · `GET /admin/moderation/legal-context?reviewOnly=true`
+  · `PATCH /admin/moderation/posts/:id/decide`
+  · `PATCH /admin/moderation/appeals/:appealId/decide`
+
+**Forums**
+
+- `GET /forums` · `POST /forums` · `GET /forums/:slug/threads`
+- `POST /forums/:slug/threads` · `GET /threads/:id`
+- `PATCH /threads/:id` · `DELETE /threads/:id`
+- `POST /threads/:id/comments` · `PATCH /comments/:id` · `DELETE /comments/:id`
+- Admin: `GET /admin/forums/pending-threads`
+  · `GET /admin/forums/pending-comments`
+  · `PATCH /admin/forums/threads/:id/decide`
+  · `PATCH /admin/forums/comments/:id/decide`
+
+**Guides and daily brief**
+
+- `GET /guides` · `GET /guides/:id`
+- Admin: `GET /admin/guides` · `POST /admin/guides` · `PATCH /admin/guides/:id`
+  · `DELETE /admin/guides/:id`
+- `GET /briefs` · `GET /briefs/latest` · `GET /briefs/:date`
+- Admin: `POST /admin/briefs/generate` · `PATCH /admin/briefs/:id/publish`
+
+**Property, land and title due diligence**
+
+- `GET /listings` · `GET /listings/:id`
+- `POST /listings` · `POST /listings/:id/submit` · `POST /listings/:id/verify-request`
+- `POST /listings/search-requests` (verified) · `GET /listings/search-requests`
+  · `GET /listings/search-requests/:id`
+- Admin: `GET /admin/listings/queue` · `PATCH /admin/listings/:id/decide`
+  · `PATCH /admin/listings/:id/badge`
+  · `GET /admin/listings/search-requests`
+  · `GET /admin/listings/search-requests/:id`
+  · `PATCH /admin/listings/search-requests/:id/assign`
+  · `PATCH /admin/listings/search-requests/:id`
+
+**Crowdfunding**
+
+- `GET /campaigns` · `GET /campaigns/:id`
+- `POST /campaigns` (verified) · `POST /campaigns/:id/publish` (verified)
+- `POST /campaigns/:id/contribute` · `GET /campaigns/:id/contributions`
+- `POST /payment/webhooks/crowdfunding` (provider webhook)
+- Admin: `GET /admin/crowdfunding/campaigns`
+  · `GET /admin/crowdfunding/campaigns/:id`
+  · `PATCH /admin/crowdfunding/campaigns/:id/status`
+  · `GET /admin/crowdfunding/contributions`
+
+**Webinars**
+
+- `GET /webinars` · `GET /webinars/:id`
+- `POST /webinars` (verified host) · `POST /webinars/:id/register`
+- `POST /webinars/:id/paid-register` · `POST /webinars/:id/join`
+- `POST /webinars/:id/recording` · `GET /webinars/:id/recording`
+- `GET /webinars/:id/questions` · `POST /webinars/:id/questions`
+  · `POST /webinars/:id/questions/:questionId/answer`
+- `GET /webinars/:id/polls` · `POST /webinars/:id/polls`
+  · `POST /webinars/:id/polls/:pollId/vote`
+  · `PATCH /webinars/:id/polls/:pollId/close`
+
+**Events and the flagship hub**
+
+- `GET /events` · `GET /events/:id` · `POST /events/:id/register`
+- Admin (`CONTENT.MODERATE`): `GET /admin/events` · `POST /admin/events`
+  · `GET /admin/events/:id` · `PATCH /admin/events/:id`
+  · `PATCH /admin/events/:id/publish`
+
+**Provider directory**
+
+- `GET /providers/nearby-hotels` · `GET /providers/nearby-rentals`
+- `GET /providers/:id` · `GET /providers/:id/reviews`
+- `POST /providers/:id/reviews` (verified) · `DELETE /providers/:id/reviews`
+
+**Community YouTube feed**
+
+See [`community-api.md`](./community-api.md) for the full `/community/*`
+contract (`videos`, `my-unlocks`, `subscribe-intent`, `youtube/verify`,
+`youtube/status`, callback, admin sync and grants).
+
 ## What is still missing
 
 The internal pieces are built. What remains falls into two buckets.
