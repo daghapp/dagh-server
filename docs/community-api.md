@@ -522,6 +522,47 @@ visible.
 - Re-checks a lapsed lease in this same response, so a cancelled subscriber is
   locked here.
 
+### 5.10 Explicit re-check ("I have subscribed, connect again")
+
+```http
+POST /community/youtube/verify
+```
+
+No body. Re-asks YouTube whether the calling user is subscribed, using the
+Google link already stored for their account. This is the cheapest way for a
+non-subscriber who has just subscribed to get a new verdict: it needs no consent
+screen, because the refresh token is already theirs.
+
+It always answers `200` for a completed check, even when the answer is "no" or
+"could not find out":
+
+```json
+{
+  "success": true,
+  "data": {
+    "channelId": "UC...",
+    "status": "SUBSCRIBED",
+    "hasChannelAccess": true,
+    "verifiedAt": "2026-11-02T09:14:00.000Z",
+    "accessExpiresAt": "2026-11-02T09:15:00.000Z",
+    "accessVersion": 42,
+    "requiresGoogleConnection": false,
+    "reason": null,
+    "recheckAfterSeconds": 60
+  }
+}
+```
+
+- `status` may be `SUBSCRIBED`, `NOT_SUBSCRIBED`, `NOT_CONNECTED`,
+  `REAUTH_REQUIRED` or `CHECK_FAILED`. Only `SUBSCRIBED` with an unexpired
+  `accessExpiresAt` means access.
+- Compare `accessVersion` before applying: a slower, older response must not
+  overwrite a newer revocation.
+- `429 RATE_LIMITED` (per user, 60 requests / 15 minutes) means back off; the
+  server's `recheckAfterSeconds` is the intended cadence.
+- `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED` means the deployment cannot check
+  subscriptions at all.
+
 ---
 
 ## 6. Error codes
@@ -620,7 +661,9 @@ Rules:
 3. Browser → Google consent → `/community/youtube/callback` → redirect to the
    app deep link.
 4. Back in the app, **re-read** `GET /community/youtube/status/:videoId` (or
-   `/my-unlocks`) and ignore the deep-link query as evidence.
+   `/my-unlocks`) and ignore the deep-link query as evidence. If the user
+   subscribed after the last check and you need a guaranteed fresh answer, call
+   `POST /community/youtube/verify` instead (no consent screen; rate limited).
 5. Optionally `POST /community/videos/:videoId/unlock` to observe the decision.
    On `403 SUBSCRIPTION_REQUIRED`, read `reason` and offer retry / reconnect /
    subscribe accordingly.

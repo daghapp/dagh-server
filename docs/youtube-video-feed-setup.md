@@ -355,16 +355,15 @@ designed funnel:
      double-counts the denominator behind `conversionRate`, which *understates*
      the rate — the unlock count does not move, only the tap count does.
    - Then, from that one response:
-     - **`authUrl` non-null** → open it (section 8) to run the OAuth flow. The
-       callback confirms the subscription and unlocks server-side; the browser
-       lands back on your deep link with
-       `?subscribed=…&unlocked=…&channelGranted=…&hasChannelAccess=…`.
-     - **`authUrl` is `null`** → YouTube verification is not configured on this
-       server. Send the user to `channel.appUrl` to subscribe, then call
-       `POST /community/videos/:videoId/unlock`, which is client-trusted on that
-       path. `null` is not an error — the endpoint deliberately does not 503,
-       because the tap is still worth recording and the subscribe link is still
-       worth sending.
+     - **`authUrl` present** → open it (section 8) to run the OAuth flow. The
+       callback confirms the subscription and commits the channel verdict; the
+       browser lands back on your deep link with
+       `?subscribed=…&status=…&accessVersion=…&hasChannelAccess=…`. Those
+       parameters are hints: re-read authenticated status before unlocking.
+     - **`503 YOUTUBE_VERIFICATION_NOT_CONFIGURED`** → this server cannot check
+       subscriptions (no OAuth client or no target channel). It granted nothing.
+       Show the channel links if you already have them and stop; there is no
+       client-trusted fallback.
    - `GET /community/youtube/start/:videoId` still works and returns the same
      links, but use it only to **re-run** the flow without recording a new intent
      (a retry after a cancelled consent screen, say). Calling it for the initial
@@ -512,15 +511,18 @@ that ignores `isUnlocked` cannot pull the whole upload out of that field.
 A YouTube subscription is to the **channel**, not to an individual video, so
 access is recorded at both levels:
 
-- `channel_unlocks` — `(userId, channelId, unlockedAt, verifiedAt, refreshToken,
-  lastVerifiedAt, revokedAt, revokedReason)` with `@@unique([userId, channelId])`.
-  This is the row that actually opens the feed: once it exists and is not
-  revoked, **every** card is unlocked, including videos published after the
-  grant. Written by the OAuth callback on a positive subscription check, and
-  re-confirmed by a daily sweep that revokes it if the subscription was
-  cancelled — see [how access is granted](#how-access-is-granted). `refreshToken`
-  is what makes that re-check possible; `revokedAt` non-null means the grant is
-  inert and every read path filters it out.
+- `channel_access` — `(userId, channelId, status, verifiedAt, accessExpiresAt,
+  accessVersion, googleSubject, googleEmail, authorizedYoutubeChannelId,
+  grantedScopes, refreshToken, revokedAt, revokedReason)` with
+  `@@unique([userId, channelId])`. This is the row that opens the feed, and only
+  while `status = SUBSCRIBED` **and** `accessExpiresAt` is in the future: access
+  is a lease, so a positive answer stops counting when it goes stale. While the
+  lease is live, **every** card is unlocked, including videos published later.
+  Written by the OAuth callback on a positive check, and re-confirmed by reads,
+  explicit re-checks and the daily sweep; a confirmed negative clears the lease
+  and revokes the row. `refreshToken` (sealed) is what makes re-checking
+  possible; `accessVersion` orders contradicting answers, and `revokedAt`
+  non-null means the row is inert.
 - `video_unlocks` — `(userId, videoId, unlockedAt)` with
   `@@unique([userId, videoId])`. Still written for the video the user actually
   unlocked, because it is what the per-video analytics count
@@ -532,11 +534,11 @@ access is recorded at both levels:
   funnel analytics survive a revocation.
 
 The `20261007_add_channel_unlocks` migration backfilled one channel row per user
-from their existing `video_unlocks`, so pre-existing subscribers were not
-re-gated by the move to channel-level access. Those backfilled rows have no
-`refreshToken` (the round-trip that could have captured one predates the
-column), so they are never re-verified and keep working — see the sweep's
-fail-open rules below.
+from their existing `video_unlocks`; `20261020_channel_access_lease` then added
+the lease, status and version columns. Backfilled rows have no `refreshToken`
+(the round-trip that could have captured one predates the column), so they
+cannot be re-checked and resolve to `REAUTH_REQUIRED` rather than keeping
+permanent access. The user reconnects Google once to restore the feed.
 - `video_interactions` — append-only analytics rows per user action.
 - Rehydrate on app launch with `GET /community/my-unlocks` — no client-side
   state migration needed. Branch on `hasChannelAccess` first: when it is `true`
@@ -579,17 +581,19 @@ Worth being explicit, because the API's limits shape the design:
 ### Flow
 
 ```
-App                    Server                           Google / YouTube
- │ GET /youtube/start/:videoId ─▶ │ build signed state (user+video)   │
- │ ◀────────────{"authUrl"}────── │                                   │
- │ open authUrl in browser ──────────────────────────────▶ consent    │
- │                                          ◀──────────── redirect    │
- │                           callback: code + state ─▶ │               │
- │                                                     │ token exchange│
- │                                                     │ subscriptions │
- │                                                     │ mine+channel  │
- │                          cache verdict ──▶ gate ──▶ unlock + UNLOCK  │
- │ ◀──────────── 302 → daghapp://youtube/verify?subscribed=true...     │
+App                        Server                        Google / YouTube
+ │ POST /videos/:id/subscribe-intent ─▶ │ record intent + single-use state │
+ │ ◀──────── { authUrl, channel } ───── │                                  │
+ │ open authUrl in browser ──────────────────────────────▶ consent (offline)│
+ │                                      │ ◀──── redirect (code + state) ───│
+ │                     callback: validate state, claims, same email       │
+ │                                      │ token exchange                   │
+ │                                      │ subscriptions mine+channel       │
+ │                                      │ commit verdict + accessVersion   │
+ │ ◀── 302 → daghapp://youtube/verify?subscribed=true&accessVersion=…      │
+ │                                      │                                  │
+ │ POST /youtube/verify (explicit, no consent) ─▶ subscriptions            │
+ │ ◀──────────── access snapshot ─────── │                                  │
 ```
 
 ### How access is granted
@@ -597,18 +601,19 @@ App                    Server                           Google / YouTube
 A YouTube subscription is to the channel, not to a video, so the callback grants
 the **channel**, not just the card the user happened to be looking at:
 
-1. `checkChannelSubscription` confirms the account is subscribed.
-2. The verdict is cached (the gate reads it).
-3. `unlockVideo` writes the per-video row — the analytics record for the card
-   the user unlocked.
-4. `grantChannelAccess` writes the channel row, keyed on the channel that was
-   just verified.
+1. `checkChannelAccess` confirms the subscription using the authorized Google
+   identity's token.
+2. The verdict is committed to the `ChannelAccess` row keyed by
+   `(app user, target channel)`, with a positive lease and a new
+   `accessVersion`.
+3. `unlockVideo` writes the per-video row only after that positive verdict. It
+   is the analytics record for the card the user converted on, not a grant.
 
 From then on the whole feed is open, including videos published later, and
-neither the feed nor the status endpoint needs another OAuth round-trip. A
-`channel_unlocks` row is the authority: the feed query checks it first and
-unlocks every card on the page, so a subscriber who scrolled past twenty cards
-without opening them is served all twenty.
+neither the feed nor the status endpoint needs another OAuth round-trip while
+the lease is live. The `ChannelAccess` row is the authority: the feed resolves
+it once per page and unlocks every card, so a subscriber who scrolled past
+twenty cards without opening them is served all twenty.
 
 Two consequences worth designing around:
 
@@ -625,19 +630,17 @@ Two consequences worth designing around:
   Two deliberate asymmetries in the sweep:
 
   - Only a **definite negative** revokes (the API returning an empty `items`
-    list). A thrown error means "could not check", so a Google outage, a quota
-    exhaustion, or a spent refresh token leaves the grant intact and retries on
-    the next pass. Silently re-locking paying supporters on a transient error
-    would be far worse than briefly over-granting. The same holds for a token
-    that cannot be decrypted: it counts as `undecryptable` and is left intact.
-    (Worth naming precisely, because this doc used to say the *unlock endpoint*
-    "fails open" to mean the opposite — granting on a client claim. It does not,
-    and must not: that is the whole point of the rewrite.)
-  - Grants with **no stored refresh token** are skipped, never revoked. Rows
-    created before token persistence cannot be re-checked, and revoking them
-    would close access to a still-valid subscription purely because we failed to
-    save a credential. They become re-verifiable the next time the user re-runs
-    the flow.
+    list). A thrown error means "could not check": it is recorded as
+    `CHECK_FAILED`, never as an unsubscribe, and it never extends the lease. The
+    old positive answer stays usable only until its original expiry; after that
+    the client is locked with a "verification unavailable" reason rather than a
+    false claim that the user unsubscribed. A spent refresh token or a missing
+    YouTube scope is `REAUTH_REQUIRED`, which also denies access and asks the
+    user to reconnect Google.
+  - Records with **no stored refresh token** are not granted permanent access.
+    They cannot be re-checked, so they resolve to `REAUTH_REQUIRED`: the feed is
+    locked until the user re-runs the Google connection flow. Keeping them open
+    on the strength of an old unlock would be an unrevocable grant.
 
   A pass is **budget-bounded, not count-bounded**. It drains the due queue in
   batches (`COMMUNITY_ACTIVE_RECHECK_BATCH`, default 200) until the queue is
@@ -671,9 +674,10 @@ Two properties make this affordable rather than ruinous:
   interval would need 288 units/user/day against the 10,000/day budget — about 34
   users total. At the default, a user who opens the app a handful of times a day
   spends a handful of units.
-- **A grant with no usable credential is never re-checked**, because the answer
-  cannot change. No stored token, or one that cannot be decrypted after a key
-  rotation, is skipped without a call — on the read path and in the sweep alike.
+- **A record with no usable credential is not treated as a grant.** No stored
+  token, or one that cannot be decrypted after a key rotation, cannot answer the
+  subscription question, so it is reported as `REAUTH_REQUIRED` and access is
+  denied without spending a call. The user reconnects Google to restore it.
 
 The sweep stays as the backstop for the accounts the read path never sees.
 
@@ -720,33 +724,36 @@ OAuth client ID → Web application**, then add the redirect URI.
 
 | Method | Endpoint | Auth | Purpose |
 |--------|----------|------|---------|
-| POST | `/community/videos/:videoId/subscribe-intent` | Bearer | **The subscribe button.** Records `SUBSCRIBE_INTENT` and returns `{ videoId, authUrl, channel }` in one call. `authUrl` is `null` (not 503) when OAuth is unconfigured — subscribe via `channel.appUrl`, then call `/unlock` |
-| GET | `/community/youtube/start/:videoId` | Bearer | Returns `{ authUrl, expiresIn, channel }` without recording a new intent — use only to re-run the flow (e.g. after a cancelled consent screen). The state token inside encodes the user + video for 15 min |
-| GET | `/community/youtube/callback` | Public | Google redirect target. Exchanges the code, checks `subscriptions?mine=true&forChannelId=<channel>`, stores the verdict with its lease + logs `UNLOCK` when subscribed, redirects to the return URL carrying `accessVersion` |
+| POST | `/community/videos/:videoId/subscribe-intent` | Bearer | **The subscribe button.** Records `SUBSCRIBE_INTENT` and returns `{ videoId, authUrl, channel }` in one call. Returns `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED` when OAuth or the target channel is unset — it never unlocks on a tap |
+| POST | `/community/youtube/verify` | Bearer | **The explicit re-check.** Re-asks YouTube with the stored Google link (no consent screen) and returns the canonical `access` snapshot plus `recheckAfterSeconds`. Always `200` for a completed check; rate limited per user. Use after the user subscribes, instead of another OAuth round-trip |
+| GET | `/community/youtube/start/:videoId` | Bearer | Legacy. Returns `{ authUrl, expiresIn, channel }` without recording a new intent — use only to re-run the flow (e.g. after a cancelled consent screen). The state token inside is single-use and bound to the user + video for 15 min |
+| GET | `/community/youtube/callback` | Public | Google redirect target. Validates state and identity claims, enforces the same-email rule, checks `subscriptions?mine=true&forChannelId=<channel>`, commits the versioned verdict, and redirects to the return URL carrying `accessVersion` |
 | GET | `/community/youtube/status/:videoId` | Bearer | The `access` snapshot (re-checked if the lease lapsed) plus `isUnlocked`, which is analytics rather than the gate |
 
 Behavior notes:
 
-- **Cost:** the `subscriptions` check costs **1 quota unit** per call. Negative
-  verdicts are cached too, so a user re-running the flow repeatedly does not
-  burn quota.
-- **Cache:** Redis-first, with a bounded in-memory fallback for single-instance
-  deployments (no `REDIS_URL`).
-- **CSRF-safe:** the `state` is a signed JWT (`JWT_ACCESS_SECRET`), so an
-  attacker cannot forge whose account is being verified or which video unlocks.
+- **Cost:** each upstream `subscriptions` check costs **1 quota unit**. A live
+  positive lease is reused until `COMMUNITY_ACCESS_LEASE_SECONDS` expires, and
+  concurrent requests for the same user/channel are single-flighted, so a feed
+  page costs at most one check. A failed check is remembered for
+  `COMMUNITY_ACTIVE_RECHECK_SECONDS`; that caches the *inability to check*, never
+  a grant.
+- **Cache:** Redis-first for OAuth state and the single-flight claim, with a
+  bounded in-memory fallback for single-instance deployments (no `REDIS_URL`).
+- **CSRF-safe:** `state` is an unguessable, single-use token held server-side and
+  bound to the app user, channel, nonce, session and allowlisted return URL.
+  Consuming it deletes it, so a replayed callback finds nothing.
 - **The gate:** `POST /community/videos/:videoId/unlock` requires a positive,
-  unexpired verdict and otherwise returns `403 SUBSCRIPTION_REQUIRED`. An absent
-  verdict (never verified, or the TTL lapsed) counts as not subscribed, so it
-  fails closed. An **existing** unlock is returned untouched and never
-  re-checked, so a granted unlock does not expire with the cache.
-- **Fail-open when unconfigured:** with no `YOUTUBE_OAUTH_CLIENT_ID` /
-  `YOUTUBE_OAUTH_CLIENT_SECRET` the server has no way to verify anything, and
-  failing closed would leave every video permanently ununlockable (including on
-  local/dev). In that configuration the unlock endpoint falls back to trusting
-  the client. **Configuring the OAuth env vars closes the gate** — do this
-  before launch.
-- **Analytics:** the callback logs only `UNLOCK`. `SUBSCRIBE_INTENT` is the
-  client logging the tap that started the flow; logging it again on success
+  unexpired lease and otherwise returns `403 SUBSCRIPTION_REQUIRED`. An absent
+  verdict (never verified, or the lease lapsed) counts as not subscribed, so it
+  fails closed. Per-video unlock rows are analytics only: they are never
+  consulted to reopen a channel, and a confirmed unsubscribe deletes them.
+- **No fail-open when unconfigured:** with no `YOUTUBE_OAUTH_CLIENT_ID` /
+  `YOUTUBE_OAUTH_CLIENT_SECRET` (or no target channel) the server cannot verify
+  anything and says so with `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED`. It
+  grants nothing. **Configure the OAuth env vars before launch.**
+- **Analytics:** the callback logs only `UNLOCK`, on a positive verdict.
+  `SUBSCRIBE_INTENT` is logged once by `subscribe-intent`; logging it again
   would double-count the funnel denominator and understate `conversionRate`.
 
 ### App wording for the consent screen scope
@@ -761,8 +768,9 @@ an instant redirect.
 
 - [ ] `YOUTUBE_API_KEY` in env, YouTube Data API v3 enabled
 - [ ] Channel ID **or** handle set (`@diasporaaffairsgh` pre-filled)
-- [ ] `YOUTUBE_OAUTH_CLIENT_ID` / `YOUTUBE_OAUTH_CLIENT_SECRET` set — **required
-      in production**, otherwise the unlock gate fails open
+- [ ] `YOUTUBE_OAUTH_CLIENT_ID` / `YOUTUBE_OAUTH_CLIENT_SECRET` set. Without them
+      the Community endpoints return `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED`
+      and unlock nothing — there is no fail-open path
 - [ ] Admin runs `POST /community/admin/sync-youtube` → `created > 0`
 - [ ] `GET /community/videos` returns cards with `videoId`, `thumbnailUrl`, `title`, `description`, `isUnlocked: false`, `requiresSubscription: true`
 - [ ] `GET /community/videos?sort=most_watched` and `?sort=most_liked` return
@@ -788,9 +796,11 @@ an instant redirect.
 - [ ] The overlay stays put — it does not auto-dismiss or loop the clip underneath
 - [ ] "Subscribe to Unlock Preview" opens `channel.appUrl` (falling back to `channel.subscribeUrl`) — **no hardcoded handle in the app**
 - [ ] Changing `YOUTUBE_CHANNEL_ID` / `YOUTUBE_CHANNEL_HANDLE` changes the link the app shows, with no app release
-- [ ] "Subscribe to Unlock Preview" is **one** call to `POST /community/videos/:videoId/subscribe-intent`, which logs `SUBSCRIBE_INTENT` and returns `authUrl` + `channel`
+- [ ] "Subscribe to Unlock Preview" is **one** call to `POST /community/videos/:videoId/subscribe-intent`, which logs `SUBSCRIBE_INTENT` and returns `authUrl` + `channel` (or `503` on an unconfigured server)
 - [ ] The app does **not** also call `/interact` with `SUBSCRIBE_INTENT` — admin analytics shows it logged **once** per tap
-- [ ] Consent → callback confirms the subscription, unlocks, logs `UNLOCK` once
+- [ ] Consent → callback commits the channel verdict, logs `UNLOCK` once on a positive answer
+- [ ] After subscribing on YouTube, `POST /community/youtube/verify` returns `status: "SUBSCRIBED"` and a higher `accessVersion` without another consent screen
+- [ ] A `429` from `/youtube/verify` is handled as back-off, not as "not subscribed"
 - [ ] The unlocked card now carries `youtubeVideoId` + `watchUrl` + `watchAppUrl` + `watchWebUrl`
 - [ ] The overlay's "Watch Full Video on YouTube" opens `watchAppUrl`, and falls
       back to `watchWebUrl` on a device with no YouTube app — **no scheme string
@@ -858,12 +868,13 @@ cost:
 3. Ship the 30s teaser for all users and drop the gate entirely, keeping
    `hasChannelAccess` only for the deeper archive.
 
-**Decide this before launch, not after.** The unlock endpoint fails open when
-`YOUTUBE_OAUTH_*` is unconfigured, which is what local dev relies on and what
-makes a staged rollout easy — but it also means a production deploy that quietly
-misses the env vars is not a broken demo, it is a public feed. Confirm
-`YOUTUBE_OAUTH_CLIENT_ID` is set in the target environment and check the boot log
-line that says so, as part of the same pre-launch pass.
+**Decide this before launch, not after.** The unlock endpoint does not fail
+open: when `YOUTUBE_OAUTH_*` is unconfigured the Community endpoints return
+`503 YOUTUBE_VERIFICATION_NOT_CONFIGURED` and unlock nothing. That makes a
+misconfigured deployment visibly broken instead of silently public, but it also
+means the env vars are launch-critical. Confirm `YOUTUBE_OAUTH_CLIENT_ID` is set
+in the target environment and check the boot log line that says so, as part of
+the same pre-launch pass.
 
 ### Pre-launch policy sign-off
 
