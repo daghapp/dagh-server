@@ -100,7 +100,12 @@ describe("events", () => {
   });
 
   it("refuses a registration once capacity is reached", async () => {
-    prismaMock.event.findFirst.mockResolvedValue({ id: "ev-1", isPublished: true, isPaid: false, capacity: 2 });
+    prismaMock.event.findFirst.mockResolvedValue({
+      id: "ev-1",
+      isPublished: true,
+      isPaid: false,
+      capacity: 2,
+    });
     prismaMock.eventRegistration.findUnique.mockResolvedValue(null);
     prismaMock.eventRegistration.count.mockResolvedValue(2);
 
@@ -109,7 +114,12 @@ describe("events", () => {
   });
 
   it("is idempotent for an existing registration", async () => {
-    prismaMock.event.findFirst.mockResolvedValue({ id: "ev-1", isPublished: true, isPaid: false, capacity: 2 });
+    prismaMock.event.findFirst.mockResolvedValue({
+      id: "ev-1",
+      isPublished: true,
+      isPaid: false,
+      capacity: 2,
+    });
     prismaMock.eventRegistration.findUnique.mockResolvedValue({ id: "reg-1" });
     prismaMock.eventRegistration.count.mockResolvedValue(1);
 
@@ -124,14 +134,24 @@ describe("events", () => {
 
 describe("webinar poll votes", () => {
   it("rejects a vote on a closed poll", async () => {
-    prismaMock.webinarPoll.findFirst.mockResolvedValue({ id: "p-1", isOpen: false, options: [{ id: "o-1" }] });
+    prismaMock.webinarPoll.findFirst.mockResolvedValue({
+      id: "p-1",
+      isOpen: false,
+      options: [{ id: "o-1" }],
+    });
 
-    await expect(webinars.votePoll("w-1", "p-1", "user-1", "o-1")).rejects.toThrow("Poll is closed");
+    await expect(webinars.votePoll("w-1", "p-1", "user-1", "o-1")).rejects.toThrow(
+      "Poll is closed",
+    );
     expect(prismaMock.webinarPollVote.upsert).not.toHaveBeenCalled();
   });
 
   it("rejects an option that does not belong to the poll", async () => {
-    prismaMock.webinarPoll.findFirst.mockResolvedValue({ id: "p-1", isOpen: true, options: [{ id: "o-1" }] });
+    prismaMock.webinarPoll.findFirst.mockResolvedValue({
+      id: "p-1",
+      isOpen: true,
+      options: [{ id: "o-1" }],
+    });
 
     await expect(webinars.votePoll("w-1", "p-1", "user-1", "o-2")).rejects.toThrow(
       "Option does not belong to this poll",

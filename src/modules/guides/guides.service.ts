@@ -13,7 +13,10 @@ async function uniqueSlug(base: string): Promise<string> {
   const root = slugify(base) || "guide";
   for (let i = 0; i < 20; i += 1) {
     const candidate = i === 0 ? root : `${root}-${i + 1}`;
-    const exists = await prisma.contentGuide.findUnique({ where: { slug: candidate }, select: { id: true } });
+    const exists = await prisma.contentGuide.findUnique({
+      where: { slug: candidate },
+      select: { id: true },
+    });
     if (!exists) return candidate;
   }
   return `${root}-${Date.now().toString(36)}`;

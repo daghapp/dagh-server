@@ -13,11 +13,7 @@ export interface ReviewInput {
  * edit (a 5 changed to a 2) or a delete, and the displayed rating would drift
  * away from the reviews it claims to summarise.
  */
-export async function upsertReview(
-  providerId: string,
-  authorId: string,
-  input: ReviewInput,
-) {
+export async function upsertReview(providerId: string, authorId: string, input: ReviewInput) {
   if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
     throw new Error("rating must be an integer between 1 and 5");
   }
