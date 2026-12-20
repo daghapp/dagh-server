@@ -146,11 +146,7 @@ router.post(
   reviewsController.upsert.bind(reviewsController),
 );
 
-router.delete(
-  "/:id/reviews",
-  protectedRoute,
-  reviewsController.remove.bind(reviewsController),
-);
+router.delete("/:id/reviews", protectedRoute, reviewsController.remove.bind(reviewsController));
 
 router.get("/:id", protectedRoute, detailController.getProviderById.bind(detailController));
 

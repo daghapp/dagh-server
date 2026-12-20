@@ -204,9 +204,7 @@ export async function createPoll(
   options: unknown,
 ) {
   if (!question || !question.trim()) throw new Error("Poll question is required");
-  const labels = Array.isArray(options)
-    ? options.map((o) => String(o).trim()).filter(Boolean)
-    : [];
+  const labels = Array.isArray(options) ? options.map((o) => String(o).trim()).filter(Boolean) : [];
   if (labels.length < 2 || labels.length > 10) {
     throw new Error("A poll needs 2-10 options");
   }
@@ -216,7 +214,11 @@ export async function createPoll(
   if (w.hostId !== userId) throw new Error("Only the host can create polls");
 
   return prisma.webinarPoll.create({
-    data: { webinarId, question: question.trim(), options: { create: labels.map((label) => ({ label })) } },
+    data: {
+      webinarId,
+      question: question.trim(),
+      options: { create: labels.map((label) => ({ label })) },
+    },
     include: { options: true },
   });
 }

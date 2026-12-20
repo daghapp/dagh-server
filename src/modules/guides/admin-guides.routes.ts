@@ -6,12 +6,7 @@ import { GuidesController } from "./guides.controller.js";
 const router = express.Router();
 const c = new GuidesController();
 
-router.get(
-  "/",
-  protectedRoute,
-  requirePermission(PERMISSIONS.CONTENT.VIEW),
-  c.adminList.bind(c),
-);
+router.get("/", protectedRoute, requirePermission(PERMISSIONS.CONTENT.VIEW), c.adminList.bind(c));
 router.post(
   "/",
   protectedRoute,

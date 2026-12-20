@@ -158,11 +158,7 @@ export class WebinarsController {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
     try {
-      const row = await svc.closePoll(
-        req.params.id as string,
-        req.params.pollId as string,
-        userId,
-      );
+      const row = await svc.closePoll(req.params.id as string, req.params.pollId as string, userId);
       return ok(res, row, "Poll closed");
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");

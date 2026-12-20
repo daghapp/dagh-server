@@ -33,10 +33,7 @@ async function openAiScreen(
     const labels = Object.entries(result.categories ?? {})
       .filter(([, flagged]) => flagged === true)
       .map(([label]) => label);
-    const score = Math.max(
-      0,
-      ...Object.values(result.category_scores ?? {}).map((v) => Number(v)),
-    );
+    const score = Math.max(0, ...Object.values(result.category_scores ?? {}).map((v) => Number(v)));
     return { score: Number(score.toFixed(4)), labels, provider: "openai-moderation" };
   } catch {
     return null;
