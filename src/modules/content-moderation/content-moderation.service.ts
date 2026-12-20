@@ -303,6 +303,94 @@ export async function getPost(id: string) {
   });
 }
 
+// ── Member comments on published posts ──────────────────────────────────────
+// Reuses the Comment model (postId, parentId) and the same screening pipeline as
+// forum comments. Only approved comments are returned; pending ones wait in the
+// shared /admin/forums/pending-comments queue.
+
+async function requirePublishedPost(postId: string) {
+  const post = await prisma.contentPost.findUnique({
+    where: { id: postId },
+    select: { id: true, status: true },
+  });
+  if (!post) throw new Error("Post not found");
+  if (post.status !== MS.APPROVED) throw new Error("Post is not published");
+  return post;
+}
+
+export async function listPostComments(postId: string, limit = 50, offset = 0) {
+  await requirePublishedPost(postId);
+  const where = { postId, status: MS.APPROVED };
+  const [rows, total] = await Promise.all([
+    prisma.comment.findMany({
+      where,
+      orderBy: { createdAt: "asc" },
+      take: limit,
+      skip: offset,
+      include: { author: { select: { id: true, fullName: true, username: true } } },
+    }),
+    prisma.comment.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+export async function createPostComment(
+  authorId: string,
+  postId: string,
+  body: string,
+  parentId?: string | null,
+) {
+  await requirePublishedPost(postId);
+  if (parentId) {
+    const parent = await prisma.comment.findUnique({
+      where: { id: parentId },
+      select: { postId: true },
+    });
+    if (!parent || parent.postId !== postId) throw new Error("Parent comment not found");
+  }
+
+  const result = mergeScreening(body, await screenContent(body));
+  return prisma.comment.create({
+    data: {
+      postId,
+      authorId,
+      body,
+      parentId: parentId ?? null,
+      status: result.status,
+    },
+    include: { author: { select: { id: true, fullName: true, username: true } } },
+  });
+}
+
+export async function updatePostComment(
+  id: string,
+  userId: string,
+  isAdmin: boolean,
+  body: string,
+) {
+  const comment = await prisma.comment.findUnique({ where: { id } });
+  if (!comment || !comment.postId) throw new Error("Comment not found");
+  if (!isAdmin && comment.authorId !== userId) throw new Error("Not allowed");
+
+  const result = mergeScreening(body, await screenContent(body));
+  return prisma.comment.update({
+    where: { id },
+    data: { body, status: result.status },
+  });
+}
+
+export async function deletePostComment(id: string, userId: string, isAdmin: boolean) {
+  const comment = await prisma.comment.findUnique({ where: { id } });
+  if (!comment || !comment.postId) throw new Error("Comment not found");
+  if (!isAdmin && comment.authorId !== userId) throw new Error("Not allowed");
+
+  await prisma.$transaction([
+    prisma.comment.deleteMany({ where: { parentId: id } }),
+    prisma.comment.delete({ where: { id } }),
+  ]);
+  return { id };
+}
+
 export async function listApproved(limit = 50, offset = 0) {
   const where = { status: MS.APPROVED };
   const [rows, total] = await Promise.all([
