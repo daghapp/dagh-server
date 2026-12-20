@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { CARD_CONTEXTS, REVIEW_DECISIONS } from "../modules/verification-vault/verification-vault.service.js";
+import {
+  CARD_CONTEXTS,
+  REVIEW_DECISIONS,
+} from "../modules/verification-vault/verification-vault.service.js";
 
 const optionalText = z.string().trim().min(1).max(255).nullish();
 

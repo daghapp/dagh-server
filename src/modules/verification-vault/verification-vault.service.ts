@@ -63,7 +63,10 @@ function canonical(value: string | null | undefined): string {
 
 /** Document numbers differ only by separators and spacing in practice. */
 export function normalizeDocNumber(value: string): string {
-  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
 }
 
 export function hashDocNumber(value: string): string {
@@ -76,9 +79,7 @@ export function hashDocNumber(value: string): string {
  * card, and treating it as the same one would keep a stale expiry on record.
  */
 export function computeDocFingerprint(input: CardFingerprintInput): string {
-  const expiry = input.expiryDate
-    ? input.expiryDate.toISOString().slice(0, 10)
-    : "";
+  const expiry = input.expiryDate ? input.expiryDate.toISOString().slice(0, 10) : "";
   const canonicalInput = [
     canonical(input.issuer),
     canonical(input.country),
@@ -89,9 +90,7 @@ export function computeDocFingerprint(input: CardFingerprintInput): string {
   return crypto.createHash("sha256").update(canonicalInput).digest("hex");
 }
 
-async function nextCardCode(tx: {
-  $queryRaw: typeof prisma.$queryRaw;
-}): Promise<string> {
+async function nextCardCode(tx: { $queryRaw: typeof prisma.$queryRaw }): Promise<string> {
   const rows = await tx.$queryRaw<Array<{ value: bigint }>>`
     SELECT nextval('verification_card_code_seq') AS value
   `;
@@ -200,8 +199,7 @@ export async function submitCard(
     });
 
     const owned = candidates.find(
-      (card) =>
-        isLiveCard(card.status) && card.userLinks.some((link) => link.userId === userId),
+      (card) => isLiveCard(card.status) && card.userLinks.some((link) => link.userId === userId),
     );
 
     if (owned) {
@@ -492,11 +490,7 @@ export interface DecideCardInput {
  * this". A card flagged as a duplicate can still be approved: that is the admin
  * resolving the collision, and the audit row records which decision they made.
  */
-export async function adminDecideCard(
-  adminId: string,
-  cardId: string,
-  input: DecideCardInput,
-) {
+export async function adminDecideCard(adminId: string, cardId: string, input: DecideCardInput) {
   return prisma.$transaction(async (tx) => {
     const card = await tx.verificationCard.findUnique({
       where: { id: cardId },

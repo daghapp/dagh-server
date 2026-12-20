@@ -1,13 +1,12 @@
 import { Request, Response } from "express";
 import { created, fail, ok, paginated } from "../../helpers/response.js";
-import {
-  loadAdminRole,
-  hasPermissionKey,
-  PERMISSIONS,
-} from "../../middleware/permissions.js";
+import { loadAdminRole, hasPermissionKey, PERMISSIONS } from "../../middleware/permissions.js";
 import { VerificationCardStatus } from "../../../generated/prisma/client.js";
 import * as svc from "./verification-vault.service.js";
-import type { SubmitCardBody, DecideCardBody } from "../../validator/verification-vault-validator.js";
+import type {
+  SubmitCardBody,
+  DecideCardBody,
+} from "../../validator/verification-vault-validator.js";
 
 function param(value: string | string[]): string {
   return Array.isArray(value) ? value[0] : value;

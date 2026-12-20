@@ -6,12 +6,8 @@ vi.mock("../src/config/index.js", () => ({
   prisma: { userCardLink: { findFirst } },
 }));
 
-const {
-  computeDocFingerprint,
-  normalizeDocNumber,
-  assertGenderMutable,
-  GenderLockedError,
-} = await import("../src/modules/verification-vault/verification-vault.service.js");
+const { computeDocFingerprint, normalizeDocNumber, assertGenderMutable, GenderLockedError } =
+  await import("../src/modules/verification-vault/verification-vault.service.js");
 
 beforeEach(() => {
   findFirst.mockReset();
@@ -68,9 +64,7 @@ describe("gender lock guard", () => {
 
   it("rejects a different value with the locked gender", async () => {
     findFirst.mockResolvedValue({ card: { gender: "MALE" } });
-    await expect(assertGenderMutable("user-1", "FEMALE")).rejects.toBeInstanceOf(
-      GenderLockedError,
-    );
+    await expect(assertGenderMutable("user-1", "FEMALE")).rejects.toBeInstanceOf(GenderLockedError);
   });
 
   it("does nothing when the field was not supplied", async () => {

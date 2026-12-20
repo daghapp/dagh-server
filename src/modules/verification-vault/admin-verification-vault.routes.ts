@@ -22,12 +22,7 @@ const c = new VerificationVaultController();
  *     security:
  *       - bearerAuth: []
  */
-router.get(
-  "/",
-  protectedRoute,
-  requirePermission(PERMISSIONS.IDENTITY.VIEW),
-  c.adminList.bind(c),
-);
+router.get("/", protectedRoute, requirePermission(PERMISSIONS.IDENTITY.VIEW), c.adminList.bind(c));
 
 /**
  * @swagger
