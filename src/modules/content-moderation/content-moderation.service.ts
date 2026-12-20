@@ -1,6 +1,7 @@
 import { prisma } from "../../config/index.js";
 import { ContentKind as CK, ModerationStatus as MS } from "../../../generated/prisma/client.js";
 import axios from "axios";
+import { classifyLegalContext } from "./legal-context.js";
 
 export const AUTO_APPROVE_THRESHOLD = 0.3;
 export const FLAG_THRESHOLD = 0.7;
@@ -61,6 +62,31 @@ export async function screenContent(
   return (await openAiScreen(text)) ?? heuristicScreen(text);
 }
 
+/**
+ * Combines harm screening with legal-context screening.
+ *
+ * A legal claim that generic moderation is happy with is still routed to a
+ * human when it is assertive: the OpenAI endpoint does not know what the Land
+ * Act says, so a confident but wrong statement scores as harmless. The legal
+ * layer only ever raises the outcome (APPROVED → FLAGGED); it never rejects.
+ */
+export function mergeScreening(
+  text: string,
+  result: { score: number; labels: string[]; provider: string },
+): {
+  score: number;
+  labels: string[];
+  provider: string;
+  status: MS;
+  legal: ReturnType<typeof classifyLegalContext>;
+} {
+  const legal = classifyLegalContext(text);
+  const labels = [...new Set([...result.labels, ...legal.labels])];
+  let status = statusForScore(result.score);
+  if (legal.risk === "REVIEW" && status === MS.APPROVED) status = MS.FLAGGED;
+  return { ...result, labels, status, legal };
+}
+
 async function notifyContentStatus(post: {
   id: string;
   authorId: string;
@@ -113,13 +139,10 @@ export async function createPost(
     },
   });
   // Screen synchronously for v1; move to job for scale.
-  const result = await screenContent(data.body);
-  const status =
-    result.score < AUTO_APPROVE_THRESHOLD
-      ? "APPROVED"
-      : result.score < FLAG_THRESHOLD
-        ? "FLAGGED"
-        : "REJECTED";
+  const result = mergeScreening(
+    `${data.title ?? ""}\n${data.body}`,
+    await screenContent(data.body),
+  );
   const updated = await prisma.contentPost.update({
     where: { id: post.id },
     data: {
@@ -127,9 +150,9 @@ export async function createPost(
       aiLabels: result.labels,
       aiProvider: result.provider,
       screenedAt: new Date(),
-      status: status as MS,
-      publishedAt: status === "APPROVED" ? new Date() : null,
-      rejectionReason: status === "REJECTED" ? "Rejected by automated screening" : null,
+      status: result.status,
+      publishedAt: result.status === MS.APPROVED ? new Date() : null,
+      rejectionReason: result.status === MS.REJECTED ? "Rejected by automated screening" : null,
     },
   });
   await notifyContentStatus(updated);
@@ -154,8 +177,10 @@ export async function screenPendingPosts(batchSize = 25): Promise<number> {
   });
   let processed = 0;
   for (const post of posts) {
-    const result = await screenContent(post.body);
-    const status = statusForScore(result.score);
+    const result = mergeScreening(
+      `${post.title ?? ""}\n${post.body}`,
+      await screenContent(post.body),
+    );
     const updated = await prisma.contentPost.update({
       where: { id: post.id },
       data: {
@@ -163,9 +188,9 @@ export async function screenPendingPosts(batchSize = 25): Promise<number> {
         aiLabels: result.labels,
         aiProvider: result.provider,
         screenedAt: new Date(),
-        status,
-        publishedAt: status === MS.APPROVED ? new Date() : null,
-        rejectionReason: status === MS.REJECTED ? "Rejected by automated screening" : null,
+        status: result.status,
+        publishedAt: result.status === MS.APPROVED ? new Date() : null,
+        rejectionReason: result.status === MS.REJECTED ? "Rejected by automated screening" : null,
       },
     });
     await notifyContentStatus(updated);
@@ -176,6 +201,28 @@ export async function screenPendingPosts(batchSize = 25): Promise<number> {
 
 export async function listQueue(status: string, limit = 50, offset = 0) {
   const where = status && status !== "ALL" ? { status: status as MS } : {};
+  const [rows, total] = await Promise.all([
+    prisma.contentPost.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      include: { author: { select: { id: true, email: true, fullName: true } } },
+    }),
+    prisma.contentPost.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+/**
+ * Posts that invoke a statutory framework, newest first. `reviewOnly` narrows to
+ * the ones carrying an assertive claim. This is the queue a lawyer/moderator
+ * works from; the labels name the Act so the check does not start from zero.
+ */
+export async function listLegalContextQueue(limit = 50, offset = 0, reviewOnly = false) {
+  const where = {
+    aiLabels: { has: reviewOnly ? "LEGAL_REVIEW_REQUIRED" : "LEGAL_CONTEXT" },
+  };
   const [rows, total] = await Promise.all([
     prisma.contentPost.findMany({
       where,

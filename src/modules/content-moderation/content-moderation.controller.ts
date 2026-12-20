@@ -50,6 +50,14 @@ export class ContentModerationController {
     return ok(res, data);
   }
 
+  async adminLegalContextQueue(req: Request, res: Response) {
+    const limit = Number(req.query.limit ?? 50);
+    const offset = Number(req.query.offset ?? 0);
+    const reviewOnly = req.query.reviewOnly === "true";
+    const data = await svc.listLegalContextQueue(limit, offset, reviewOnly);
+    return ok(res, data);
+  }
+
   async adminDecide(req: Request, res: Response) {
     const adminId = req.user?.id;
     if (!adminId) return fail(res, 401, "Unauthorized");

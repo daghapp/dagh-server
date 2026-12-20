@@ -12,6 +12,12 @@ router.get(
   requirePermission(PERMISSIONS.CONTENT.VIEW),
   c.adminQueue.bind(c),
 );
+router.get(
+  "/legal-context",
+  protectedRoute,
+  requirePermission(PERMISSIONS.CONTENT.VIEW),
+  c.adminLegalContextQueue.bind(c),
+);
 router.patch(
   "/posts/:id/decide",
   protectedRoute,
