@@ -59,6 +59,9 @@ model User {
   supportTickets          SupportTicket[]
   verification            UserVerification?
   identityVerification    IdentityVerification?
+  cardLinks               UserCardLink[]
+  cardVaultReviews        VerificationReview[] @relation("CardVaultUserReviews")
+  reviewedCardVaultReviews VerificationReview[] @relation("CardVaultAdminReviews")
   contentPosts            ContentPost[]
   contentAppeals          ContentAppeal[]
   forumThreads            ForumThread[]
@@ -1819,6 +1822,119 @@ enum IdentityVerificationStatus {
   APPROVED
   REJECTED
   APPEALED
+}
+
+// ── Reusable identification-card vault ───────────────────────────────────────
+// One card per real ID document, not per submission: a user who verifies for
+// Dating and then opens another module is linked to the same card rather than
+// uploading the document again. The fingerprint is what makes that possible
+// without trusting a client-supplied card id.
+enum VerificationCardStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+  REVOKED
+  // A second account submitted the same fingerprint. Never merged
+  // automatically: an admin decides which account, if either, owns it.
+  FLAGGED_DUPLICATE
+}
+
+model VerificationCard {
+  id                String                 @id @default(uuid())
+  /// Human/API reference, e.g. CRD-000124. Unique and safe to show to support.
+  cardCode          String                 @unique @map("card_code")
+  docType           String                 @map("doc_type")
+  issuer            String?
+  country           String?
+  /// Never the document number itself. Kept for display/audit last-4 only.
+  docNumberHash     String?                @map("doc_number_hash")
+  docNumberLast4    String?                @map("doc_number_last4")
+  /// SHA-256 over canonical issuer + country + doc type + normalized number +
+  /// expiry. Indexed rather than unique: a collision must be *detectable* so the
+  /// second submission can be flagged, not silently rejected by the database.
+  docFingerprint    String                 @map("doc_fingerprint")
+  storageKeyFront   String                 @map("storage_key_front")
+  storageKeyBack    String?                @map("storage_key_back")
+  selfieStorageKey  String?                @map("selfie_storage_key")
+  expiryDate        DateTime?              @map("expiry_date")
+  gender            String?
+  genderConfirmedAt DateTime?              @map("gender_confirmed_at")
+  /// Once true the database trigger rejects any gender change (see the
+  /// migration). Only a break-glass compliance session can override it.
+  isGenderLocked    Boolean                @default(false) @map("is_gender_locked")
+  status            VerificationCardStatus @default(PENDING_REVIEW)
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+
+  userLinks UserCardLink[]
+  reviews   VerificationReview[]
+
+  @@index([docFingerprint])
+  @@index([status, createdAt])
+  @@map("verification_cards")
+}
+
+/// Links a vault card to an app user in a module context (dating, profile,
+/// membership). The card is the identity; this row is only where it is used.
+model UserCardLink {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  cardId    String   @map("card_id")
+  context   String
+  isPrimary Boolean  @default(false) @map("is_primary")
+  linkedAt  DateTime @default(now()) @map("linked_at")
+
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card VerificationCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId, context])
+  @@index([userId, context])
+  @@index([cardId])
+  @@map("user_card_links")
+}
+
+/// Immutable manual-review audit. Append-only by convention and by the
+/// absence of any update/delete path in the service layer.
+model VerificationReview {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  cardId          String   @map("card_id")
+  reviewerAdminId String   @map("reviewer_admin_id")
+  decision        String
+  reasonCode      String?  @map("reason_code")
+  notes           String?
+  reviewedAt      DateTime @default(now()) @map("reviewed_at")
+
+  user     User             @relation("CardVaultUserReviews", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User             @relation("CardVaultAdminReviews", fields: [reviewerAdminId], references: [id], onDelete: Restrict)
+  card     VerificationCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, reviewedAt])
+  @@index([userId, reviewedAt])
+  @@map("verification_reviews")
+}
+
+enum MediaOwnerType {
+  TOUR
+  USER
+  DATING
+}
+
+/// Clickable gallery media for tour destinations and user profiles. Storage
+/// keys point into private object storage; signed URLs are minted per request
+/// and never stored.
+model MediaAsset {
+  id         String         @id @default(uuid())
+  ownerType  MediaOwnerType @map("owner_type")
+  ownerId    String         @map("owner_id")
+  storageKey String         @map("storage_key")
+  mimeType   String         @map("mime_type")
+  sortOrder  Int            @default(0) @map("sort_order")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  @@index([ownerType, ownerId, sortOrder])
+  @@map("media_assets")
 }
 
 model ContentPost {

@@ -15,6 +15,10 @@ import {
 } from "../../services/dating-search.service.js";
 import type { Ethnicity, Gender } from "../../../generated/prisma/enums.js";
 import { HERITAGE_CATALOG } from "../../helpers/heritage.js";
+import {
+  assertGenderMutable,
+  GenderLockedError,
+} from "../verification-vault/verification-vault.service.js";
 
 type AccountProfileData = {
   fullName?: string;
@@ -204,6 +208,7 @@ export const initDatingProfile = async (req: Request, res: Response) => {
     // Persist account-level fields submitted with the creation form.
     const accountData = buildAccountProfileData(body);
     if (Object.keys(accountData).length > 0) {
+      await assertGenderMutable(userId, accountData.gender);
       await prisma.user.update({ where: { id: userId }, data: accountData });
     }
 
@@ -217,6 +222,13 @@ export const initDatingProfile = async (req: Request, res: Response) => {
       "Dating profile created successfully.",
     );
   } catch (error) {
+    if (error instanceof GenderLockedError) {
+      return fail(res, 409, {
+        code: error.code,
+        message: error.message,
+        lockedGender: error.lockedGender,
+      });
+    }
     console.error("Init dating profile error:", error);
     return fail(res, 500, "Failed to initialize dating profile");
   }
@@ -245,6 +257,7 @@ export const updateDatingProfile = async (req: Request, res: Response) => {
 
     const accountData = buildAccountProfileData(body);
     if (Object.keys(accountData).length > 0) {
+      await assertGenderMutable(userId, accountData.gender);
       await prisma.user.update({ where: { id: userId }, data: accountData });
     }
 
@@ -256,6 +269,13 @@ export const updateDatingProfile = async (req: Request, res: Response) => {
       "Dating profile updated successfully.",
     );
   } catch (error) {
+    if (error instanceof GenderLockedError) {
+      return fail(res, 409, {
+        code: error.code,
+        message: error.message,
+        lockedGender: error.lockedGender,
+      });
+    }
     console.error("Update dating profile error:", error);
     return fail(res, 500, "Failed to update dating profile");
   }

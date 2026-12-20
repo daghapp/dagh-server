@@ -542,3 +542,34 @@ holds `IDENTITY.VIEW_BIOMETRIC`. Status changes are pushed via
 on every review/appeal decision.
 
 Capability gating: `requireVerified` middleware (src/middleware/require-verified.ts) blocks unverified users from posting/listing/hosting/fundraising.
+
+### Reusable card vault and gender lock
+
+The ID vault stores one card per real document and links it into modules
+instead of asking for the same upload again. See
+[`verification-card-vault.md`](./verification-card-vault.md) for the data model
+and rules.
+
+User endpoints (Bearer):
+
+- `POST /verification/cards` — submit a document; matching documents owned by
+  the same user are reused, another account's match is flagged
+  `FLAGGED_DUPLICATE`.
+- `GET /verification/cards/me` — the caller's linked cards and contexts.
+- `POST /verification/cards/{cardId}/link` — reuse an owned card in another
+  context (`dating`, `profile`, `membership`).
+- `POST /verification/cards/{cardId}/gender/confirm` — confirm and permanently
+  lock gender against the card.
+
+Once gender is confirmed it cannot be changed by `PATCH /profile` or the dating
+profile endpoints: they return `409 GENDER_LOCKED` with the locked value. The
+database enforces the same rule with triggers. A mismatch found during review is
+handled by rejecting or requesting resubmission, never by editing the field.
+
+Admin endpoints (`IDENTITY.VIEW` / `IDENTITY.REVIEW`):
+
+- `GET /admin/verification-cards?status=&q=&page=&limit=`
+- `GET /admin/verification-cards/{cardId}` (storage keys require
+  `IDENTITY.VIEW_BIOMETRIC`)
+- `POST /admin/verification-cards/{cardId}/decide` with
+  `{ decision: "APPROVE" | "REJECT" | "REQUEST_RESUBMISSION", reasonCode?, notes? }`.
