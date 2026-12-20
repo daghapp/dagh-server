@@ -243,6 +243,34 @@ builds them so the scheme knowledge is not duplicated in the client.
 
 ## 5. Endpoint reference
 
+Every route is mounted under `/community` (`src/server.ts`). All user and admin
+routes require `Authorization: Bearer <access token>`; the only public one is
+the OAuth callback.
+
+| Method | Path | Auth | Purpose | Details |
+| --- | --- | --- | --- | --- |
+| `GET` | `/videos` | Bearer | Paginated feed cards, gated by one access snapshot | [5.1](#51-feed) |
+| `GET` | `/videos/:videoId` | Bearer | One card with the same access decision | [5.2](#52-single-video) |
+| `GET` | `/my-unlocks` | Bearer | Channel access + per-video analytics on launch | [5.3](#53-my-unlocks-rehydrate-on-launch) |
+| `POST` | `/videos/:videoId/interact` | Bearer | Append-only analytics event | [5.4](#54-log-an-interaction) |
+| `POST` | `/videos/:videoId/unlock` | Bearer | Report/confirm the current verdict; `403` if not subscribed | [5.5](#55-unlock-confirmreport-a-decision) |
+| `POST` | `/videos/:videoId/subscribe-intent` | Bearer | Record intent, return Google + channel links | [5.6](#56-subscribe-intent-the-subscribe-to-unlock-button) |
+| `POST` | `/youtube/verify` | Bearer | Explicit re-check without a consent screen | [5.10](#510-explicit-re-check-i-have-subscribed-connect-again) |
+| `GET` | `/youtube/status/:videoId` | Bearer | Access snapshot + per-card analytics | [5.9](#59-status-for-one-card-poll) |
+| `GET` | `/youtube/start/:videoId` | Bearer | Legacy OAuth start (no intent event) | [5.7](#57-start-verification-legacy--re-run) |
+| `GET` | `/youtube/callback` | Public | Google redirect target; commits the verdict | [5.8](#58-oauth-callback-public) |
+| `GET` | `/videos/:videoId/analytics` | Admin | Interaction and YouTube counters | [11](#11-admin-endpoints) |
+| `POST` | `/admin/videos` | Admin | Create a card | [11](#11-admin-endpoints) |
+| `PUT` | `/admin/videos/:videoId` | Admin | Edit a card | [11](#11-admin-endpoints) |
+| `DELETE` | `/admin/videos/:videoId` | Admin | Soft-delete (unpublish) | [11](#11-admin-endpoints) |
+| `POST` | `/admin/sync-youtube` | Admin | Pull latest uploads and counters | [11](#11-admin-endpoints) |
+| `GET` | `/admin/youtube-grants` | Admin | List channel access records | [11](#11-admin-endpoints) |
+| `POST` | `/admin/youtube-grants/:userId/revoke` | Admin | Manually revoke a user's access | [11](#11-admin-endpoints) |
+| `POST` | `/admin/youtube-grants/re-encrypt` | Admin | Re-seal legacy refresh tokens | [11](#11-admin-endpoints) |
+
+Session bootstrap is outside this router: `POST /auth/login` and
+`POST /auth/refresh-token` return `user.communityAccess` with the same snapshot.
+
 ### 5.1 Feed
 
 ```http
@@ -720,20 +748,140 @@ The platform comes from `X-Client-Platform` (body `platform`, then
 All require a Bearer admin token with `SETTINGS.FULL` permission. Not needed for
 the normal app; included for the console.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/community/videos/:videoId/analytics` | Interaction counts, conversion rate, watch-time, YouTube counters. |
-| `POST` | `/community/admin/videos` | Create a card. `409 DUPLICATE_VIDEO_ID` on repeat. |
-| `PUT` | `/community/admin/videos/:videoId` | Edit a card (title, description, teaser, preview bounds, `isPublished`). |
-| `DELETE` | `/community/admin/videos/:videoId` | Soft-delete: sets `isPublished=false` (data kept). |
-| `POST` | `/community/admin/sync-youtube` | Pull latest uploads; refreshes counters on existing cards. Body `{ channelId?, handle?, maxResults? (1–20) }`. Redis cooldown applies. |
-| `GET` | `/community/admin/youtube-grants` | List grants. Query `status=active\|revoked\|all`, `page`, `limit` (≤100), `q`. |
-| `POST` | `/community/admin/youtube-grants/:userId/revoke` | Manually close a grant (reason `MANUAL`) and delete that user's per-video rows. |
-| `POST` | `/community/admin/youtube-grants/re-encrypt` | Idempotent backfill that seals any plaintext refresh token. |
+### 11.1 Analytics for one video
 
-`sync-youtube` summary: `{ channelId, fetched, created, updated, alreadyPresent,
-syncedAt, cached }`. `alreadyPresent` is a deprecated alias of `updated`.
-Existing cards keep admin-edited content and soft-delete; only counters refresh.
+```http
+GET /community/videos/:videoId/analytics
+```
+
+`:videoId` is the internal card UUID (not the YouTube id). Response `data`:
+
+| Field | Meaning |
+| --- | --- |
+| `videoId`, `title` | The card. |
+| `interactions` | Counts keyed by `SUBSCRIBE_INTENT`, `PREVIEW_CLIP`, `WATCH_FULL_VIDEO`, `UNLOCK`. |
+| `totalUnlocks` | Per-video unlock rows (analytics attribution). |
+| `youtube` | `{ viewCount, likeCount, statsSyncedAt }` from the last channel sync. |
+| `conversionRate` | `totalUnlocks / SUBSCRIBE_INTENT` (`0` when there were no intents). |
+| `totalWatchTimeMs`, `avgWatchTimeMs` | Sum/average of client-reported `durationMs`; `null` when none was reported. |
+
+Errors: `404` unknown card, `403` non-admin.
+
+### 11.2 Create a card
+
+```http
+POST /community/admin/videos
+```
+
+```json
+{
+  "title": "string",
+  "description": "string",
+  "teaserUrl": "https://www.youtube.com/embed/ID?start=0&end=30",
+  "thumbnailUrl": "string",
+  "youtubeVideoId": "string",
+  "previewStartSeconds": 0,
+  "previewDurationSeconds": 30,
+  "isPublished": true,
+  "viewCount": 0,
+  "likeCount": 0
+}
+```
+
+`teaserUrl` must be the **clipped** preview, never the full-length video.
+Returns `201` with the created card. `409 DUPLICATE_VIDEO_ID` when the YouTube id
+already exists; `422` for other rejected input.
+
+### 11.3 Update a card
+
+```http
+PUT /community/admin/videos/:videoId
+```
+
+Accepts any subset of `title`, `description`, `teaserUrl`, `thumbnailUrl`,
+`previewStartSeconds`, `previewDurationSeconds`, `isPublished`. Returns `200`
+with the updated card, or `404 VIDEO_NOT_FOUND`.
+
+### 11.4 Unpublish a card
+
+```http
+DELETE /community/admin/videos/:videoId
+```
+
+Soft delete: sets `isPublished = false`. The card, its interactions and unlock
+rows are kept. Returns `200` with `data: null`; `404` if unknown.
+
+### 11.5 Sync the YouTube channel
+
+```http
+POST /community/admin/sync-youtube
+```
+
+Body (all optional): `{ channelId?, handle?, maxResults? }` with `maxResults`
+1–20. Defaults come from `YOUTUBE_CHANNEL_ID` / `YOUTUBE_CHANNEL_HANDLE`.
+
+Response `data`:
+
+```json
+{
+  "channelId": "UC...",
+  "fetched": 6,
+  "created": 2,
+  "updated": 4,
+  "alreadyPresent": 4,
+  "syncedAt": "2026-11-02T09:14:00.000Z",
+  "cached": false
+}
+```
+
+`alreadyPresent` is a deprecated alias of `updated`. Existing cards keep their
+admin-edited content and soft-delete; only the YouTube counters refresh. A
+Redis-backed cooldown (`YOUTUBE_SYNC_COOLDOWN_MS`, default 1 hour) makes repeat
+calls return the cached summary (`cached: true`) without spending quota.
+
+Errors: `400` invalid body, `502` YouTube API error, `503` YouTube API key or
+channel not configured.
+
+### 11.6 List channel access records
+
+```http
+GET /community/admin/youtube-grants?status=active&page=1&limit=25&q=user
+```
+
+| Query | Values | Default |
+| --- | --- | --- |
+| `status` | `active` (SUBSCRIBED with a live lease), `revoked`, `all` | `active` |
+| `page` | int | `1` |
+| `limit` | int, max `100` | `25` |
+| `q` | case-insensitive email/name match | — |
+
+Paginated `data`. Each row exposes `status`, `accessVersion`, `verifiedAt`,
+`accessExpiresAt`, `revokedAt`, `revokedReason`, `googleSubject`, `googleEmail`,
+`grantedScopes`, `hasRefreshToken`, `tokenEncrypted`, `unverifiable` and
+`dueForRecheck`. Refresh tokens themselves are never returned.
+`meta.summary` aggregates `active`, `revoked`, `unverifiable`, `unencrypted`,
+`due` and `checkFailed`.
+
+### 11.7 Manually revoke a user's access
+
+```http
+POST /community/admin/youtube-grants/:userId/revoke
+```
+
+Closes the record without asking YouTube (reason `MANUAL`), bumps
+`accessVersion`, emits the access-change event and deletes that user's per-video
+unlock rows. Returns `{ userId, revoked: true }`; `404` when the user has no
+active record. Recoverable: a later OAuth connection revives the same row.
+
+### 11.8 Re-seal legacy refresh tokens
+
+```http
+POST /community/admin/youtube-grants/re-encrypt
+```
+
+Idempotent backfill that encrypts any refresh token still stored in plaintext.
+Returns a summary (`scanned`, `sealed`, …). Normally a no-op, since new writes
+and successful re-checks already seal the token.
 
 ---
 
