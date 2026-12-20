@@ -11,6 +11,10 @@ in `src/routes/community.routes.ts`, `src/modules/community/`,
 > [`youtube-video-feed-setup.md`](./youtube-video-feed-setup.md). This document is
 > the **wire contract**: endpoints, payload shapes, fields, error codes and the
 > access rules.
+>
+> For the wider Module 3 integration (membership, card vault, posts, property,
+> webinars, events), see
+> [`frontend-module3-guide.md`](./frontend-module3-guide.md).
 
 ---
 

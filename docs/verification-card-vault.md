@@ -4,6 +4,9 @@ Reusable identification cards, immutable gender confirmation and the manual
 review audit trail. This document covers the backend contract added in
 `20261220090000_verification_card_vault`.
 
+> App-side integration (screen states, membership CTA, gender-lock UX) is
+> summarized in [`frontend-module3-guide.md`](./frontend-module3-guide.md).
+
 ## Concepts
 
 | Table | Purpose |

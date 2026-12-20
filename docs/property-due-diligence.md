@@ -1,5 +1,8 @@
 # Property Due Diligence Workflow
 
+> Frontend screen states and the rest of the Module 3 surfaces are summarized in
+> [`frontend-module3-guide.md`](./frontend-module3-guide.md).
+
 Structured title / site-plan search requests for property listings. This covers
 the app-side workflow: a verified member submits a request, an admin assigns a
 vetted lawyer, the lawyer's GELIS result is recorded, and the listing's

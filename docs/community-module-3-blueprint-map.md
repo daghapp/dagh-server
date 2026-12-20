@@ -338,6 +338,7 @@ The internal pieces are built. What remains falls into two buckets.
 
 ## Related docs
 
+- [`frontend-module3-guide.md`](./frontend-module3-guide.md) — consolidated frontend integration guide for every Module 3 surface.
 - [`community-api.md`](./community-api.md) — the `/community` YouTube feed API.
 - [`verification-card-vault.md`](./verification-card-vault.md) — reusable ID cards, membership gate and gender lock.
 - [`property-due-diligence.md`](./property-due-diligence.md) — title search requests, lawyer assignment and GELIS outcome recording.
