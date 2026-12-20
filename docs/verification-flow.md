@@ -556,15 +556,20 @@ User endpoints (Bearer):
   the same user are reused, another account's match is flagged
   `FLAGGED_DUPLICATE`.
 - `GET /verification/cards/me` — the caller's linked cards and contexts.
+- `GET /verification/cards/membership` — `{ canPublish, identityStatus, card,
+  reason }`, the same decision the write gate makes; use it to choose between
+  "verified", "pending review", "expired" and "reconnect" UI.
 - `POST /verification/cards/{cardId}/link` — reuse an owned card in another
   context (`dating`, `profile`, `membership`).
 - `POST /verification/cards/{cardId}/gender/confirm` — confirm and permanently
   lock gender against the card.
 
-Once gender is confirmed it cannot be changed by `PATCH /profile` or the dating
-profile endpoints: they return `409 GENDER_LOCKED` with the locked value. The
-database enforces the same rule with triggers. A mismatch found during review is
-handled by rejecting or requesting resubmission, never by editing the field.
+Publishing and transaction routes accept either the legacy approved identity
+verification or an approved, unexpired vault card. Once gender is confirmed it
+cannot be changed by `PATCH /profile` or the dating profile endpoints: they
+return `409 GENDER_LOCKED` with the locked value. The database enforces the same
+rule with triggers. A mismatch found during review is handled by rejecting or
+requesting resubmission, never by editing the field.
 
 Admin endpoints (`IDENTITY.VIEW` / `IDENTITY.REVIEW`):
 

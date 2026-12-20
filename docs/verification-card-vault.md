@@ -59,6 +59,28 @@ Mounted at `/verification/cards`, Bearer auth.
 | `GET` | `/me` | — | The caller's linked cards and contexts. |
 | `POST` | `/:cardId/link` | `context` | Reuses a card the caller already owns in another module. |
 | `POST` | `/:cardId/gender/confirm` | `gender` | Confirms and locks. Idempotent for the same value; `409` for a different one. |
+| `GET` | `/membership` | — | `{ canPublish, identityStatus, card, reason }` — the same decision `requireVerified` makes. |
+
+## Membership gate
+
+Publishing and transaction routes use `requireVerified`, which now accepts
+either an `APPROVED` identity verification or an `APPROVED`, unexpired vault
+card. The failure body carries the reason so the app can choose the next screen:
+
+```json
+{
+  "code": "VERIFICATION_REQUIRED",
+  "message": "Identity verification required",
+  "action": "post",
+  "status": "PENDING_REVIEW",
+  "reason": "CARD_PENDING",
+  "card": { "cardCode": "CRD-000124", "status": "PENDING_REVIEW", "...": "..." }
+}
+```
+
+`reason` is one of `NO_IDENTITY`, `NOT_APPROVED`, `CARD_PENDING`,
+`CARD_EXPIRED`, `CARD_REVOKED` or `VERIFIED`. Reads stay open; only writes and
+transactions are gated.
 
 ## Admin endpoints
 

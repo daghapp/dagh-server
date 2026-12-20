@@ -46,6 +46,22 @@ router.post("/", protectedRoute, validate(submitCardSchema), c.submit.bind(c));
  *     security:
  *       - bearerAuth: []
  */
+/**
+ * @swagger
+ * /verification/cards/membership:
+ *   get:
+ *     summary: Membership verification status for the calling user
+ *     description: >
+ *       Reports whether the user may publish or transact (canPublish) from either
+ *       an approved identity verification or an approved, unexpired vault card.
+ *       `reason` distinguishes no identity, pending review, expired, revoked and
+ *       verified so the app can show the right next action.
+ *     tags: [Verification Vault]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.get("/membership", protectedRoute, c.membership.bind(c));
+
 router.get("/me", protectedRoute, c.listMine.bind(c));
 
 /**

@@ -3,6 +3,7 @@ import { created, fail, ok, paginated } from "../../helpers/response.js";
 import { loadAdminRole, hasPermissionKey, PERMISSIONS } from "../../middleware/permissions.js";
 import { VerificationCardStatus } from "../../../generated/prisma/client.js";
 import * as svc from "./verification-vault.service.js";
+import { getMembershipStatus } from "../../services/membership-access.service.js";
 import type {
   SubmitCardBody,
   DecideCardBody,
@@ -50,6 +51,19 @@ export class VerificationVaultController {
       );
     } catch (error) {
       return handleError(res, error, "Failed to submit verification card");
+    }
+  }
+
+  // ── GET /verification/cards/membership ────────────────────────────────────
+  // What the frontend needs to decide whether to show "verified member" or a
+  // verification CTA, without duplicating the gate's rules.
+  async membership(req: Request, res: Response) {
+    const userId = req.user?.id as string;
+    try {
+      const status = await getMembershipStatus(userId);
+      return ok(res, status);
+    } catch (error) {
+      return handleError(res, error, "Failed to resolve membership status");
     }
   }
 
