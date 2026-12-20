@@ -6,6 +6,44 @@ import {
 } from "../../../generated/prisma/client.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 
+export const SEARCH_REQUEST_STATUSES = [
+  "SUBMITTED",
+  "UNDER_REVIEW",
+  "LAWYER_ASSIGNED",
+  "GELIS_REQUESTED",
+  "GELIS_CLEAR",
+  "ENCUMBRANCE_FOUND",
+  "REJECTED",
+  "COMPLETED",
+] as const;
+export type SearchRequestStatus = (typeof SEARCH_REQUEST_STATUSES)[number];
+
+// PENDING is the legacy default on rows created before the workflow existed.
+function normalizeStatus(status: string): SearchRequestStatus {
+  return (status === "PENDING" ? "SUBMITTED" : status) as SearchRequestStatus;
+}
+
+const ALLOWED_TRANSITIONS: Record<SearchRequestStatus, SearchRequestStatus[]> = {
+  SUBMITTED: ["UNDER_REVIEW", "LAWYER_ASSIGNED", "REJECTED"],
+  UNDER_REVIEW: ["LAWYER_ASSIGNED", "REJECTED"],
+  LAWYER_ASSIGNED: ["GELIS_REQUESTED", "REJECTED"],
+  GELIS_REQUESTED: ["GELIS_CLEAR", "ENCUMBRANCE_FOUND", "REJECTED"],
+  GELIS_CLEAR: ["COMPLETED"],
+  ENCUMBRANCE_FOUND: ["COMPLETED", "REJECTED"],
+  REJECTED: ["SUBMITTED"],
+  COMPLETED: [],
+};
+
+const TERMINAL_STATUSES = new Set<SearchRequestStatus>(["COMPLETED", "REJECTED"]);
+
+export function assertTransition(from: string, to: string): void {
+  const current = normalizeStatus(from);
+  const next = normalizeStatus(to);
+  if (!ALLOWED_TRANSITIONS[current]?.includes(next)) {
+    throw new Error(`Cannot move a search request from ${current} to ${next}`);
+  }
+}
+
 export async function createListing(ownerId: string, data: any) {
   // Rent Act, 1963 (Act 220): a residential landlord may not take more than the
   // statutory advance. Rejecting an over-cap figure here means a listing cannot
@@ -84,11 +122,50 @@ export async function listListings(
   return { rows, total };
 }
 
+/**
+ * The badges the app can render without inferring them: owner identity, site
+ * plan/coordinates, GELIS clearance and lawyer review. Derived from what the
+ * record actually holds rather than from a client-side guess.
+ */
+export function verificationStates(listing: {
+  landlordIdVerified: boolean;
+  ghanaPostGps: string | null;
+  parcelGeoJson: unknown;
+  badge: string | null;
+  searchRequests?: Array<{ status: string; encumbranceFound: boolean | null }>;
+}) {
+  const latest = listing.searchRequests?.[0];
+  const latestStatus = latest ? normalizeStatus(latest.status) : null;
+  const gelisClear =
+    listing.badge === BT.GELIS_CONFIRMED || latestStatus === "GELIS_CLEAR" || false;
+  const encumbranceFound =
+    latest?.encumbranceFound === true || latestStatus === "ENCUMBRANCE_FOUND";
+
+  return {
+    ownerIdVerified: listing.landlordIdVerified,
+    sitePlanAndCoordinatesChecked: Boolean(listing.ghanaPostGps) && listing.parcelGeoJson != null,
+    gelisSearchStatus: latestStatus,
+    gelisSearchClear: gelisClear && !encumbranceFound,
+    encumbranceFound,
+    lawyerReviewed: listing.badge === BT.LAWYER_REVIEWED,
+    badge: listing.badge,
+  };
+}
+
 export async function getListing(id: string) {
-  return prisma.propertyListing.findUnique({
+  const row = await prisma.propertyListing.findUnique({
     where: { id },
-    include: { owner: { select: { id: true, fullName: true } } },
+    include: {
+      owner: { select: { id: true, fullName: true } },
+      searchRequests: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { id: true, status: true, resultRef: true, encumbranceFound: true },
+      },
+    },
   });
+  if (!row) return null;
+  return { ...row, verificationStates: verificationStates(row) };
 }
 
 export async function adminQueue(status = "PENDING_VERIFICATION", limit = 50, offset = 0) {
@@ -170,36 +247,206 @@ export async function issueBadge(id: string, adminId: string, badge: string) {
   return updated;
 }
 
+const searchRequestInclude = {
+  listing: { select: { id: true, title: true, region: true, badge: true, status: true } },
+  assignedLawyer: { select: { id: true, fullName: true, email: true } },
+} as const;
+
 export async function createSearchRequest(
   requesterId: string,
   data: { listingId?: string; query: string; searchType: string },
 ) {
+  if (data.listingId) {
+    const listing = await prisma.propertyListing.findUnique({
+      where: { id: data.listingId },
+      select: { ownerId: true, status: true },
+    });
+    // A member may run due diligence on their own listing or on a published
+    // one, but must not learn about another user's draft by id.
+    if (!listing || (listing.ownerId !== requesterId && listing.status !== LS.VERIFIED)) {
+      throw new Error("Listing not found");
+    }
+  }
+
   return prisma.listingSearchRequest.create({
     data: {
       requesterId,
       listingId: data.listingId ?? null,
       query: data.query,
       searchType: data.searchType,
-      status: "PENDING",
+      status: "SUBMITTED",
     },
+    include: searchRequestInclude,
   });
 }
 
-export async function listSearchRequests(limit = 50, offset = 0) {
+export async function listMySearchRequests(userId: string, limit = 20, offset = 0) {
+  const where = { requesterId: userId };
   const [rows, total] = await Promise.all([
     prisma.listingSearchRequest.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       take: limit,
       skip: offset,
+      include: searchRequestInclude,
     }),
-    prisma.listingSearchRequest.count(),
+    prisma.listingSearchRequest.count({ where }),
   ]);
   return { rows, total };
 }
 
-export async function updateSearchRequest(id: string, status: string, resultRef?: string) {
-  return prisma.listingSearchRequest.update({
-    where: { id },
-    data: { status, resultRef: resultRef ?? null },
+export async function getMySearchRequest(userId: string, id: string) {
+  return prisma.listingSearchRequest.findFirst({
+    where: { id, requesterId: userId },
+    include: searchRequestInclude,
   });
+}
+
+export async function adminListSearchRequests(options: {
+  status?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const limit = Math.min(100, Math.max(1, options.limit ?? 50));
+  const offset = Math.max(0, options.offset ?? 0);
+  const q = options.q?.trim();
+  const where = {
+    ...(options.status && options.status !== "ALL"
+      ? {
+          status:
+            options.status === "SUBMITTED" ? { in: ["SUBMITTED", "PENDING"] } : options.status,
+        }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { query: { contains: q, mode: "insensitive" as const } },
+            { resultRef: { contains: q, mode: "insensitive" as const } },
+            { requester: { email: { contains: q, mode: "insensitive" as const } } },
+            { requester: { fullName: { contains: q, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.listingSearchRequest.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      include: {
+        ...searchRequestInclude,
+        requester: { select: { id: true, fullName: true, email: true } },
+      },
+    }),
+    prisma.listingSearchRequest.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+export async function adminGetSearchRequest(id: string) {
+  return prisma.listingSearchRequest.findUnique({
+    where: { id },
+    include: {
+      ...searchRequestInclude,
+      requester: { select: { id: true, fullName: true, email: true } },
+    },
+  });
+}
+
+export async function assignSearchLawyer(id: string, adminId: string, lawyerId: string) {
+  const [request, lawyer] = await Promise.all([
+    prisma.listingSearchRequest.findUnique({ where: { id } }),
+    prisma.user.findUnique({ where: { id: lawyerId }, select: { id: true, fullName: true } }),
+  ]);
+  if (!request) throw new Error("Search request not found");
+  if (!lawyer) throw new Error("Lawyer user not found");
+
+  const current = normalizeStatus(request.status);
+  if (!["SUBMITTED", "UNDER_REVIEW", "LAWYER_ASSIGNED"].includes(current)) {
+    throw new Error(`Cannot assign a lawyer to a ${current} request`);
+  }
+
+  const updated = await prisma.listingSearchRequest.update({
+    where: { id },
+    data: { assignedLawyerId: lawyerId, assignedAt: new Date(), status: "LAWYER_ASSIGNED" },
+    include: searchRequestInclude,
+  });
+
+  await logAdminActivity({
+    actorId: adminId,
+    entityType: AdminEntityType.LISTING,
+    entityId: id,
+    action: "SEARCH_LAWYER_ASSIGNED",
+    note: lawyer.fullName ?? lawyerId,
+    metadata: { lawyerId, previousStatus: current },
+  });
+  return updated;
+}
+
+export interface SearchRequestUpdate {
+  status: string;
+  resultRef?: string | null;
+  resultSummary?: string | null;
+  encumbranceFound?: boolean | null;
+}
+
+export async function updateSearchRequest(id: string, adminId: string, input: SearchRequestUpdate) {
+  const request = await prisma.listingSearchRequest.findUnique({ where: { id } });
+  if (!request) throw new Error("Search request not found");
+
+  const previous = normalizeStatus(request.status);
+  assertTransition(previous, input.status);
+  const next = normalizeStatus(input.status);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.listingSearchRequest.update({
+      where: { id },
+      data: {
+        status: next,
+        ...(input.resultRef !== undefined ? { resultRef: input.resultRef } : {}),
+        ...(input.resultSummary !== undefined ? { resultSummary: input.resultSummary } : {}),
+        ...(input.encumbranceFound !== undefined
+          ? { encumbranceFound: input.encumbranceFound }
+          : {}),
+        ...(TERMINAL_STATUSES.has(next) ? { completedAt: new Date() } : {}),
+      },
+      include: searchRequestInclude,
+    });
+
+    // A clear GELIS search is the event the badge represents. Issue it only
+    // when the listing has no badge yet, so a later search cannot overwrite an
+    // admin's LAWYER_REVIEWED or DATE_STAMPED decision.
+    if (next === "GELIS_CLEAR" && request.listingId) {
+      const listing = await tx.propertyListing.findUnique({
+        where: { id: request.listingId },
+        select: { badge: true },
+      });
+      if (listing && listing.badge === null) {
+        await tx.propertyListing.update({
+          where: { id: request.listingId },
+          data: { badge: BT.GELIS_CONFIRMED, badgeIssuedAt: new Date() },
+        });
+      }
+    }
+
+    return row;
+  });
+
+  await logAdminActivity({
+    actorId: adminId,
+    entityType: AdminEntityType.LISTING,
+    entityId: id,
+    action: `SEARCH_REQUEST_${next}`,
+    note: input.resultSummary ?? input.resultRef ?? undefined,
+    metadata: {
+      previousStatus: previous,
+      status: next,
+      resultRef: input.resultRef ?? null,
+      encumbranceFound: input.encumbranceFound ?? null,
+    },
+  });
+  return updated;
 }

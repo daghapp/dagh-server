@@ -99,17 +99,66 @@ export class ListingsController {
       return fail(res, 400, e?.message ?? "Failed");
     }
   }
+  async listMySearchRequests(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const limit = Number(req.query.limit ?? 20);
+    const offset = Number(req.query.offset ?? 0);
+    const data = await svc.listMySearchRequests(userId, limit, offset);
+    return ok(res, data);
+  }
+
+  async getMySearchRequest(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const row = await svc.getMySearchRequest(userId, req.params.id as string);
+    if (!row) return fail(res, 404, "Search request not found");
+    return ok(res, row);
+  }
+
   async listSearchRequests(req: Request, res: Response) {
     const limit = Number(req.query.limit ?? 50);
     const offset = Number(req.query.offset ?? 0);
-    const data = await svc.listSearchRequests(limit, offset);
+    const data = await svc.adminListSearchRequests({
+      status: req.query.status as string | undefined,
+      q: req.query.q as string | undefined,
+      limit,
+      offset,
+    });
     return ok(res, data);
   }
+
+  async getSearchRequest(req: Request, res: Response) {
+    const row = await svc.adminGetSearchRequest(req.params.id as string);
+    if (!row) return fail(res, 404, "Search request not found");
+    return ok(res, row);
+  }
+
+  async assignSearchLawyer(req: Request, res: Response) {
+    const adminId = req.user?.id;
+    if (!adminId) return fail(res, 401, "Unauthorized");
+    const { lawyerId } = req.body ?? {};
+    if (!lawyerId) return fail(res, 400, "lawyerId required");
+    try {
+      const row = await svc.assignSearchLawyer(req.params.id as string, adminId, lawyerId);
+      return ok(res, row, "Lawyer assigned");
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
   async updateSearchRequest(req: Request, res: Response) {
-    const { status, resultRef } = req.body ?? {};
+    const adminId = req.user?.id;
+    if (!adminId) return fail(res, 401, "Unauthorized");
+    const { status, resultRef, resultSummary, encumbranceFound } = req.body ?? {};
     if (!status) return fail(res, 400, "status required");
     try {
-      const row = await svc.updateSearchRequest(req.params.id as string, status, resultRef);
+      const row = await svc.updateSearchRequest(req.params.id as string, adminId, {
+        status,
+        resultRef,
+        resultSummary,
+        encumbranceFound,
+      });
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");

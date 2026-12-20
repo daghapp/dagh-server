@@ -67,7 +67,8 @@ model User {
   forumThreads            ForumThread[]
   comments                Comment[]
   propertyListings        PropertyListing[]
-  listingSearchRequests   ListingSearchRequest[]
+  listingSearchRequests   ListingSearchRequest[] @relation("ListingSearchRequester")
+  assignedListingSearches ListingSearchRequest[] @relation("ListingSearchLawyer")
   campaigns               Campaign[]
   contributions           Contribution[]
   hostedWebinars          Webinar[] @relation("HostedWebinars")
@@ -2087,19 +2088,35 @@ model PropertyListing {
   @@map("property_listings")
 }
 
+/// A title / site-plan due-diligence request. Lifecycle:
+/// SUBMITTED → UNDER_REVIEW → LAWYER_ASSIGNED → GELIS_REQUESTED →
+/// GELIS_CLEAR | ENCUMBRANCE_FOUND → COMPLETED, or REJECTED at any point.
+/// Legacy rows defaulted to PENDING, which reads as SUBMITTED.
 model ListingSearchRequest {
-  id          String           @id @default(uuid())
-  requesterId String
-  listingId   String?
-  query       String
-  searchType  String
-  status      String           @default("PENDING")
-  resultRef   String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  requester   User             @relation(fields: [requesterId], references: [id], onDelete: Cascade)
-  listing     PropertyListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  id               String           @id @default(uuid())
+  requesterId      String
+  listingId        String?
+  query            String
+  searchType       String
+  status           String           @default("SUBMITTED")
+  resultRef        String?
+  /// Vetted property lawyer handling the Lands Commission search.
+  assignedLawyerId String?
+  assignedAt       DateTime?
+  resultSummary    String?
+  /// True when the GELIS result reported an encumbrance or dispute.
+  encumbranceFound Boolean?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  requester      User             @relation("ListingSearchRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  assignedLawyer User?            @relation("ListingSearchLawyer", fields: [assignedLawyerId], references: [id], onDelete: SetNull)
+  listing        PropertyListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
   @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+  @@index([assignedLawyerId, status])
   @@map("listing_search_requests")
 }
 

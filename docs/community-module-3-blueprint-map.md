@@ -25,15 +25,15 @@ UI that assumes the full behaviour.
 
 | Blueprint pillar | Status |
 | --- | --- |
-| Identity-verified membership gating | **Implemented** |
-| AI pre-publish moderation | **Partial** (OpenAI Moderation when keyed, heuristic fallback) |
+| Identity-verified membership gating | **Implemented** (identity pipeline or reusable card vault) |
+| AI pre-publish moderation | **Partial** (OpenAI Moderation when keyed, plus statutory-context routing) |
 | Comments & engagement | **Implemented** |
 | Educational/legal guide library | **Implemented** (content still to be authored) |
 | Daily AI news brief | **Implemented** (AI optional) |
 | Property/land marketplace | **Partial** |
 | Rent Act compliance tooling | **Partial** (fields + cap check) |
-| GELIS / Lands Commission title search | **Partial** (workflow only, no integration) |
-| Verification badges | **Implemented** (manual issuance) |
+| GELIS / Lands Commission title search | **Partial** (state machine, lawyer assignment and result recording; no external integration) |
+| Verification badges | **Implemented** (manual issuance, plus `GELIS_CONFIRMED` on a clear search) |
 | Crowdfunding campaigns | **Partial** (categories added; Hubtel only) |
 | Webinar hosting & ticketing | **Implemented** |
 | Webinar Q&A / polls | **Implemented** |
@@ -55,24 +55,29 @@ UI that assumes the full behaviour.
 | Member comments/engagement on posts | **Implemented** | `Comment` model; `/threads/:id/comments` |
 
 **The gate.** `requireVerified` returns `403 { code: "VERIFICATION_REQUIRED",
-action, status }` unless the caller's `IdentityVerification.status ===
-"APPROVED"`. It currently guards:
+action, status, reason, card }` unless the caller has either an
+`IdentityVerification.status === "APPROVED"` or an `APPROVED`, unexpired card in
+the verification vault. `GET /verification/cards/membership` returns the same
+decision for the UI. It currently guards:
 
 - forum thread + comment creation (`post`)
 - free-form content posts (`post`) — `POST /content/posts`
-- property listing create/submit/verify-request (`list`)
+- property listing create/submit/verify-request/title-search (`list`,
+  `title-search`)
 - crowdfunding campaign create/publish (`fundraise`)
 - webinar creation (`host`)
+- provider review creation (`review`)
 
 Reads are not gated: `GET /forums`, `/listings`, `/campaigns`, `/webinars`,
 `/briefs`.
 
-**The AI gap.** `screenContent()` now calls OpenAI's moderation endpoint when
+**The AI gap.** `screenContent()` calls OpenAI's moderation endpoint when
 `OPENAI_API_KEY` is set, and falls back to a local keyword heuristic on any
-failure (no key, timeout, provider error). It does **not** cross-reference
-Ghanaian statutes as the blueprint describes — that context is not sent to the
-provider. New posts default to `PENDING` and wait for admin action regardless of
-score, so the queue stays authoritative.
+failure. A second deterministic layer (`legal-context.ts`) labels posts that
+invoke Ghanaian statutes (Land Act 1036, Rent Act 220, Data Protection Act 843,
+citizenship, business registration) and routes assertive legal claims to
+`/admin/moderation/legal-context` for a human check. The provider is still not
+sent statutory text, so this is routing, not automated legal fact-checking.
 
 ---
 
@@ -107,20 +112,29 @@ guarantee is not enforced anywhere in code.
 | No-escrow (discovery only, no payments) | **Implemented by omission** | Listings have no payment/escrow endpoints |
 | Rent Act displays (6-month cap, tenancy template, meter separation, landlord ID proof) | **Partial** | Fields on `PropertyListing` + over-cap rejection in `listings.service.ts`; no automatic verification |
 | Ghana Post GPS + GIS polygon / site plan | **Partial** | `ghanaPostGps`, `parcelGeoJson`, `latitude`, `longitude`, `address`, `documents[]`; no polygon UI yet |
-| GELIS / Lands Commission search | **Partial** | `ListingSearchRequest` queue + `gelisRef` field; **no external GELIS integration** |
-| Vetted lawyers | **Partial** | `lawyerId` column only; no lawyer model or workflow |
-| Verification badges | **Implemented** (manual) | `BadgeType` (`VERIFIED_DATE_STAMPED`, `GELIS_CONFIRMED`, `LAWYER_REVIEWED`); admin `issueBadge` |
+| GELIS / Lands Commission search | **Partial** | `ListingSearchRequest` state machine (`SUBMITTED` → … → `GELIS_CLEAR`/`ENCUMBRANCE_FOUND` → `COMPLETED`), lawyer assignment and result recording; **no external GELIS integration** |
+| Vetted lawyers | **Partial** | `assignedLawyerId` on a search request plus the existing provider directory; no lawyer-specific role or licence check |
+| Verification badges | **Implemented** (manual + search-driven) | `BadgeType` (`VERIFIED_DATE_STAMPED`, `GELIS_CONFIRMED`, `LAWYER_REVIEWED`); admin `issueBadge`, and `GELIS_CONFIRMED` is issued on a clear recorded search |
 
 **What exists.** Members can create a listing (`title`, `description`,
 `priceGhs`, `region`, optional `district`, `address`, `lat/lng`, `images`,
 `documents`), submit it for verification, and request verification. Admins
 review the queue (`PENDING_VERIFICATION` → `VERIFIED`/`REJECTED`) and can stamp a
-badge. Search requests are stored (`query`, `searchType`, `status`,
-`resultRef`) and an admin can update them.
+badge.
 
-**What does not.** There is no GELIS/Lands Commission call, no parcel polygon
-UI, and no `GELIS_CONFIRMED` badge produced by an actual search — a badge is
-whatever an admin sets. The Rent Act fields now exist and an advance above the
+Title due diligence is now a real workflow. A verified member submits a search
+request (`POST /listings/search-requests`), reads their own requests
+(`GET /listings/search-requests[/:id]`), and an admin works it through
+`/admin/listings/search-requests`: assign a lawyer, record the GELIS reference
+and outcome, and close it. A clear search issues `GELIS_CONFIRMED` when the
+listing has no badge. `GET /listings/:id` returns a derived
+`verificationStates` object (owner ID, site plan + coordinates, GELIS status,
+encumbrance, lawyer review). See
+[`property-due-diligence.md`](./property-due-diligence.md).
+
+**What does not.** There is no GELIS/Lands Commission call and no parcel polygon
+UI. The GELIS reference and outcome are recorded by an admin or lawyer after the
+official search, not fetched. The Rent Act fields exist and an advance above the
 declared cap is rejected, but the values are self-reported: nothing verifies the
 meter separation or the landlord's ID.
 
@@ -177,14 +191,15 @@ webinars.
 moderated (`status: PENDING` by default).
 
 **Provider directory.** `GET /providers/nearby-hotels`,
-`/providers/nearby-rentals`, `/providers/:id` are read-only and require auth.
-Ratings come from stored columns (or Google Places for external ids); members
-cannot leave a review through the API.
+`/providers/nearby-rentals`, `/providers/:id` require auth. Ratings come from
+stored columns (or Google Places for external ids). Verified members can leave
+reviews through `POST /providers/:id/reviews`; the aggregates are recomputed.
 
-**Events.** There is no events table, no admin-exclusive event publishing, and
-no registration counter. Announcements (`Announcement`) and tour packages
-(`tour_packages`) are the closest existing primitives, but neither implements
-the blueprint's events hub.
+**Events.** `Event` / `EventRegistration` exist. Members can list and read
+events and register (`/events`, `/events/:id`, `/events/:id/register`); all
+create/update/publish routes live under `/admin/events` and require
+`CONTENT.MODERATE`, so members cannot publish flyers. Responses expose only a
+`registeredCount`, never registrant identities.
 
 ---
 
@@ -195,16 +210,17 @@ The internal pieces are built. What remains falls into two buckets.
 **Blocked on external credentials / integrations**
 
 1. **GELIS / Lands Commission integration.** The app-side workflow (structured
-   search request, status lifecycle, result reference, badge) exists, but there
-   is no call to GELIS. That needs API access/agreement from the Lands
-   Commission, and a lawful basis for sending member title documents.
+   search request, state machine, lawyer assignment, result reference, badge)
+   exists, but there is no call to GELIS. That needs API access/agreement from
+   the Lands Commission, and a lawful basis for sending member title documents.
 2. **Stripe/PayPal checkout.** `initiateContribution` still accepts only
    `HUBTEL_MOMO`; the payment service has no Stripe/PayPal checkout to call.
    The schema and webhook already model the providers, so this is a payment
    integration, not a crowdfunding change.
 3. **Real AI moderation quality.** OpenAI Moderation is wired behind
-   `OPENAI_API_KEY`; without a key the heuristic runs. Statute cross-referencing
-   is not sent to the provider.
+   `OPENAI_API_KEY`; without a key the heuristic runs. Statutory-context routing
+   exists locally, but statutory text is not sent to the provider for reasoning,
+   and a lawyer still has to make the final call.
 
 **Known gaps that are ours**
 
@@ -219,6 +235,8 @@ The internal pieces are built. What remains falls into two buckets.
 ## Related docs
 
 - [`community-api.md`](./community-api.md) — the `/community` YouTube feed API.
+- [`verification-card-vault.md`](./verification-card-vault.md) — reusable ID cards, membership gate and gender lock.
+- [`property-due-diligence.md`](./property-due-diligence.md) — title search requests, lawyer assignment and GELIS outcome recording.
 - [`youtube-video-feed-setup.md`](./youtube-video-feed-setup.md) — channel setup and app UX.
 - [`frontend-forums-comments-guide.md`](./frontend-forums-comments-guide.md) — forums and comments.
 - [`virtual-tour-guide.md`](./virtual-tour-guide.md) / [`frontend-tour-sites-guide.md`](./frontend-tour-sites-guide.md) — tours.
