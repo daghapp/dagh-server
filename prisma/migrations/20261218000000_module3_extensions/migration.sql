@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS "provider_reviews" (
 CREATE UNIQUE INDEX IF NOT EXISTS "provider_reviews_providerId_authorId_key" ON "provider_reviews"("providerId", "authorId");
 CREATE INDEX IF NOT EXISTS "provider_reviews_providerId_createdAt_idx" ON "provider_reviews"("providerId", "createdAt");
 DO $$ BEGIN
-  ALTER TABLE "provider_reviews" ADD CONSTRAINT "provider_reviews_providerId_fkey" FOREIGN KEY ("providerId") REFERENCES "providers"("provider_id") ON DELETE CASCADE ON UPDATE CASCADE;
+  ALTER TABLE "provider_reviews" ADD CONSTRAINT "provider_reviews_providerId_fkey" FOREIGN KEY ("providerId") REFERENCES "Provider"("provider_id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
   ALTER TABLE "provider_reviews" ADD CONSTRAINT "provider_reviews_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
