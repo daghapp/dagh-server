@@ -6,6 +6,8 @@ review audit trail. This document covers the backend contract added in
 
 > App-side integration (screen states, membership CTA, gender-lock UX) is
 > summarized in [`frontend-module3-guide.md`](./frontend-module3-guide.md).
+> For how this vault relates to the other verification mechanisms, see
+> [`verification-inventory.md`](./verification-inventory.md).
 
 ## Concepts
 

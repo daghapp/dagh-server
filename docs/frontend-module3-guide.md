@@ -8,6 +8,7 @@ Detailed contracts:
 
 - [`community-api.md`](./community-api.md) — the `/community` YouTube feed.
 - [`verification-card-vault.md`](./verification-card-vault.md) — ID cards, membership gate, gender lock.
+- [`verification-inventory.md`](./verification-inventory.md) — which verification each module uses and where it is enforced.
 - [`property-due-diligence.md`](./property-due-diligence.md) — title-search workflow.
 - [`frontend-forums-comments-guide.md`](./frontend-forums-comments-guide.md) — forums and comments.
 - [`community-module-3-blueprint-map.md`](./community-module-3-blueprint-map.md) — what is built vs still missing.

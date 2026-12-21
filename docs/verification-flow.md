@@ -3,6 +3,10 @@
 Everything a frontend needs to implement the **Identity Verification** flow
 (phone → face/liveness → documents → admin review) against the DAGH backend.
 
+> This covers one of several verification mechanisms. For which gate each module
+> uses (profile KYC, identity pipeline, card vault, YouTube channel access, age),
+> see [`verification-inventory.md`](./verification-inventory.md).
+
 Base URL (dev): `http://localhost:5000`
 Base URL (prod): `https://api.diasporansync.com`
 

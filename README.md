@@ -293,7 +293,9 @@ src/
 > endpoint with payloads and examples, `docs/admin-console-api.md` for the admin
 > console surface + frontend wiring patterns, `docs/admin-gateway-registration.md`
 > for the Admin Gateway registration flow, `docs/verification-flow.md` for
-> the identity-verification integration guide, `docs/call-integration-guide.md`
+> the identity-verification integration guide,
+> `docs/verification-inventory.md` for which verification each module uses,
+> `docs/call-integration-guide.md`
 > for the voice/video calling frontend integration guide,
 > `docs/payment-gateway-settings.md` for the Hubtel gateway settings console
 > (encrypted credentials, connection test, master switch) and

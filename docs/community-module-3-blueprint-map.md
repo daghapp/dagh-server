@@ -341,6 +341,7 @@ The internal pieces are built. What remains falls into two buckets.
 - [`frontend-module3-guide.md`](./frontend-module3-guide.md) — consolidated frontend integration guide for every Module 3 surface.
 - [`community-api.md`](./community-api.md) — the `/community` YouTube feed API.
 - [`verification-card-vault.md`](./verification-card-vault.md) — reusable ID cards, membership gate and gender lock.
+- [`verification-inventory.md`](./verification-inventory.md) — every verification mechanism mapped to the modules and gates that use it.
 - [`property-due-diligence.md`](./property-due-diligence.md) — title search requests, lawyer assignment and GELIS outcome recording.
 - [`youtube-video-feed-setup.md`](./youtube-video-feed-setup.md) — channel setup and app UX.
 - [`frontend-forums-comments-guide.md`](./frontend-forums-comments-guide.md) — forums and comments.

@@ -14,7 +14,9 @@ in `src/routes/community.routes.ts`, `src/modules/community/`,
 >
 > For the wider Module 3 integration (membership, card vault, posts, property,
 > webinars, events), see
-> [`frontend-module3-guide.md`](./frontend-module3-guide.md).
+> [`frontend-module3-guide.md`](./frontend-module3-guide.md). For which
+> verification gates apply where, see
+> [`verification-inventory.md`](./verification-inventory.md).
 
 ---
 

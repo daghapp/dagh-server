@@ -4,6 +4,8 @@
 
 The verification system is a **3-step flow** that every new user must complete before accessing the discovery/matching features. Each step must be completed in order. The frontend should use these endpoints to determine which screen to show and when to advance.
 
+> The "must complete" rule applies to dating discovery and casual-dating itinerary features, which read `ProfileVerification`. Publishing surfaces use a different gate (identity pipeline or card vault), and community video access uses YouTube channel verification. For the full mapping, see [`verification-inventory.md`](./verification-inventory.md).
+
 ### Base URLs
 
 | Prefix | Mount |
