@@ -84,6 +84,8 @@ model User {
   receivedMessages        Message[]                @relation("ReceivedMessages")
   userMatches             UserMatch[]              @relation("UserMatches")
   targetMatches           UserMatch[]              @relation("TargetMatches")
+  communityConnectionsSent     CommunityConnection[] @relation("CommunityConnectionsSent")
+  communityConnectionsReceived CommunityConnection[] @relation("CommunityConnectionsReceived")
   blockedUsers            UserBlock[]              @relation("Blocker")
   blockedBy               UserBlock[]              @relation("Blocked")
   sentReports             UserReport[]             @relation("Reporter")
@@ -124,6 +126,7 @@ model User {
   discoveryPreference     DiscoveryPreference?
   notificationPreferences UserNotificationPreference?
   briefPreference         BriefPreference?
+  briefInteractions       BriefInteraction[]
   contactSyncConsent      ContactSyncConsent?
   contactMatches          ContactMatch[]                @relation("ContactMatchOwner")
   matchedByContacts       ContactMatch[]                @relation("ContactMatchMatched")
@@ -258,13 +261,47 @@ enum BriefTopic {
 model BriefPreference {
   id        String       @id @default(uuid())
   userId    String       @unique
+  /// Topics the member wants the brief to favour.
   topics    BriefTopic[]
+  /// Topics the member never wants to see. Excluded from ranking and pushes.
+  mutedTopics  BriefTopic[] @default([])
+  /// How many items to list in the Daily Brief push (1–5).
+  maxPushItems Int          @default(3)
+  /// Preferred local delivery time, "HH:mm" in Africa/Accra. Null = 06:00.
+  deliveryTime String?
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("brief_preferences")
+}
+
+enum BriefInteractionAction {
+  VIEW
+  OPEN
+  SAVE
+  DISMISS
+}
+
+/// Append-only record of how a member engaged with brief items. Feeds back
+/// into ranking so the brief learns from real behaviour, not just profile data.
+model BriefInteraction {
+  id        String                 @id @default(uuid())
+  userId    String
+  briefId   String
+  itemId    String
+  topic     BriefTopic?
+  action    BriefInteractionAction @default(OPEN)
+  createdAt DateTime               @default(now())
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brief DailyBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, briefId, itemId, action])
+  @@index([userId, createdAt])
+  @@index([briefId, itemId])
+  @@map("brief_interactions")
 }
 
 // Phase 3.1 — Enhanced with planId, tierCode, and memberCode for the membership tiers system
@@ -617,8 +654,12 @@ model Message {
   encryptionVersion Int?
   mediaUrl          String?
   mediaDuration     Int?
+  // Client-generated id for idempotent retries from the offline queue.
+  clientId          String?
   isRead            Boolean     @default(false)
   readAt            DateTime?
+  // Set when the receiving device confirms it got the message.
+  deliveredAt       DateTime?
   createdAt         DateTime    @default(now())
 
   conversation   Conversation?         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -626,9 +667,13 @@ model Message {
   receiver       User                  @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
   pushDeliveries MessagePushDelivery[]
 
+  @@unique([senderId, clientId])
   @@index([conversationId])
   @@index([senderId])
   @@index([receiverId])
+  // Reconnect sync reads both directions ordered by time.
+  @@index([senderId, createdAt])
+  @@index([receiverId, createdAt])
   @@map("messages")
 }
 
@@ -657,6 +702,43 @@ model UserMatch {
 
   @@unique([userId, matchedId])
   @@map("user_matches")
+}
+
+enum CommunityConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum CommunityRelationship {
+  FRIEND
+  FAMILY
+  BUSINESS
+  OTHER
+}
+
+/// A non-dating social edge in the community module. Chat and calls unlock
+/// when a connection is ACCEPTED; nothing here implies a romantic match.
+/// Contact discovery creates no rows by itself — a member must request and
+/// the other must accept.
+model CommunityConnection {
+  id           String                    @id @default(uuid())
+  requesterId  String
+  addresseeId  String
+  status       CommunityConnectionStatus @default(PENDING)
+  relationship CommunityRelationship     @default(OTHER)
+  requestedAt  DateTime                  @default(now())
+  respondedAt  DateTime?
+  updatedAt    DateTime                  @updatedAt
+
+  requester User @relation("CommunityConnectionsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("CommunityConnectionsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+  @@map("community_connections")
 }
 
 // ─────────────────────────────────────────
@@ -2248,6 +2330,7 @@ model DailyBrief {
   publishedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  interactions BriefInteraction[]
   @@map("daily_briefs")
 }
 

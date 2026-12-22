@@ -12,6 +12,8 @@ export const sendMessageSchema = z
     nonce: z.string().min(1).optional(),
     aad: z.string().optional(),
     encryptionVersion: z.number().int().positive().optional(),
+    // Client-generated id so an offline retry never duplicates a message.
+    clientId: z.string().min(1).max(64).optional(),
   })
   .superRefine((data, ctx) => {
     const encrypted = data.encryptionVersion !== undefined;
@@ -53,9 +55,20 @@ export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export const sendVoiceNoteSchema = z.object({
   receiverId: z.string().uuid("Invalid receiver ID"),
   mediaDuration: z.coerce.number().int().nonnegative("Duration must be a positive integer"),
+  clientId: z.string().min(1).max(64).optional(),
 });
 
 export type SendVoiceNoteInput = z.infer<typeof sendVoiceNoteSchema>;
+
+/**
+ * Flush the offline queue in one request. Each entry is a normal send payload
+ * with its own clientId, so the server can report per-item outcomes.
+ */
+export const batchSendMessageSchema = z.object({
+  messages: z.array(sendMessageSchema).min(1, "At least one message is required").max(50),
+});
+
+export type BatchSendMessageInput = z.infer<typeof batchSendMessageSchema>;
 
 export const blockUserSchema = z.object({
   blockedId: z.string().uuid("Invalid user ID to block"),

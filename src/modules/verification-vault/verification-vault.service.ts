@@ -101,8 +101,13 @@ async function nextCardCode(tx: { $queryRaw: typeof prisma.$queryRaw }): Promise
 // ── Gender lock ──────────────────────────────────────────────────────────────
 
 /**
- * The locked gender for a user, if a confirmed card is linked to them.
- * Returns null when the user has no lock and may still change gender.
+ * The locked gender for a user, if a confirmed card is linked to them or their
+ * dating application has been approved. Returns null when the user has no lock
+ * and may still change gender.
+ *
+ * Dating matching is opposite-gender, so once an application is approved a
+ * later gender change would silently re-target every existing match and every
+ * profile gate. The gender the approval was based on is therefore frozen.
  */
 export async function getLockedGender(userId: string): Promise<string | null> {
   const link = await prisma.userCardLink.findFirst({
@@ -110,7 +115,21 @@ export async function getLockedGender(userId: string): Promise<string | null> {
     orderBy: { card: { genderConfirmedAt: "desc" } },
     select: { card: { select: { gender: true } } },
   });
-  return link?.card.gender ?? null;
+  if (link?.card.gender) return link.card.gender;
+
+  const application = await prisma.datingApplication.findUnique({
+    where: { userId },
+    select: { status: true },
+  });
+  if (application?.status !== "APPROVED") return null;
+
+  // Re-saving the current value stays allowed (mirror sync); anything else is
+  // refused by assertGenderMutable.
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { gender: true },
+  });
+  return normalizeGender(user?.gender) ?? null;
 }
 
 /**
@@ -357,6 +376,10 @@ async function confirmGenderTx(
 export async function confirmCardGender(userId: string, cardId: string, rawGender: string) {
   const gender = normalizeGender(rawGender);
   if (!gender) throw new Error("Unsupported gender value");
+
+  // A confirmed card or an approved dating application already froze the
+  // gender; identity confirmation must not quietly overwrite it.
+  await assertGenderMutable(userId, gender);
 
   return prisma.$transaction(async (tx) => {
     const link = await tx.userCardLink.findFirst({

@@ -3,6 +3,7 @@ import http from "http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
 import helmet from "helmet";
+import compression from "compression";
 import morgan from "morgan";
 import cors from "cors";
 import * as Sentry from "@sentry/node";
@@ -87,6 +88,7 @@ import { router as DataPolicyRoutes } from "./routes/data-policy.routes.js";
 import { router as FaqRoutes } from "./routes/faq.routes.js";
 // Community video feed (YouTube funnel)
 import { router as CommunityRoutes } from "./routes/community.routes.js";
+import { router as CommunityConnectionsRoutes } from "./routes/community-connections.routes.js";
 import { ShareRoutes, appDownload } from "./modules/share/share.routes.js";
 
 import { callExpiryJob, setCallExpiryIo } from "./jobs/call-expiry.js";
@@ -198,6 +200,9 @@ const oauthLimiter = createRateLimiter("auth-oauth", 15 * 60 * 1000, {
 });
 
 app.use(helmet());
+// Gzip/deflate every compressible response. The tour-site catalogue and other
+// large JSON payloads shrink by ~70–80%, which matters most on mobile data.
+app.use(compression());
 // Correlation id for every request: echoed as X-Request-Id and recorded on audit
 // rows. Must come before morgan so the id is available to request-scoped logging.
 app.use(requestId);
@@ -398,6 +403,7 @@ app.use("/data-policy", DataPolicyRoutes);
 // FAQ (public read + admin CRUD)
 app.use("/faq", FaqRoutes);
 // Community video feed (YouTube subscribe funnel + analytics)
+app.use("/community/connections", CommunityConnectionsRoutes);
 app.use("/community", CommunityRoutes);
 app.use("/share", ShareRoutes);
 app.get("/download", appDownload);

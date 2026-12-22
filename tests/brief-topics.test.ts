@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_SIGNALS,
+  diversifyRanked,
   implicitTopicScores,
   rankBySignals,
+  rankItems,
+  reasonForItem,
+  recencyWeight,
   topicForInterest,
   topicWeights,
   type BriefSignals,
@@ -81,5 +85,75 @@ describe("rankBySignals", () => {
     const copy = [...ITEMS];
     rankBySignals(ITEMS, signals({ topics: ["DATING"] }));
     expect(ITEMS).toEqual(copy);
+  });
+
+  it("lifts topics the member has actually engaged with", () => {
+    const ranked = rankBySignals(ITEMS, signals({ behavior: { PROPERTY: 4 } }));
+    expect(ranked[0].id).toBe("p");
+  });
+
+  it("drops muted topics when other items exist", () => {
+    const ranked = rankBySignals(ITEMS, signals({ mutedTopics: ["TRAVEL"] }));
+    expect(ranked.map((item) => item.id)).not.toContain("t");
+  });
+
+  it("keeps muted items rather than returning nothing when every item is muted", () => {
+    const ranked = rankBySignals(
+      ITEMS,
+      signals({ mutedTopics: ["TRAVEL", "DATING", "COMMUNITY", "PROPERTY", "EVENTS"] }),
+    );
+    expect(ranked).toHaveLength(ITEMS.length);
+  });
+});
+
+describe("recencyWeight", () => {
+  it("halves every half-life and never discards an event", () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect(recencyWeight(0)).toBe(1);
+    expect(recencyWeight(30 * day)).toBeCloseTo(0.5);
+    expect(recencyWeight(60 * day)).toBeCloseTo(0.25);
+    expect(recencyWeight(365 * day)).toBeGreaterThan(0);
+  });
+});
+
+describe("diversifyRanked", () => {
+  const items: Array<{ id: string; topic: BriefTopic }> = [
+    { id: "t1", topic: "TRAVEL" },
+    { id: "t2", topic: "TRAVEL" },
+    { id: "t3", topic: "TRAVEL" },
+    { id: "d1", topic: "DATING" },
+  ];
+
+  it("caps one topic and backfills with the next best", () => {
+    expect(diversifyRanked(items, 3, 2).map((item) => item.id)).toEqual(["t1", "t2", "d1"]);
+  });
+
+  it("still fills the limit when every item shares a topic", () => {
+    const travelOnly = items.filter((item) => item.topic === "TRAVEL");
+    expect(diversifyRanked(travelOnly, 3, 1).map((item) => item.id)).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("is applied by rankItems", () => {
+    const ranked = rankItems(items, signals({ topics: ["TRAVEL"] }), 2);
+    expect(ranked).toHaveLength(2);
+  });
+});
+
+describe("reasonForItem", () => {
+  it("explains explicit, behavioural, interest, intent, and location picks", () => {
+    expect(reasonForItem("EVENTS", signals({ topics: ["EVENTS"] }))).toBe(
+      "Because you follow Events",
+    );
+    expect(reasonForItem("TRAVEL", signals({ behavior: { TRAVEL: 3 } }))).toBe(
+      "Based on your Travel activity",
+    );
+    expect(reasonForItem("PROPERTY", signals({ interests: ["real estate"] }))).toBe(
+      "Matches your interest in property",
+    );
+    expect(reasonForItem("DATING", signals({ casualDatingInterest: true }))).toBe(
+      "Because you're exploring dating",
+    );
+    expect(reasonForItem("TRAVEL", signals({ locationName: "Accra" }))).toBe("Popular near Accra");
+    expect(reasonForItem("COMMUNITY", signals())).toBeNull();
   });
 });

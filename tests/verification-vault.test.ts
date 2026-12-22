@@ -1,9 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const findFirst = vi.fn();
+const datingApplicationFindUnique = vi.fn();
+const userFindUnique = vi.fn();
 
 vi.mock("../src/config/index.js", () => ({
-  prisma: { userCardLink: { findFirst } },
+  prisma: {
+    userCardLink: { findFirst },
+    datingApplication: { findUnique: datingApplicationFindUnique },
+    user: { findUnique: userFindUnique },
+  },
 }));
 
 const { computeDocFingerprint, normalizeDocNumber, assertGenderMutable, GenderLockedError } =
@@ -11,6 +17,10 @@ const { computeDocFingerprint, normalizeDocNumber, assertGenderMutable, GenderLo
 
 beforeEach(() => {
   findFirst.mockReset();
+  datingApplicationFindUnique.mockReset();
+  userFindUnique.mockReset();
+  datingApplicationFindUnique.mockResolvedValue(null);
+  userFindUnique.mockResolvedValue(null);
 });
 
 describe("document fingerprint", () => {
@@ -71,4 +81,24 @@ describe("gender lock guard", () => {
     await expect(assertGenderMutable("user-1", undefined)).resolves.toBeUndefined();
     expect(findFirst).not.toHaveBeenCalled();
   });
+
+  it("locks the gender once the dating application is approved", async () => {
+    findFirst.mockResolvedValue(null);
+    datingApplicationFindUnique.mockResolvedValue({ status: "APPROVED" });
+    userFindUnique.mockResolvedValue({ gender: "MALE" });
+
+    await expect(assertGenderMutable("user-1", "MALE")).resolves.toBeUndefined();
+    await expect(assertGenderMutable("user-1", "FEMALE")).rejects.toBeInstanceOf(GenderLockedError);
+  });
+
+  it.each(["PENDING", "NEEDS_INFO", "REJECTED", "FLAGGED"])(
+    "stays editable after the application is saved but not approved (%s)",
+    async (status) => {
+      findFirst.mockResolvedValue(null);
+      datingApplicationFindUnique.mockResolvedValue({ status });
+
+      await expect(assertGenderMutable("user-1", "FEMALE")).resolves.toBeUndefined();
+      expect(userFindUnique).not.toHaveBeenCalled();
+    },
+  );
 });

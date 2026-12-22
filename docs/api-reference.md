@@ -1904,9 +1904,10 @@ Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 
 | Method | Endpoint                    | Auth               | What it does                                                            |
 | ------ | --------------------------- | ------------------ | ----------------------------------------------------------------------- |
-| GET    | `/briefs`                   | Public             | Published briefs (`?limit=&offset=`).                                   |
-| GET    | `/briefs/latest`            | Public             | Latest published brief.                                                 |
-| GET    | `/briefs/:date`             | Public             | Brief for a `YYYY-MM-DD` date.                                          |
+| GET    | `/briefs`                   | Public (optional bearer) | Published briefs (`?limit=&offset=`), re-ranked per member when signed in. |
+| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, re-ranked per member when signed in.       |
+| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, re-ranked per member when signed in. |
+| POST   | `/briefs/:id/interactions`  | Bearer             | Record `{ itemId, action }` engagement (VIEW/OPEN/SAVE/DISMISS).          |
 | POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE` | Generate from approved posts, threads, comments, and verified listings. |
 | PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish and fan out to active users.                                    |
 
@@ -1919,6 +1920,15 @@ stable `sourceIds`. **Every brief is announced to active users daily** with a
 `/briefs/latest` deep link, including evergreen fallback days. Weekend/week copy
 is derived from the brief date, so backfills and Sunday runs do not show stale
 wording.
+
+Reads stay public but are personalized when a bearer token is present: items are
+re-ranked per member from explicit and muted topics, profile interests, location,
+tour intent, product behaviour (swipes, videos, events, property searches,
+authored posts/comments), and past brief interactions, and each pick can carry a
+`reason`. Push fan-out uses the same ranking, honours `maxPushItems` and
+`mutedTopics`, and defers to `deliveryTime` (Africa/Accra) when set.
+`POST /briefs/:id/interactions` records `VIEW`/`OPEN`/`SAVE`/`DISMISS` so the
+ranking learns from what members actually read.
 
 Every brief response includes an `items` array persisted on the brief so clients
 never parse `summary` to find a destination (older rows fall back to the

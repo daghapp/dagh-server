@@ -31,22 +31,44 @@ function withItems<
   return { ...row, summary, items, ...share };
 }
 
+/**
+ * Re-rank a brief for the signed-in member. Anonymous readers (and any failed
+ * personalization) get exactly the shared brief, so the public contract never
+ * changes.
+ */
+async function personalize<
+  T extends { sourceIds: string[]; summary: string; items?: unknown; date?: unknown },
+>(row: T, req: Request) {
+  const base = withItems(row);
+  if (!req.user || base.items.length === 0) return base;
+  try {
+    const { items, personalized } = await svc.personalizeBriefItems(req.user.id, base.items);
+    return { ...base, items, personalized };
+  } catch (error) {
+    console.error("[daily-brief] in-app personalization failed:", error);
+    return base;
+  }
+}
+
 export class DailyBriefController {
   async latest(req: Request, res: Response) {
     const row = await svc.getLatest();
     if (!row) return fail(res, 404, "No brief");
-    return ok(res, withItems(row));
+    return ok(res, await personalize(row, req));
   }
   async byDate(req: Request, res: Response) {
     const row = await svc.getByDate(req.params.date as string);
     if (!row) return fail(res, 404, "Not found");
-    return ok(res, withItems(row));
+    return ok(res, await personalize(row, req));
   }
   async list(req: Request, res: Response) {
     const limit = Number(req.query.limit ?? 20);
     const offset = Number(req.query.offset ?? 0);
     const { rows, total } = await svc.listBriefs(limit, offset);
-    return ok(res, { rows: rows.map(withItems), total });
+    return ok(res, {
+      rows: await Promise.all(rows.map((row) => personalize(row, req))),
+      total,
+    });
   }
   async generate(req: Request, res: Response) {
     const date = req.body?.date;
@@ -57,8 +79,30 @@ export class DailyBriefController {
     try {
       const row = await svc.publishBrief(req.params.id as string);
       return ok(res, withItems(row), "Brief published");
-    } catch (e: any) {
-      return fail(res, 400, e?.message ?? "Failed");
+    } catch (e) {
+      return fail(res, 400, (e as Error)?.message ?? "Failed");
+    }
+  }
+  /** Record a member's engagement with one brief card (view/open/save/dismiss). */
+  async recordInteraction(req: Request, res: Response) {
+    try {
+      const itemId = typeof req.body?.itemId === "string" ? req.body.itemId : "";
+      const action = req.body?.action;
+      if (!itemId) return fail(res, 400, "itemId is required");
+      if (!svc.isBriefInteractionAction(action)) {
+        return fail(res, 400, `action must be one of ${svc.BRIEF_INTERACTION_ACTIONS.join(", ")}`);
+      }
+      const row = await svc.recordBriefInteraction(
+        req.user!.id,
+        req.params.id as string,
+        itemId,
+        action,
+      );
+      if (!row) return fail(res, 404, "Brief item not found");
+      return ok(res, row, "Interaction recorded");
+    } catch (error) {
+      console.error("[daily-brief] recordInteraction error:", error);
+      return fail(res, 500, "Failed to record interaction");
     }
   }
 }

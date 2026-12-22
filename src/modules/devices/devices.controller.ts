@@ -210,15 +210,40 @@ export const updateNotificationPreferences = async (req: Request, res: Response)
   }
 };
 
+function briefTopicList(value: unknown, field: string): { value?: string[]; error?: string } {
+  if (value === undefined) return {};
+  if (!Array.isArray(value)) return { error: `${field} must be an array` };
+  const allowed = new Set(BRIEF_TOPICS as readonly string[]);
+  const invalid = value.filter((topic) => typeof topic !== "string" || !allowed.has(topic));
+  if (invalid.length > 0) return { error: `Unknown brief topic(s): ${invalid.join(", ")}` };
+  return { value: Array.from(new Set(value as string[])) };
+}
+
+function briefPreferencePayload(
+  preference: {
+    topics: string[];
+    mutedTopics: string[];
+    maxPushItems: number;
+    deliveryTime: string | null;
+  } | null,
+) {
+  return {
+    topics: preference?.topics ?? [],
+    mutedTopics: preference?.mutedTopics ?? [],
+    maxPushItems: preference?.maxPushItems ?? 3,
+    deliveryTime: preference?.deliveryTime ?? null,
+  };
+}
+
 /**
- * Get Daily Brief topic preferences for the authenticated user. An empty
- * `topics` list means no explicit choice: the brief ranks by implicit signals.
+ * Get Daily Brief preferences for the authenticated user. An empty `topics`
+ * list means no explicit choice: the brief ranks by implicit signals.
  */
 export const getBriefPreferences = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const preference = await prisma.briefPreference.findUnique({ where: { userId } });
-    return ok(res, { topics: preference?.topics ?? [] });
+    return ok(res, briefPreferencePayload(preference));
   } catch (error) {
     console.error("[Devices] getBriefPreferences error:", error);
     return fail(res, 500, "Failed to fetch brief preferences");
@@ -226,35 +251,56 @@ export const getBriefPreferences = async (req: Request, res: Response) => {
 };
 
 /**
- * Replace the set of topics the Daily Brief should favour. Sending an empty
- * array clears the explicit choice and reverts to implicit ranking.
+ * Update Daily Brief preferences. Every field is optional so a client can send
+ * just the one it changed. `topics: []` clears the explicit choice and reverts
+ * to implicit ranking; `mutedTopics` excludes topics entirely.
  */
 export const updateBriefPreferences = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const { topics } = req.body ?? {};
+    const body = req.body ?? {};
+    const patch: Record<string, unknown> = {};
 
-    if (!Array.isArray(topics)) {
-      return fail(res, 400, "topics must be an array");
+    const topics = briefTopicList(body.topics, "topics");
+    if (topics.error) return fail(res, 400, topics.error);
+    if (topics.value) patch.topics = topics.value;
+
+    const muted = briefTopicList(body.mutedTopics, "mutedTopics");
+    if (muted.error) return fail(res, 400, muted.error);
+    if (muted.value) patch.mutedTopics = muted.value;
+
+    if (body.maxPushItems !== undefined) {
+      const value = Number(body.maxPushItems);
+      if (!Number.isInteger(value) || value < 1 || value > 5) {
+        return fail(res, 400, "maxPushItems must be an integer between 1 and 5");
+      }
+      patch.maxPushItems = value;
     }
 
-    const allowed = new Set(BRIEF_TOPICS as readonly string[]);
-    const invalid = topics.filter(
-      (topic: unknown) => typeof topic !== "string" || !allowed.has(topic),
-    );
-    if (invalid.length > 0) {
-      return fail(res, 400, `Unknown brief topic(s): ${invalid.join(", ")}`);
+    if (body.deliveryTime !== undefined) {
+      if (body.deliveryTime === null) {
+        patch.deliveryTime = null;
+      } else if (
+        typeof body.deliveryTime === "string" &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(body.deliveryTime)
+      ) {
+        patch.deliveryTime = body.deliveryTime;
+      } else {
+        return fail(res, 400, "deliveryTime must be 'HH:mm' (24h) or null");
+      }
     }
 
-    const unique = Array.from(new Set(topics as string[]));
+    if (Object.keys(patch).length === 0) {
+      return fail(res, 400, "No brief preference fields to update");
+    }
 
     const preference = await prisma.briefPreference.upsert({
       where: { userId },
-      update: { topics: unique as never },
-      create: { userId, topics: unique as never },
+      update: patch as never,
+      create: { userId, topics: [], ...patch } as never,
     });
 
-    return ok(res, { topics: preference.topics }, "Brief preferences updated");
+    return ok(res, briefPreferencePayload(preference), "Brief preferences updated");
   } catch (error) {
     console.error("[Devices] updateBriefPreferences error:", error);
     return fail(res, 500, "Failed to update brief preferences");

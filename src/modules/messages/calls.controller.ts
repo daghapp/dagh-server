@@ -11,7 +11,7 @@ import {
   logCallSocketDelivered,
   logCallTokenGenerated,
 } from "../../helpers/callLogger.js";
-import { isUserBlocked } from "../../helpers/safety.js";
+import { canUsersCommunicate, isUserBlocked } from "../../helpers/safety.js";
 import { dispatchNotificationOutbox } from "../../helpers/pushNotifications.js";
 import { getRedisClient } from "../../config/redis.js";
 import crypto from "crypto";
@@ -86,19 +86,12 @@ export const initiateCall = async (req: Request, res: Response) => {
       return fail(res, 404, { code: "CALL_NOT_FOUND", message: "Recipient not found" });
     }
 
-    // 4. Verify users are matched
-    const match = await prisma.userMatch.findFirst({
-      where: {
-        OR: [
-          { userId: callerId, matchedId: receiverId, status: "MATCHED" },
-          { userId: receiverId, matchedId: callerId, status: "MATCHED" },
-        ],
-      },
-    });
-    if (!match) {
+    // 4. Verify the pair may communicate: a dating match or an accepted
+    //    community connection.
+    if (!(await canUsersCommunicate(callerId, receiverId))) {
       return fail(res, 403, {
         code: "NOT_MATCHED",
-        message: "You must be matched to call this user",
+        message: "You must be matched or connected to call this user",
       });
     }
 

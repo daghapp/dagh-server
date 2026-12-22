@@ -6,16 +6,20 @@ import { audioUpload, handleAudioUploadError } from "../middleware/audioUpload.j
 import {
   sendMessageSchema,
   sendVoiceNoteSchema,
+  batchSendMessageSchema,
   blockUserSchema,
   reportUserSchema,
 } from "../validator/messageValidation.js";
 import {
   sendMessage,
+  sendMessageBatch,
   sendVoiceNote,
+  syncMessages,
   getNewMatches,
   getConversations,
   getMessages,
   markAsRead,
+  markAsDelivered,
   blockUser,
   unblockUser,
   reportUser,
@@ -74,6 +78,42 @@ router.use(requireAdult("chat"));
  *         description: Internal server error
  */
 router.post("/", validate(sendMessageSchema), sendMessage);
+
+/**
+ * @swagger
+ * /messages/batch:
+ *   post:
+ *     summary: Flush the offline message queue in one request
+ *     description: >
+ *       Each entry is the same shape as POST /messages with its own clientId.
+ *       Results are returned per item (CREATED, DUPLICATE, SKIPPED, FAILED) so
+ *       the app can keep only failures queued. At most 50 entries.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [messages]
+ *             properties:
+ *               messages:
+ *                 type: array
+ *                 maxItems: 50
+ *                 items:
+ *                   type: object
+ *                   description: Same fields as POST /messages, plus clientId.
+ *     responses:
+ *       200:
+ *         description: Per-item results and status counts
+ *       400:
+ *         description: Validation error
+ *       500:
+ *         description: Internal server error
+ */
+router.post("/batch", validate(batchSendMessageSchema), sendMessageBatch);
 
 /**
  * @swagger
@@ -183,6 +223,35 @@ router.get("/conversations/:conversationId", getMessages);
 
 /**
  * @swagger
+ * /messages/sync:
+ *   get:
+ *     summary: Pull messages missed while offline
+ *     description: >
+ *       Returns sent and received messages created after `since`, oldest first.
+ *       Cursor with the returned `nextSince` and repeat while `hasMore` is true.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: since
+ *         schema: { type: string, format: date-time }
+ *         description: ISO timestamp; omitted means from the beginning
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+ *     responses:
+ *       200:
+ *         description: "{ messages, nextSince, hasMore }"
+ *       400:
+ *         description: Invalid since value
+ *       500:
+ *         description: Internal server error
+ */
+router.get("/sync", syncMessages);
+
+/**
+ * @swagger
  * /messages/{messageId}/read:
  *   patch:
  *     summary: Mark a message as read
@@ -205,6 +274,32 @@ router.get("/conversations/:conversationId", getMessages);
  *         description: Internal server error
  */
 router.patch("/:messageId/read", markAsRead);
+
+/**
+ * @swagger
+ * /messages/{messageId}/delivered:
+ *   patch:
+ *     summary: Mark a received message as delivered
+ *     description: Device-level acknowledgement; read state stays on /read.
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: messageId
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Message marked delivered
+ *       403:
+ *         description: Not the receiver
+ *       404:
+ *         description: Message not found
+ *       500:
+ *         description: Internal server error
+ */
+router.patch("/:messageId/delivered", markAsDelivered);
 
 /**
  * @swagger

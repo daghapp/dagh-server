@@ -51,8 +51,16 @@ describe("GET /dating/contacts/matches scope", () => {
     vi.clearAllMocks();
   });
 
-  it("returns every matched contact by default for the contact book", async () => {
+  it("applies the opposite-gender dating filter by default", async () => {
     await getContactsForDating(makeReq(), makeRes() as never);
+
+    expect(serviceMock.getDatingContactSummary).toHaveBeenCalledWith("caller", {
+      allGenders: false,
+    });
+  });
+
+  it("returns the full contact book when scope=people", async () => {
+    await getContactsForDating(makeReq({ scope: "people" }), makeRes() as never);
 
     expect(serviceMock.getDatingContactSummary).toHaveBeenCalledWith("caller", {
       allGenders: true,
