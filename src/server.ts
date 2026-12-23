@@ -3,6 +3,7 @@ import http from "http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
 import helmet from "helmet";
+import compression from "compression";
 import morgan from "morgan";
 import cors from "cors";
 import * as Sentry from "@sentry/node";
@@ -24,6 +25,8 @@ import { router as TourRoutes } from "./routes/tour.routes.js";
 import { router as ProfileRoutes } from "./routes/profile-routes.routes.js";
 import { router as VerificationRoutes } from "./routes/verification.routes.js";
 import { router as IdentityVerificationRoutes } from "./modules/identity-verification/identity-verification.routes.js";
+import { router as VerificationVaultRoutes } from "./modules/verification-vault/verification-vault.routes.js";
+import { router as AdminVerificationVaultRoutes } from "./modules/verification-vault/admin-verification-vault.routes.js";
 import { router as ContentModerationRoutes } from "./modules/content-moderation/content-moderation.routes.js";
 import { router as ForumsRoutes } from "./modules/forums/forums.routes.js";
 import { router as ListingsRoutes } from "./modules/listings/listings.routes.js";
@@ -36,6 +39,10 @@ import { router as AdminCrowdfundingRoutes } from "./modules/crowdfunding/admin-
 import { router as AdminForumsRoutes } from "./modules/forums/admin-forums.routes.js";
 import { router as AdminContentModerationRoutes } from "./modules/content-moderation/admin-content-moderation.routes.js";
 import { router as AdminVerificationRoutes } from "./modules/identity-verification/admin-verification.routes.js";
+import { router as EventsRoutes } from "./modules/events/events.routes.js";
+import { router as AdminEventsRoutes } from "./modules/events/admin-events.routes.js";
+import { router as GuidesRoutes } from "./modules/guides/guides.routes.js";
+import { router as AdminGuidesRoutes } from "./modules/guides/admin-guides.routes.js";
 
 import { router as AdminRoutes } from "./routes/admin.routes.js";
 import { router as AdminAuthRoutes } from "./routes/admin-auth.routes.js";
@@ -81,6 +88,7 @@ import { router as DataPolicyRoutes } from "./routes/data-policy.routes.js";
 import { router as FaqRoutes } from "./routes/faq.routes.js";
 // Community video feed (YouTube funnel)
 import { router as CommunityRoutes } from "./routes/community.routes.js";
+import { router as CommunityConnectionsRoutes } from "./routes/community-connections.routes.js";
 import { ShareRoutes, appDownload } from "./modules/share/share.routes.js";
 
 import { callExpiryJob, setCallExpiryIo } from "./jobs/call-expiry.js";
@@ -192,6 +200,9 @@ const oauthLimiter = createRateLimiter("auth-oauth", 15 * 60 * 1000, {
 });
 
 app.use(helmet());
+// Gzip/deflate every compressible response. The tour-site catalogue and other
+// large JSON payloads shrink by ~70–80%, which matters most on mobile data.
+app.use(compression());
 // Correlation id for every request: echoed as X-Request-Id and recorded on audit
 // rows. Must come before morgan so the id is available to request-scoped logging.
 app.use(requestId);
@@ -325,12 +336,15 @@ app.use("/tours", TourRoutes);
 app.use("/profile", ProfileRoutes);
 app.use("/verification", VerificationRoutes);
 app.use("/verification/identity", IdentityVerificationRoutes);
+app.use("/verification/cards", VerificationVaultRoutes);
 app.use("/content", ContentModerationRoutes);
 app.use(ForumsRoutes);
 app.use(ListingsRoutes);
 app.use(CrowdfundingRoutes);
 app.use(WebinarsRoutes);
 app.use(DailyBriefRoutes);
+app.use(EventsRoutes);
+app.use(GuidesRoutes);
 app.use("/profile", ProfileEthnicityRoutes);
 
 app.use("/admin", AdminRoutes);
@@ -341,11 +355,14 @@ app.use("/admin/notifications", AdminNotificationsRoutes);
 app.use("/admin", AdminConsoleRoutes);
 app.use("/admin", AdminProfileRoutes);
 app.use("/admin/verifications", AdminVerificationRoutes);
+app.use("/admin/verification-cards", AdminVerificationVaultRoutes);
 app.use("/admin/moderation", AdminContentModerationRoutes);
 app.use("/admin/forums", AdminForumsRoutes);
 app.use("/admin/briefs", AdminDailyBriefRoutes);
 app.use("/admin/listings", AdminListingsRoutes);
 app.use("/admin/crowdfunding", AdminCrowdfundingRoutes);
+app.use("/admin/events", AdminEventsRoutes);
+app.use("/admin/guides", AdminGuidesRoutes);
 app.use("/admin", AdminPaymentGatewayRoutes);
 app.use("/admin/payments", AdminPaymentsRoutes);
 app.use("/admin/dating", AdminDatingRoutes);
@@ -386,6 +403,7 @@ app.use("/data-policy", DataPolicyRoutes);
 // FAQ (public read + admin CRUD)
 app.use("/faq", FaqRoutes);
 // Community video feed (YouTube subscribe funnel + analytics)
+app.use("/community/connections", CommunityConnectionsRoutes);
 app.use("/community", CommunityRoutes);
 app.use("/share", ShareRoutes);
 app.get("/download", appDownload);

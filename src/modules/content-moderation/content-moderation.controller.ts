@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { ok, fail } from "../../helpers/response.js";
+import { ok, created, fail } from "../../helpers/response.js";
 import * as svc from "./content-moderation.service.js";
 
 export class ContentModerationController {
@@ -50,6 +50,14 @@ export class ContentModerationController {
     return ok(res, data);
   }
 
+  async adminLegalContextQueue(req: Request, res: Response) {
+    const limit = Number(req.query.limit ?? 50);
+    const offset = Number(req.query.offset ?? 0);
+    const reviewOnly = req.query.reviewOnly === "true";
+    const data = await svc.listLegalContextQueue(limit, offset, reviewOnly);
+    return ok(res, data);
+  }
+
   async adminDecide(req: Request, res: Response) {
     const adminId = req.user?.id;
     if (!adminId) return fail(res, 401, "Unauthorized");
@@ -57,6 +65,63 @@ export class ContentModerationController {
     if (typeof approve !== "boolean") return fail(res, 400, "approve boolean required");
     try {
       const row = await svc.decidePost(req.params.id as string, adminId, approve, reason);
+      return ok(res, row);
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async listPostComments(req: Request, res: Response) {
+    const limit = Number(req.query.limit ?? 50);
+    const offset = Number(req.query.offset ?? 0);
+    try {
+      const data = await svc.listPostComments(req.params.id as string, limit, offset);
+      return ok(res, data);
+    } catch (e: any) {
+      return fail(res, 404, e?.message ?? "Failed");
+    }
+  }
+
+  async createPostComment(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { body, parentId } = req.body ?? {};
+    if (typeof body !== "string" || !body.trim()) return fail(res, 400, "body required");
+    try {
+      const row = await svc.createPostComment(userId, req.params.id as string, body, parentId);
+      return created(res, row);
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async updatePostComment(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { body } = req.body ?? {};
+    if (typeof body !== "string" || !body.trim()) return fail(res, 400, "body required");
+    try {
+      const row = await svc.updatePostComment(
+        req.params.id as string,
+        userId,
+        req.user?.accountType === "ADMIN",
+        body,
+      );
+      return ok(res, row);
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async deletePostComment(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const row = await svc.deletePostComment(
+        req.params.id as string,
+        userId,
+        req.user?.accountType === "ADMIN",
+      );
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");

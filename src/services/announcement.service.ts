@@ -76,8 +76,29 @@ function announcementPayload(row: AnnouncementRow): PushPayload {
  * Optional per-recipient payload builder. When provided, the fan-out asks it
  * for a tailored payload per user (the Daily Brief is curated per member) and
  * stores it on the delivery row. Returning null keeps the announcement payload.
+ *
+ * A builder may also return `{ payload, availableAt }` to defer that member's
+ * delivery to a later time (the Daily Brief honours a preferred delivery time).
  */
-export type RecipientPayloadBuilder = (userId: string) => Promise<PushPayload | null>;
+export type RecipientPayloadResult =
+  PushPayload | { payload: PushPayload; availableAt?: Date } | null;
+
+export type RecipientPayloadBuilder = (userId: string) => Promise<RecipientPayloadResult>;
+
+/** Normalise a builder result into a stored payload plus optional send time. */
+function normalizeRecipientPayload(
+  built: RecipientPayloadResult,
+): { payload: PushPayload; availableAt?: Date } | null {
+  if (!built) return null;
+  const candidate = (built as { payload?: unknown }).payload;
+  if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+    return {
+      payload: candidate as PushPayload,
+      availableAt: (built as { availableAt?: Date }).availableAt,
+    };
+  }
+  return { payload: built as PushPayload };
+}
 
 function tokenForProvider(device: DeviceRow, provider: string): string | null {
   if (provider === "EXPO") return device.expoPushToken;
@@ -267,7 +288,7 @@ export async function enqueueAnnouncement(
   const payload = announcementPayload(announcement);
   const recipients = new Set<string>();
   // Personalized payloads are computed once per user, not once per device.
-  const payloadByUser = new Map<string, PushPayload | null>();
+  const payloadByUser = new Map<string, { payload: PushPayload; availableAt?: Date } | null>();
   let deviceCount = 0;
   let skippedCount = 0;
   let cursor: string | undefined;
@@ -299,6 +320,7 @@ export async function enqueueAnnouncement(
       deviceId: string;
       provider: string;
       payload?: Prisma.InputJsonValue;
+      availableAt?: Date;
     }> = [];
 
     for (const device of devices) {
@@ -314,10 +336,13 @@ export async function enqueueAnnouncement(
         continue;
       }
 
-      let recipientPayload: PushPayload | null = null;
+      let recipientPayload: { payload: PushPayload; availableAt?: Date } | null = null;
       if (buildRecipientPayload) {
         if (!payloadByUser.has(device.userId)) {
-          payloadByUser.set(device.userId, await buildRecipientPayload(device.userId));
+          payloadByUser.set(
+            device.userId,
+            normalizeRecipientPayload(await buildRecipientPayload(device.userId)),
+          );
         }
         recipientPayload = payloadByUser.get(device.userId) ?? null;
       }
@@ -327,7 +352,14 @@ export async function enqueueAnnouncement(
         userId: device.userId,
         deviceId: device.id,
         provider: target.provider,
-        ...(recipientPayload ? { payload: recipientPayload } : {}),
+        ...(recipientPayload
+          ? {
+              payload: recipientPayload.payload,
+              ...(recipientPayload.availableAt
+                ? { availableAt: recipientPayload.availableAt }
+                : {}),
+            }
+          : {}),
       });
       recipients.add(device.userId);
       deviceCount += 1;

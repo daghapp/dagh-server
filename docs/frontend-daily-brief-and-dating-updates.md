@@ -12,8 +12,9 @@ message.
 
 When the Daily Brief push is sent, each member now gets their own shortlist
 instead of the same list for everyone. Ranking uses what the backend already
-knows about them: explicit topic choices, dating interests, location, tour
-intent, and membership tier.
+knows about them: explicit and muted topics, dating interests, location, tour
+intent, real product behaviour (swipes, videos, events, property searches,
+posts and comments), and how they engaged with earlier briefs.
 
 ### Push notification
 
@@ -21,15 +22,20 @@ The push payload shape is unchanged (same `type: "ANNOUNCEMENT"` and fields).
 Only the visible copy differs for briefs:
 
 - `title` is now `"Your Daily Brief"`.
-- `body` lists that member's top 3 brief items.
+- `body` lists that member's top brief items (3 by default), each with a short
+  reason such as `(Because you follow Travel)`.
+- Members who set `mutedTopics` never see those topics; `maxPushItems` caps the
+  list at 1–5.
+- Members who set `deliveryTime` get the push deferred to that local time
+  instead of the 06:00 batch.
 
 If your notification UI parses the old title/summary text, stop doing that and
 read the payload fields directly.
 
-### New endpoint (optional): topic preferences
+### New endpoint (optional): brief preferences
 
-Only needed if you want users to explicitly choose topics. Without it, the
-automatic curation still works.
+Only needed if you want users to tune their brief. Without it, automatic
+curation still works.
 
 Both routes require the usual bearer auth.
 
@@ -41,51 +47,62 @@ Response (200):
 {
   "success": true,
   "data": {
-    "topics": ["TRAVEL", "DATING"]
+    "topics": ["TRAVEL", "DATING"],
+    "mutedTopics": [],
+    "maxPushItems": 3,
+    "deliveryTime": null
   }
 }
 ```
 
-`topics` is `[]` when the member has made no explicit choice.
+- `topics` is `[]` when the member has made no explicit choice.
+- `mutedTopics` excludes those topics entirely.
+- `maxPushItems` is how many items the push lists (1–5).
+- `deliveryTime` is `"HH:mm"` in Africa/Accra, or `null` for the 06:00 batch.
 
 #### `PATCH /devices/brief/preferences`
 
-Replaces the full set of topics (this is not a merge).
+Every field is optional; send only what changed. Arrays are replaced, not
+merged.
 
 Request:
 
 ```json
 {
-  "topics": ["TRAVEL", "PROPERTY"]
+  "topics": ["TRAVEL", "PROPERTY"],
+  "mutedTopics": ["DATING"],
+  "maxPushItems": 4,
+  "deliveryTime": "18:30"
 }
 ```
 
-- Allowed values: `TRAVEL`, `DATING`, `COMMUNITY`, `PROPERTY`, `EVENTS`.
-- Send `[]` to clear the choice and fall back to automatic ranking.
+- Allowed topic values: `TRAVEL`, `DATING`, `COMMUNITY`, `PROPERTY`, `EVENTS`.
+- Send `topics: []` to clear the choice and fall back to automatic ranking.
+- `deliveryTime: null` clears the preferred time.
 - Duplicates are ignored.
 
-Response (200):
-
-```json
-{
-  "success": true,
-  "data": {
-    "topics": ["TRAVEL", "PROPERTY"]
-  },
-  "message": "Brief preferences updated"
-}
-```
+Response (200) returns the same shape as `GET` with a
+`"Brief preferences updated"` message.
 
 Errors:
 
-- `400` `{ "success": false, "error": "topics must be an array" }` when `topics` is missing or not an array.
+- `400` `{ "success": false, "error": "No brief preference fields to update" }`
+  when the body has none of the fields.
 - `400` `{ "success": false, "error": "Unknown brief topic(s): SALE" }` for invalid values.
+- `400` for a non-integer or out-of-range `maxPushItems`, or a malformed
+  `deliveryTime`.
 - `401` when unauthenticated.
 
 ### Brief content API
 
-`GET /briefs/latest`, `/briefs/:date`, and `/briefs` are unchanged. Each item in
-`items` may now include an optional `topic` field:
+`GET /briefs/latest`, `/briefs/:date`, and `/briefs` remain **public**. Without
+a token the response is exactly the shared brief. When a valid bearer token is
+sent, the same endpoints re-rank `items` for that member and add:
+
+- `personalized: true` on the brief (omitted or `false` when no signals applied),
+- an optional `reason` on each item, e.g. `"Based on your Travel activity"`.
+
+Each item may include an optional `topic` field:
 
 ```json
 {
@@ -93,17 +110,44 @@ Errors:
   "title": "Community update",
   "body": "...",
   "route": "/content/posts/post-123",
-  "topic": "COMMUNITY"
+  "topic": "COMMUNITY",
+  "reason": "Because you follow Community"
 }
 ```
 
-`topic` is optional. Treat a missing value as unknown and ignore it if you don't
-need it.
+`topic` and `reason` are optional. Treat a missing value as unknown and ignore
+it if you don't need it. An invalid or expired token is treated as anonymous
+rather than returning `401`.
+
+### Recording engagement (optional)
+
+To let the brief learn from behaviour, tell the backend when a member opens,
+saves, or dismisses a card.
+
+#### `POST /briefs/:id/interactions`
+
+Bearer auth. `:id` is the brief `id` from the brief response.
+
+```json
+{
+  "itemId": "post-123",
+  "action": "OPEN"
+}
+```
+
+- `action` is one of `VIEW`, `OPEN`, `SAVE`, `DISMISS`.
+- Repeated calls for the same item/action are idempotent (the timestamp
+  refreshes).
+- Responses: `200` with the recorded row, `400` for a bad `itemId`/`action`,
+  `404` when the brief or item does not exist, `401` when unauthenticated.
 
 ### Suggested UI
 
-A multi-select in settings (chips or checkboxes) bound to the five topics, with a
-"clear" action that sends `[]`.
+- A multi-select in settings (chips or checkboxes) for the five topics, plus a
+  separate "mute" control, a 1–5 item slider, and a time picker.
+- A "clear" action that sends `topics: []`.
+- Call the interaction endpoint when an item is tapped (`OPEN`), bookmarked
+  (`SAVE`), or swiped away (`DISMISS`).
 
 ---
 

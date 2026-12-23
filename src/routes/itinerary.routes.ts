@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getTourSites,
+  getTourSiteDetail,
   getSiteMobility,
   postTourRequest,
   getItinerary,
@@ -31,8 +32,36 @@ const itineraryPaymentController = new ItineraryPaymentController();
  * @swagger
  * /itinerary/sites:
  *   get:
- *     summary: List all available tour sites
+ *     summary: List tour sites
+ *     description: >
+ *       Without query params, returns the whole catalogue as before. For smooth
+ *       list loading pass `fields=card` and page with `limit`/`offset`; when
+ *       `limit` is present the response uses the paginated envelope.
  *     tags: [Itinerary]
+ *     parameters:
+ *       - in: query
+ *         name: region
+ *         schema: { type: string }
+ *         description: Filter by region (case-insensitive)
+ *       - in: query
+ *         name: category
+ *         schema: { type: string }
+ *         description: Filter by primary category or album tag
+ *       - in: query
+ *         name: q
+ *         schema: { type: string }
+ *         description: Search name, description, or region
+ *       - in: query
+ *         name: fields
+ *         schema: { type: string, enum: [card, full] }
+ *         description: "`card` omits long-form history and trims descriptions"
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100 }
+ *         description: Page size; switches to the paginated envelope
+ *       - in: query
+ *         name: offset
+ *         schema: { type: integer, minimum: 0 }
  *     responses:
  *       200:
  *         description: Tour sites retrieved successfully
@@ -68,6 +97,29 @@ router.get("/sites", getTourSites);
  *         description: Tour site not found
  */
 router.get("/sites/:siteId/mobility", getSiteMobility);
+
+/**
+ * @swagger
+ * /itinerary/sites/{siteId}:
+ *   get:
+ *     summary: Full detail for one tour site
+ *     description: >
+ *       History, description, coordinates, and approved photo album for the
+ *       detail screen. Load it when a card is opened instead of carrying the
+ *       whole catalogue's detail payload.
+ *     tags: [Itinerary]
+ *     parameters:
+ *       - in: path
+ *         name: siteId
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Tour site retrieved successfully
+ *       404:
+ *         description: Tour site not found
+ */
+router.get("/sites/:siteId", getTourSiteDetail);
 
 /**
  * @swagger

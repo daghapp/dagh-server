@@ -132,6 +132,19 @@ describe("toCardPayload", () => {
     expect(payload).not.toHaveProperty("watchWebUrl");
   });
 
+  it("returns the card id and publication date on both locked and unlocked cards", () => {
+    // `id` is kept alongside `videoId` for older clients, and `publishedAt` is
+    // already selected for ordering, so both are part of the card contract.
+    const locked = toCardPayload(CARD, false, null);
+    const unlocked = toCardPayload(CARD, true, new Date(VERIFIED_AT));
+
+    for (const payload of [locked, unlocked]) {
+      expect(payload.id).toBe(CARD.id);
+      expect(payload.videoId).toBe(CARD.id);
+      expect(payload.publishedAt).toEqual(CARD.publishedAt);
+    }
+  });
+
   it("still gives a locked viewer enough to sample the video", () => {
     const payload = toCardPayload(CARD, false, null);
 

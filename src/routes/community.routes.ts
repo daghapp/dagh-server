@@ -8,11 +8,33 @@ import { YouTubeVerifyController } from "../modules/community/youtube-verify.con
 import protectedRoute from "../middleware/protected.js";
 import { requirePermission, PERMISSIONS } from "../middleware/permissions.js";
 import { validate } from "../middleware/validation.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
 import { syncCommunityVideosSchema } from "../validator/community-validator.js";
 
 const router = express.Router();
 const controller = new CommunityController();
 const youtubeVerifyController = new YouTubeVerifyController();
+
+// Explicit re-checks are the "I have subscribed, check again" button, and each
+// one that reaches Google costs a quota unit. The client is expected to poll at
+// COMMUNITY_ACTIVE_RECHECK_SECONDS (60s by default) while the feed is visible,
+// which is 15 requests per 15 minutes; the rest is headroom for manual retries.
+// Keyed per user rather than per IP: several accounts can share a NAT address,
+// and one user's retries must not lock out another's.
+const youtubeVerifyLimiter = createRateLimiter("community-youtube-verify", 15 * 60 * 1000, {
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  keyGenerator: (req) => `community-youtube-verify:${req.user!.id}`,
+  message: {
+    success: false,
+    error: {
+      code: "RATE_LIMITED",
+      message: "Too many subscription checks. Try again in a few minutes.",
+    },
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 // ── User routes (all require auth) ────────────────────────────────────────────
 
@@ -427,12 +449,11 @@ router.post("/videos/:videoId/unlock", protectedRoute, controller.unlockVideo.bi
  *       SUBSCRIBE_INTENT shrinks the denominator the conversion rate is computed
  *       against, so the funnel quietly flattered itself.
  *
- *       `authUrl` is `null` rather than a 503 when YOUTUBE_OAUTH_CLIENT_ID /
- *       YOUTUBE_OAUTH_CLIENT_SECRET are unset: the tap is still worth recording
- *       and the channel links are still worth sending. The app should then skip
- *       the OAuth round-trip and call POST /community/videos/{videoId}/unlock
- *       directly, which is the client-trusted path that only exists when OAuth
- *       is unconfigured.
+ *       When YOUTUBE_OAUTH_CLIENT_ID / YOUTUBE_OAUTH_CLIENT_SECRET or the target
+ *       channel are unset, this returns 503 YOUTUBE_VERIFICATION_NOT_CONFIGURED
+ *       and grants nothing. There is no fallback that unlocks on a tap: an
+ *       unconfigured deployment says so instead of handing the app an
+ *       authorization URL it cannot use.
  *     tags: [Community]
  *     security:
  *       - bearerAuth: []
@@ -493,6 +514,64 @@ router.post(
   "/videos/:videoId/subscribe-intent",
   protectedRoute,
   youtubeVerifyController.subscribeIntent.bind(youtubeVerifyController),
+);
+
+/**
+ * @swagger
+ * /community/youtube/verify:
+ *   post:
+ *     summary: Explicitly re-check the calling user's channel subscription
+ *     description: >
+ *       The authenticated "I have subscribed, check again" call. It needs no
+ *       consent screen when a renewable Google link already exists: the stored
+ *       refresh token is used to ask YouTube again. There is no request body and
+ *       no client-supplied subscription flag accepted — the only input is the
+ *       caller's identity.
+ *
+ *       Always answers 200 for a completed check, even when the answer is "no"
+ *       or "could not find out": the body is the canonical access snapshot with
+ *       status NOT_SUBSCRIBED, CHECK_FAILED or REAUTH_REQUIRED as appropriate.
+ *       A 403 here would say the request failed, when the useful response is the
+ *       verdict. Use `hasChannelAccess` and `accessVersion` to update clients,
+ *       and ignore any snapshot with a lower version than one already applied.
+ *
+ *       Rate limited per user (60 requests / 15 minutes) and deduplicated
+ *       server-side, so polling at recheckAfterSeconds is safe.
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: The current channel access decision
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   allOf:
+ *                     - $ref: '#/components/schemas/ChannelAccess'
+ *                     - type: object
+ *                       properties:
+ *                         recheckAfterSeconds:
+ *                           type: integer
+ *                           description: How long the client should wait before asking again
+ *       401:
+ *         description: Unauthorized
+ *       429:
+ *         description: RATE_LIMITED — too many explicit checks
+ *       503:
+ *         description: YOUTUBE_VERIFICATION_NOT_CONFIGURED
+ *       500:
+ *         description: Internal server error
+ */
+router.post(
+  "/youtube/verify",
+  protectedRoute,
+  youtubeVerifyLimiter,
+  youtubeVerifyController.verify.bind(youtubeVerifyController),
 );
 
 /**

@@ -59,21 +59,33 @@ model User {
   supportTickets          SupportTicket[]
   verification            UserVerification?
   identityVerification    IdentityVerification?
+  cardLinks               UserCardLink[]
+  cardVaultReviews        VerificationReview[] @relation("CardVaultUserReviews")
+  reviewedCardVaultReviews VerificationReview[] @relation("CardVaultAdminReviews")
   contentPosts            ContentPost[]
   contentAppeals          ContentAppeal[]
   forumThreads            ForumThread[]
   comments                Comment[]
   propertyListings        PropertyListing[]
-  listingSearchRequests   ListingSearchRequest[]
+  listingSearchRequests   ListingSearchRequest[] @relation("ListingSearchRequester")
+  assignedListingSearches ListingSearchRequest[] @relation("ListingSearchLawyer")
   campaigns               Campaign[]
   contributions           Contribution[]
   hostedWebinars          Webinar[] @relation("HostedWebinars")
   webinarRegistrations    WebinarRegistration[] @relation("WebinarRegistrations")
+  webinarQuestions        WebinarQuestion[]      @relation("WebinarQuestions")
+  webinarAnswers          WebinarQuestion[]      @relation("WebinarAnswers")
+  webinarPollVotes        WebinarPollVote[]
+  providerReviews         ProviderReview[]
+  eventsCreated           Event[]                @relation("EventsCreated")
+  eventRegistrations      EventRegistration[]    @relation("EventRegistrations")
   tourBookings            tour_bookings[]
   sentMessages            Message[]                @relation("SentMessages")
   receivedMessages        Message[]                @relation("ReceivedMessages")
   userMatches             UserMatch[]              @relation("UserMatches")
   targetMatches           UserMatch[]              @relation("TargetMatches")
+  communityConnectionsSent     CommunityConnection[] @relation("CommunityConnectionsSent")
+  communityConnectionsReceived CommunityConnection[] @relation("CommunityConnectionsReceived")
   blockedUsers            UserBlock[]              @relation("Blocker")
   blockedBy               UserBlock[]              @relation("Blocked")
   sentReports             UserReport[]             @relation("Reporter")
@@ -114,6 +126,7 @@ model User {
   discoveryPreference     DiscoveryPreference?
   notificationPreferences UserNotificationPreference?
   briefPreference         BriefPreference?
+  briefInteractions       BriefInteraction[]
   contactSyncConsent      ContactSyncConsent?
   contactMatches          ContactMatch[]                @relation("ContactMatchOwner")
   matchedByContacts       ContactMatch[]                @relation("ContactMatchMatched")
@@ -248,13 +261,47 @@ enum BriefTopic {
 model BriefPreference {
   id        String       @id @default(uuid())
   userId    String       @unique
+  /// Topics the member wants the brief to favour.
   topics    BriefTopic[]
+  /// Topics the member never wants to see. Excluded from ranking and pushes.
+  mutedTopics  BriefTopic[] @default([])
+  /// How many items to list in the Daily Brief push (1–5).
+  maxPushItems Int          @default(3)
+  /// Preferred local delivery time, "HH:mm" in Africa/Accra. Null = 06:00.
+  deliveryTime String?
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("brief_preferences")
+}
+
+enum BriefInteractionAction {
+  VIEW
+  OPEN
+  SAVE
+  DISMISS
+}
+
+/// Append-only record of how a member engaged with brief items. Feeds back
+/// into ranking so the brief learns from real behaviour, not just profile data.
+model BriefInteraction {
+  id        String                 @id @default(uuid())
+  userId    String
+  briefId   String
+  itemId    String
+  topic     BriefTopic?
+  action    BriefInteractionAction @default(OPEN)
+  createdAt DateTime               @default(now())
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brief DailyBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, briefId, itemId, action])
+  @@index([userId, createdAt])
+  @@index([briefId, itemId])
+  @@map("brief_interactions")
 }
 
 // Phase 3.1 — Enhanced with planId, tierCode, and memberCode for the membership tiers system
@@ -607,8 +654,12 @@ model Message {
   encryptionVersion Int?
   mediaUrl          String?
   mediaDuration     Int?
+  // Client-generated id for idempotent retries from the offline queue.
+  clientId          String?
   isRead            Boolean     @default(false)
   readAt            DateTime?
+  // Set when the receiving device confirms it got the message.
+  deliveredAt       DateTime?
   createdAt         DateTime    @default(now())
 
   conversation   Conversation?         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -616,9 +667,13 @@ model Message {
   receiver       User                  @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
   pushDeliveries MessagePushDelivery[]
 
+  @@unique([senderId, clientId])
   @@index([conversationId])
   @@index([senderId])
   @@index([receiverId])
+  // Reconnect sync reads both directions ordered by time.
+  @@index([senderId, createdAt])
+  @@index([receiverId, createdAt])
   @@map("messages")
 }
 
@@ -647,6 +702,43 @@ model UserMatch {
 
   @@unique([userId, matchedId])
   @@map("user_matches")
+}
+
+enum CommunityConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum CommunityRelationship {
+  FRIEND
+  FAMILY
+  BUSINESS
+  OTHER
+}
+
+/// A non-dating social edge in the community module. Chat and calls unlock
+/// when a connection is ACCEPTED; nothing here implies a romantic match.
+/// Contact discovery creates no rows by itself — a member must request and
+/// the other must accept.
+model CommunityConnection {
+  id           String                    @id @default(uuid())
+  requesterId  String
+  addresseeId  String
+  status       CommunityConnectionStatus @default(PENDING)
+  relationship CommunityRelationship     @default(OTHER)
+  requestedAt  DateTime                  @default(now())
+  respondedAt  DateTime?
+  updatedAt    DateTime                  @updatedAt
+
+  requester User @relation("CommunityConnectionsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("CommunityConnectionsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@index([requesterId, status])
+  @@map("community_connections")
 }
 
 // ─────────────────────────────────────────
@@ -1663,6 +1755,7 @@ enum PaymentTargetType {
   MEMBERSHIP_SUBSCRIPTION
   CROWDFUNDING
   WEBINAR_TICKET
+  EVENT_TICKET
 }
 
 enum AccountStatus {
@@ -1814,6 +1907,119 @@ enum IdentityVerificationStatus {
   APPEALED
 }
 
+// ── Reusable identification-card vault ───────────────────────────────────────
+// One card per real ID document, not per submission: a user who verifies for
+// Dating and then opens another module is linked to the same card rather than
+// uploading the document again. The fingerprint is what makes that possible
+// without trusting a client-supplied card id.
+enum VerificationCardStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+  REVOKED
+  // A second account submitted the same fingerprint. Never merged
+  // automatically: an admin decides which account, if either, owns it.
+  FLAGGED_DUPLICATE
+}
+
+model VerificationCard {
+  id                String                 @id @default(uuid())
+  /// Human/API reference, e.g. CRD-000124. Unique and safe to show to support.
+  cardCode          String                 @unique @map("card_code")
+  docType           String                 @map("doc_type")
+  issuer            String?
+  country           String?
+  /// Never the document number itself. Kept for display/audit last-4 only.
+  docNumberHash     String?                @map("doc_number_hash")
+  docNumberLast4    String?                @map("doc_number_last4")
+  /// SHA-256 over canonical issuer + country + doc type + normalized number +
+  /// expiry. Indexed rather than unique: a collision must be *detectable* so the
+  /// second submission can be flagged, not silently rejected by the database.
+  docFingerprint    String                 @map("doc_fingerprint")
+  storageKeyFront   String                 @map("storage_key_front")
+  storageKeyBack    String?                @map("storage_key_back")
+  selfieStorageKey  String?                @map("selfie_storage_key")
+  expiryDate        DateTime?              @map("expiry_date")
+  gender            String?
+  genderConfirmedAt DateTime?              @map("gender_confirmed_at")
+  /// Once true the database trigger rejects any gender change (see the
+  /// migration). Only a break-glass compliance session can override it.
+  isGenderLocked    Boolean                @default(false) @map("is_gender_locked")
+  status            VerificationCardStatus @default(PENDING_REVIEW)
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+
+  userLinks UserCardLink[]
+  reviews   VerificationReview[]
+
+  @@index([docFingerprint])
+  @@index([status, createdAt])
+  @@map("verification_cards")
+}
+
+/// Links a vault card to an app user in a module context (dating, profile,
+/// membership). The card is the identity; this row is only where it is used.
+model UserCardLink {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  cardId    String   @map("card_id")
+  context   String
+  isPrimary Boolean  @default(false) @map("is_primary")
+  linkedAt  DateTime @default(now()) @map("linked_at")
+
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card VerificationCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId, context])
+  @@index([userId, context])
+  @@index([cardId])
+  @@map("user_card_links")
+}
+
+/// Immutable manual-review audit. Append-only by convention and by the
+/// absence of any update/delete path in the service layer.
+model VerificationReview {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  cardId          String   @map("card_id")
+  reviewerAdminId String   @map("reviewer_admin_id")
+  decision        String
+  reasonCode      String?  @map("reason_code")
+  notes           String?
+  reviewedAt      DateTime @default(now()) @map("reviewed_at")
+
+  user     User             @relation("CardVaultUserReviews", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User             @relation("CardVaultAdminReviews", fields: [reviewerAdminId], references: [id], onDelete: Restrict)
+  card     VerificationCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, reviewedAt])
+  @@index([userId, reviewedAt])
+  @@map("verification_reviews")
+}
+
+enum MediaOwnerType {
+  TOUR
+  USER
+  DATING
+}
+
+/// Clickable gallery media for tour destinations and user profiles. Storage
+/// keys point into private object storage; signed URLs are minted per request
+/// and never stored.
+model MediaAsset {
+  id         String         @id @default(uuid())
+  ownerType  MediaOwnerType @map("owner_type")
+  ownerId    String         @map("owner_id")
+  storageKey String         @map("storage_key")
+  mimeType   String         @map("mime_type")
+  sortOrder  Int            @default(0) @map("sort_order")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  @@index([ownerType, ownerId, sortOrder])
+  @@map("media_assets")
+}
+
 model ContentPost {
   id              String            @id @default(uuid())
   kind            ContentKind       @default(POST)
@@ -1944,6 +2150,16 @@ model PropertyListing {
   badgeIssuedAt DateTime?
   gelisRef      String?
   lawyerId      String?
+  // Rent Act, 1963 (Act 220) disclosures the listing UI is expected to show.
+  rentAdvanceMonths         Int?
+  statutoryAdvanceCapMonths Int?
+  tenancyAgreementUrl       String?
+  utilityMetersSeparated    Boolean?
+  landlordIdVerified        Boolean @default(false)
+  landlordIdDocUrl          String?
+  // Location / title due-diligence inputs.
+  ghanaPostGps String?
+  parcelGeoJson Json?
   expiresAt     DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -1954,19 +2170,35 @@ model PropertyListing {
   @@map("property_listings")
 }
 
+/// A title / site-plan due-diligence request. Lifecycle:
+/// SUBMITTED → UNDER_REVIEW → LAWYER_ASSIGNED → GELIS_REQUESTED →
+/// GELIS_CLEAR | ENCUMBRANCE_FOUND → COMPLETED, or REJECTED at any point.
+/// Legacy rows defaulted to PENDING, which reads as SUBMITTED.
 model ListingSearchRequest {
-  id          String           @id @default(uuid())
-  requesterId String
-  listingId   String?
-  query       String
-  searchType  String
-  status      String           @default("PENDING")
-  resultRef   String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  requester   User             @relation(fields: [requesterId], references: [id], onDelete: Cascade)
-  listing     PropertyListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  id               String           @id @default(uuid())
+  requesterId      String
+  listingId        String?
+  query            String
+  searchType       String
+  status           String           @default("SUBMITTED")
+  resultRef        String?
+  /// Vetted property lawyer handling the Lands Commission search.
+  assignedLawyerId String?
+  assignedAt       DateTime?
+  resultSummary    String?
+  /// True when the GELIS result reported an encumbrance or dispute.
+  encumbranceFound Boolean?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  requester      User             @relation("ListingSearchRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  assignedLawyer User?            @relation("ListingSearchLawyer", fields: [assignedLawyerId], references: [id], onDelete: SetNull)
+  listing        PropertyListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
   @@index([status, createdAt])
+  @@index([requesterId, createdAt])
+  @@index([assignedLawyerId, status])
   @@map("listing_search_requests")
 }
 
@@ -1999,6 +2231,7 @@ model Campaign {
   currency      String            @default("GHS")
   raisedAmount  Decimal           @default(0) @db.Decimal(18, 2)
   status        CrowdfundingStatus @default(DRAFT)
+  category      CampaignCategory  @default(GENERAL)
   startDate     DateTime?
   endDate       DateTime?
   createdAt     DateTime          @default(now())
@@ -2034,6 +2267,14 @@ enum CrowdfundingStatus {
   CANCELLED
 }
 
+enum CampaignCategory {
+  GENERAL
+  ADVOCACY
+  CHARITY
+  PERSONAL
+  COMMUNITY
+}
+
 enum PaymentProviderExt {
   HUBTEL_MOMO
   STRIPE
@@ -2058,6 +2299,8 @@ model Webinar {
   updatedAt       DateTime              @updatedAt
   host            User                  @relation("HostedWebinars", fields: [hostId], references: [id], onDelete: Cascade)
   registrations   WebinarRegistration[]
+  questions       WebinarQuestion[]
+  polls           WebinarPoll[]
   @@index([status, startTime])
   @@map("webinars")
 }
@@ -2087,6 +2330,7 @@ model DailyBrief {
   publishedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  interactions BriefInteraction[]
   @@map("daily_briefs")
 }
 
@@ -2225,6 +2469,7 @@ model Provider {
   audit_logs       AuditLog[]
   service_requests ServiceRequest[]
   itinerary_days   ItineraryDay[]
+  reviews          ProviderReview[]
 }
 
 model TourGuide {
@@ -2913,4 +3158,145 @@ model SupportTicket {
 
   @@index([userId])
   @@map("support_tickets")
+}
+
+// ─────────────────────────────────────────
+// Module 3 extensions: provider reviews, webinar Q&A/polls, events, guides
+// ─────────────────────────────────────────
+
+model ProviderReview {
+  id         String   @id @default(uuid())
+  providerId String
+  authorId   String
+  /// 1–5. The provider's avg_rating / review_count are recomputed from these.
+  rating     Int
+  body       String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [provider_id], onDelete: Cascade)
+  author   User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  // One review per member per provider; re-posting updates it.
+  @@unique([providerId, authorId])
+  @@index([providerId, createdAt])
+  @@map("provider_reviews")
+}
+
+model WebinarQuestion {
+  id           String    @id @default(uuid())
+  webinarId    String
+  authorId     String
+  body         String    @db.Text
+  answer       String?   @db.Text
+  answeredById String?
+  answeredAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  webinar    Webinar @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  author     User    @relation("WebinarQuestions", fields: [authorId], references: [id], onDelete: Cascade)
+  answeredBy User?   @relation("WebinarAnswers", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([webinarId, createdAt])
+  @@map("webinar_questions")
+}
+
+model WebinarPoll {
+  id        String   @id @default(uuid())
+  webinarId String
+  question  String
+  isOpen    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  webinar Webinar             @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  options WebinarPollOption[]
+  votes   WebinarPollVote[]
+
+  @@index([webinarId, createdAt])
+  @@map("webinar_polls")
+}
+
+model WebinarPollOption {
+  id     String @id @default(uuid())
+  pollId String
+  label  String
+
+  poll  WebinarPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes WebinarPollVote[]
+
+  @@index([pollId])
+  @@map("webinar_poll_options")
+}
+
+model WebinarPollVote {
+  id        String   @id @default(uuid())
+  pollId    String
+  optionId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  poll   WebinarPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option WebinarPollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One vote per member per poll.
+  @@unique([pollId, userId])
+  @@map("webinar_poll_votes")
+}
+
+model Event {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  title       String
+  description String    @db.Text
+  startsAt    DateTime
+  endsAt      DateTime?
+  location    String?
+  imageUrl    String?
+  isPaid      Boolean   @default(false)
+  price       Decimal?  @db.Decimal(18, 2)
+  currency    String    @default("GHS")
+  capacity    Int?
+  /// Admin-only: members can never create or publish an event.
+  isPublished Boolean   @default(false)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy     User                @relation("EventsCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  registrations EventRegistration[]
+
+  @@index([isPublished, startsAt])
+  @@map("events")
+}
+
+model EventRegistration {
+  id        String   @id @default(uuid())
+  eventId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation("EventRegistrations", fields: [userId], references: [id], onDelete: Cascade)
+
+  // Registration identity is never exposed by the API; only aggregate counts.
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@map("event_registrations")
+}
+
+model ContentGuide {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  title       String
+  category    String
+  summary     String   @db.Text
+  body        String   @db.Text
+  isPublished Boolean  @default(false)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category, isPublished])
+  @@map("content_guides")
 }

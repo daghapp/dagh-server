@@ -26,3 +26,32 @@ export const areUsersMatched = async (userA: string, userB: string): Promise<boo
   });
   return Boolean(match);
 };
+
+/**
+ * True when the two users have an accepted community connection in either
+ * direction. This is the non-dating analogue of {@link areUsersMatched}: it is
+ * what unlocks community chat and calls for friends, family, and business
+ * contacts.
+ */
+export const areUsersConnected = async (userA: string, userB: string): Promise<boolean> => {
+  const connection = await prisma.communityConnection.findFirst({
+    where: {
+      status: "ACCEPTED",
+      OR: [
+        { requesterId: userA, addresseeId: userB },
+        { requesterId: userB, addresseeId: userA },
+      ],
+    },
+    select: { id: true },
+  });
+  return Boolean(connection);
+};
+
+/**
+ * The communication gate shared by messaging and calls: a dating match or an
+ * accepted community connection. Blocking is checked separately by callers.
+ */
+export const canUsersCommunicate = async (userA: string, userB: string): Promise<boolean> => {
+  if (await areUsersMatched(userA, userB)) return true;
+  return areUsersConnected(userA, userB);
+};

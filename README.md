@@ -264,6 +264,7 @@ src/
 │   ├── admin/                  # Admin console (dashboard, visa console, payments console, payment gateway settings)
 │   ├── authentication/         # Register, login, OAuth, password reset
 │   ├── common/                 # Image upload
+│   ├── community-connections/  # Non-dating connection graph (discovery, requests, chat/call gate)
 │   ├── data-policy/            # CMS-managed data policy (public read + admin CRUD)
 │   ├── dating/                 # Dating profiles, discovery, swiping, matches
 │   ├── devices/                # Device registration + notification preferences
@@ -293,7 +294,9 @@ src/
 > endpoint with payloads and examples, `docs/admin-console-api.md` for the admin
 > console surface + frontend wiring patterns, `docs/admin-gateway-registration.md`
 > for the Admin Gateway registration flow, `docs/verification-flow.md` for
-> the identity-verification integration guide, `docs/call-integration-guide.md`
+> the identity-verification integration guide,
+> `docs/verification-inventory.md` for which verification each module uses,
+> `docs/call-integration-guide.md`
 > for the voice/video calling frontend integration guide,
 > `docs/payment-gateway-settings.md` for the Hubtel gateway settings console
 > (encrypted credentials, connection test, master switch) and
@@ -305,7 +308,10 @@ src/
 > admin-authored service announcements and opt-in promotional push broadcasts
 > (audience preview, scheduling, delivery lifecycle, and consent rules). See
 > `docs/youtube-video-feed-setup.md` for the credentials and steps required to
-> populate the community YouTube video feed, and
+> populate the community YouTube video feed, `docs/community-api.md` for the
+> community feed API reference, `docs/community-module-3-blueprint-map.md` for
+> the Module 3 blueprint-to-code map, `docs/module3-keys-for-project-manager.md`
+> for the external keys the project needs, and
 > `docs/access-grants.md` for **complimentary (comped) membership** — how an
 > admin grants a specific user paid-tier access without a payment, including
 > admin-controlled **lifetime free** accounts that waive every service fee, and
@@ -638,15 +644,20 @@ generated itinerary as `socialBlocks` on each touring day, plus a flat `datingSe
 
 | Method | Endpoint                                  | Auth   | Description                                                                                      |
 | ------ | ----------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ |
-| POST   | `/messages`                               | Bearer | Send a text or media message (`receiverId`, `content`, `type`, `mediaUrl`, `mediaDuration`); optional E2E fields `ciphertext`, `nonce`, `aad`, `encryptionVersion` |
-| POST   | `/messages/voice-note`                    | Bearer | Upload and send a voice note (multipart: `audio` file, `receiverId`, `mediaDuration`). Max 15MB. |
+| POST   | `/messages`                               | Bearer | Send a text or media message (`receiverId`, `content`, `type`, `mediaUrl`, `mediaDuration`, optional `clientId` for idempotent retries); optional E2E fields `ciphertext`, `nonce`, `aad`, `encryptionVersion` |
+| POST   | `/messages/voice-note`                    | Bearer | Upload and send a voice note (multipart: `audio` file, `receiverId`, `mediaDuration`, optional `clientId`). Max 15MB. |
+| POST   | `/messages/batch`                         | Bearer | Flush up to 50 queued messages in one request; returns per-item `CREATED`/`DUPLICATE`/`SKIPPED`/`FAILED` results and counts |
+| GET    | `/messages/sync`                          | Bearer | Pull sent and received messages after `since` (cursor), for reconnecting after being offline |
 | GET    | `/messages/matches`                       | Bearer | Get active user matches ("New Matches" carousel)                                                 |
 | GET    | `/messages/conversations`                 | Bearer | List conversations with unread counts, partner profiles, and `lastActiveAt`                      |
 | GET    | `/messages/conversations/:conversationId` | Bearer | Get messages in a conversation (marks unread as read)                                            |
 | PATCH  | `/messages/:messageId/read`               | Bearer | Mark a specific message as read                                                                  |
+| PATCH  | `/messages/:messageId/delivered`          | Bearer | Mark a received message as delivered (device receipt; read state is separate)                    |
 
-Only mutually matched users can send text messages or voice notes. Sending to an
-unmatched user returns `403` with `{ "code": "NOT_MATCHED" }`.
+Text messages, voice notes, and calls are allowed when the pair has a mutual
+dating match **or** an accepted community connection. A denied send returns
+`403` with `{ "code": "NOT_MATCHED" }` (the code is kept for compatibility and
+means "no chat access"); blocking is checked separately and always wins.
 
 ### Safety (Block & Report)
 
@@ -665,6 +676,8 @@ unmatched user returns `403` with `{ "code": "NOT_MATCHED" }`.
 | DELETE | `/devices/:deviceId`                 | Bearer | Unregister a device (also disabled server-side on logout)                                                                                                 |
 | GET    | `/devices/notifications/preferences` | Bearer | Get notification preferences (e.g. `messagesEnabled`)                                                                                                     |
 | PATCH  | `/devices/notifications/preferences` | Bearer | Update notification preferences (`{ "messagesEnabled": boolean }`)                                                                                        |
+| GET    | `/devices/brief/preferences`         | Bearer | Daily Brief preferences: `topics`, `mutedTopics`, `maxPushItems` (1–5), `deliveryTime` (`HH:mm`, Africa/Accra)                                              |
+| PATCH  | `/devices/brief/preferences`         | Bearer | Update any subset of the Brief preferences (arrays are replaced; `topics: []` clears the explicit choice)                                                   |
 
 #### Message push notifications
 
@@ -704,6 +717,13 @@ a worker delivers the push in the background:
 | GET    | `/dating/recommendations`             | Bearer | Ranked discovery candidates with `relationshipStatus` and `canSendInterest` (KYC-gated; `?tourRequestId=` restricts to a tour's geofence + schedule window) |
 | POST   | `/dating/swipe`                       | Bearer | Swipe LIKE / SUPER_LIKE / PASS. Mutual LIKE creates a match + conversation.                                                                                 |
 | GET    | `/dating/matches`                     | Bearer | List
+
+`GET /dating/contacts/matches` returns phonebook contacts who are on the app.
+It now applies the opposite-gender dating rule by default; pass `scope=people`
+(or `allGenders=true`) for the full contact book. Once a dating application is
+`APPROVED`, gender is immutable: gender writes from `PATCH /profile` and the
+dating profile endpoints return `409` with the locked gender (re-saving the same
+value is allowed).
 
 ### Safety & Moderation
 
@@ -1042,6 +1062,19 @@ for funnel conversion.
 | POST   | `/community/admin/youtube-grants/:userId/revoke` | Admin | Close a grant without consulting YouTube (reason `MANUAL`), deleting the user's per-video unlock rows. Recoverable — re-running OAuth revives the same row |
 | POST   | `/community/admin/youtube-grants/re-encrypt` | Admin | Re-seal any refresh token still stored in the clear (`{ scanned, sealed }`). Idempotent; normally a no-op |
 
+#### Community connections (non-dating)
+
+| Method | Endpoint | Auth | Description |
+| ------ | -------- | ---- | ----------- |
+| GET | `/community/connections/discover` | Bearer | Phonebook contacts on the app, with connection state and `canChat`. No dating fields. |
+| GET | `/community/connections` | Bearer | List your connections (`?status=PENDING\|ACCEPTED\|DECLINED\|BLOCKED`). |
+| POST | `/community/connections/request` | Bearer | Request a connection (`targetId`, optional `relationship`). Auto-accepts mutual intent. |
+| POST | `/community/connections/:id/respond` | Bearer | Accept or decline (`action: ACCEPT\|DECLINE`, optional `relationship`). |
+| DELETE | `/community/connections/:id` | Bearer | Remove a connection (either side). |
+
+Relationship labels are `FRIEND`, `FAMILY`, `BUSINESS`, and `OTHER`; they carry
+no dating meaning. An accepted connection unlocks chat and calls.
+
 ### Admin — Dashboard
 
 | Method | Endpoint                   | Auth  | Description                                                                                                                                   |
@@ -1198,6 +1231,9 @@ Any unmatched endpoint returns a 404 via the catch-all middleware in `server.ts`
 | `UserNotificationPreference`                      | Per-user global notification preferences (e.g. `messagesEnabled`)                                                                                                                                                  |
 | `UserDevice`                                      | Device push notification tokens (FCM, Expo, APNs, VoIP), upserted per installation with `lastSeenAt`, `enabled`                                                                                                    |
 | `DailyBrief`                                      | Daily brief keyed by `date`: title, summary, `sourceIds`, structured `items` JSON, and publish state — curated evergreen cards when there is no activity, and the brief is announced to active users every day                       |
+| `CommunityConnection`                            | Non-dating social edge (`FRIEND`/`FAMILY`/`BUSINESS`/`OTHER`) that unlocks community chat and calls once `ACCEPTED`                                                                                                  |
+| `BriefPreference`                                 | Per-member brief settings: favourite `topics`, `mutedTopics`, `maxPushItems`, and a preferred `deliveryTime` (Africa/Accra)                                                                                          |
+| `BriefInteraction`                                | Append-only log of a member's engagement with brief cards (`VIEW`/`OPEN`/`SAVE`/`DISMISS`, with topic) that feeds back into ranking                                                                                  |
 | `Announcement` / `AnnouncementDelivery`           | Admin/system broadcast audience and per-device delivery state, including daily-brief pushes with a deep-link `route`                                                                                                |
 | `Provider` / `TourGuide` / `CarRental` / `Hotel`  | Service providers                                                                                                                                                                                                  |
 | `ServiceRequest` / `AuditLog`                     | Provider service tracking                                                                                                                                                                                          |
@@ -1224,7 +1260,7 @@ See `prisma/schema.prisma` for the full schema with all fields and relations.
 | Push delivery           | Every 10 seconds | Sends PENDING `CallPushDelivery` and `MessagePushDelivery` outbox rows (bounded exponential backoff), fetches Expo push receipts, invalidates rejected/stale tokens |
 | Channel grant re-verify | Daily (03:17 server-local) | Backstop for dormant accounts: re-confirms YouTube channel grants past `YOUTUBE_CHANNEL_REVERIFY_INTERVAL_MS` and revokes those whose subscription was cancelled. Fails open — only a definite negative verdict revokes, so a YouTube outage never locks out subscribers. A pass drains the due queue in batches of 200 until it is empty or `YOUTUBE_REVERIFY_BUDGET_MS` runs out; the job logs "Ran out of budget" when grants are still due |
 | Grant re-check on read | On demand | YouTube publishes no unsubscribe event, so the grant is re-checked live on the first read after `YOUTUBE_READ_REVERIFY_FLOOR_MS` (default 5 min) — a cancelled user is locked on their next app open, not at the next nightly run. A dedup window rather than a polling interval: cost is 1 quota unit per window per *active* user, so spend tracks usage instead of the subscriber base |
-| Daily brief            | Daily (06:00 Africa/Accra) | Builds the 06:00 brief from rolling 24-hour approved posts/threads/comments, verified listings, and published community videos; with no activity it publishes curated evergreen `items` and still sends the daily push. All pushes deep-link to `/briefs/latest` |
+| Daily brief            | Daily (06:00 Africa/Accra) | Builds the 06:00 brief from rolling 24-hour approved posts/threads/comments, verified listings, and published community videos; with no activity it publishes curated evergreen `items` and still sends the daily push. Each member's push and in-app brief are re-ranked by their topics, mutes, profile, behaviour, and past interactions; pushes honour `maxPushItems` and can be deferred to `deliveryTime`. All pushes deep-link to `/briefs/latest` |
 
 > Every schedule except the daily brief is `node-cron` in **server-local** time;
 > the daily brief explicitly passes `Africa/Accra`. The other times above hold

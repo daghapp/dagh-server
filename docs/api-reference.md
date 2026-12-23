@@ -866,8 +866,9 @@ yet" rather than "nobody watched this".
 
 A YouTube subscription is to the **channel**, not to an individual video, so one
 successful verification unlocks the whole feed — including videos published
-later. `meta` describes the page as a whole; the per-card `isUnlocked` is still
-present and authoritative, so a client can render from the cards alone.
+later. `meta` describes the page as a whole. The per-card `isUnlocked` is
+derived from the same decision, so do not use it as the gate; branch on
+`meta.hasChannelAccess` or `meta.access`.
 
 ```json
 {
@@ -876,21 +877,30 @@ present and authoritative, so a client can render from the cards alone.
   "pagination": { "total": 12, "page": 1, "limit": 20, "totalPages": 1 },
   "meta": {
     "hasChannelAccess": true,
-    "channelAccess": {
+    "gateExempt": false,
+    "sort": "NEWEST",
+    "access": {
       "channelId": "UC...",
-      "unlockedAt": "2026-10-01T00:00:00.000Z",
-      "verifiedAt": "2026-10-01T00:00:00.000Z"
+      "status": "SUBSCRIBED",
+      "hasChannelAccess": true,
+      "verifiedAt": "2026-10-01T00:00:00.000Z",
+      "accessExpiresAt": "2026-10-01T00:01:00.000Z",
+      "accessVersion": 7,
+      "requiresGoogleConnection": false,
+      "reason": null
     }
   }
 }
 ```
 
-`hasChannelAccess` is `true` when the caller holds a durable channel grant, and
-`channelAccess` is `null` otherwise. Use it to hide every "Subscribe to Unlock Preview"
-call to action at once instead of deriving the state card by card — otherwise a
-subscriber sees subscribe prompts on cards the server has already opened.
+`hasChannelAccess` is the combined open flag for the page: a live subscription
+lease **or** the iOS platform exemption. `access` is the full decision it was
+derived from, and `gateExempt` distinguishes "open by policy" (iOS) from
+"subscribed". Use it to hide every "Subscribe to Unlock Preview" call to action
+at once instead of deriving the state card by card. `access.hasChannelAccess` is
+the factual subscription verdict and stays `false` on an exempt iOS client.
 `verifiedAt` is when the subscription was last confirmed. YouTube publishes no
-event for an unsubscribe, so the grant is re-checked two ways (see
+event for an unsubscribe, so the grant is re-checked on read and at login (see
 [YouTube channel unlocks](youtube-video-feed-setup.md#locking-on-read--why-the-sweep-is-not-the-whole-answer)):
 
 - **On read.** The first feed / card / `my-unlocks` / `status` / `unlock` call
@@ -1894,9 +1904,10 @@ Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 
 | Method | Endpoint                    | Auth               | What it does                                                            |
 | ------ | --------------------------- | ------------------ | ----------------------------------------------------------------------- |
-| GET    | `/briefs`                   | Public             | Published briefs (`?limit=&offset=`).                                   |
-| GET    | `/briefs/latest`            | Public             | Latest published brief.                                                 |
-| GET    | `/briefs/:date`             | Public             | Brief for a `YYYY-MM-DD` date.                                          |
+| GET    | `/briefs`                   | Public (optional bearer) | Published briefs (`?limit=&offset=`), re-ranked per member when signed in. |
+| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, re-ranked per member when signed in.       |
+| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, re-ranked per member when signed in. |
+| POST   | `/briefs/:id/interactions`  | Bearer             | Record `{ itemId, action }` engagement (VIEW/OPEN/SAVE/DISMISS).          |
 | POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE` | Generate from approved posts, threads, comments, and verified listings. |
 | PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish and fan out to active users.                                    |
 
@@ -1909,6 +1920,15 @@ stable `sourceIds`. **Every brief is announced to active users daily** with a
 `/briefs/latest` deep link, including evergreen fallback days. Weekend/week copy
 is derived from the brief date, so backfills and Sunday runs do not show stale
 wording.
+
+Reads stay public but are personalized when a bearer token is present: items are
+re-ranked per member from explicit and muted topics, profile interests, location,
+tour intent, product behaviour (swipes, videos, events, property searches,
+authored posts/comments), and past brief interactions, and each pick can carry a
+`reason`. Push fan-out uses the same ranking, honours `maxPushItems` and
+`mutedTopics`, and defers to `deliveryTime` (Africa/Accra) when set.
+`POST /briefs/:id/interactions` records `VIEW`/`OPEN`/`SAVE`/`DISMISS` so the
+ranking learns from what members actually read.
 
 Every brief response includes an `items` array persisted on the brief so clients
 never parse `summary` to find a destination (older rows fall back to the

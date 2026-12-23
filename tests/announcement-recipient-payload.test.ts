@@ -92,4 +92,21 @@ describe("enqueueAnnouncement per-recipient payloads", () => {
     const deliveries = prismaMock.announcementDelivery.createMany.mock.calls[0][0].data;
     expect(deliveries.every((row: { payload?: unknown }) => row.payload === undefined)).toBe(true);
   });
+
+  it("stores a deferred send time when the builder returns one", async () => {
+    const availableAt = new Date("2026-12-22T18:30:00.000Z");
+    await enqueueAnnouncement("ann-1", async (userId: string) => ({
+      payload: { type: "ANNOUNCEMENT", body: `brief for ${userId}` },
+      availableAt,
+    }));
+
+    const deliveries = prismaMock.announcementDelivery.createMany.mock.calls[0][0].data;
+    expect(deliveries[0]).toEqual(
+      expect.objectContaining({
+        deviceId: "dev-1",
+        payload: { type: "ANNOUNCEMENT", body: "brief for user-1" },
+        availableAt,
+      }),
+    );
+  });
 });

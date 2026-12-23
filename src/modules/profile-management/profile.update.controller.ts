@@ -4,6 +4,10 @@ import { ok, fail } from "../../helpers/response.js";
 import { normalizeGender } from "../../helpers/dating-gender.js";
 import type { Ethnicity } from "../../../generated/prisma/enums.js";
 import { indexDatingProfile } from "../../services/dating-search.service.js";
+import {
+  assertGenderMutable,
+  GenderLockedError,
+} from "../verification-vault/verification-vault.service.js";
 
 /**
  * Update the authenticated user's own account profile fields:
@@ -22,6 +26,11 @@ export async function updateOwnProfile(req: Request, res: Response) {
       dateOfBirth?: Date;
       ethnicity?: Ethnicity;
     };
+
+    // A confirmed ID card makes gender immutable. The API refuses the change
+    // here; the database trigger refuses it again for any writer that bypasses
+    // this endpoint.
+    await assertGenderMutable(userId, gender);
 
     const updated = await prisma.user.update({
       where: { id: userId },
@@ -44,6 +53,13 @@ export async function updateOwnProfile(req: Request, res: Response) {
 
     return ok(res, updated, "Profile updated successfully.");
   } catch (error) {
+    if (error instanceof GenderLockedError) {
+      return fail(res, 409, {
+        code: error.code,
+        message: error.message,
+        lockedGender: error.lockedGender,
+      });
+    }
     console.error("[updateOwnProfile]", error);
     return fail(res, 500, "Failed to update profile.");
   }

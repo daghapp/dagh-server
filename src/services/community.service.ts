@@ -73,6 +73,9 @@ type CardRecord = {
 };
 
 export interface CardPayload {
+  // `id` is the internal card id, kept alongside `videoId` (its alias) so older
+  // clients that read `id` keep working. Both accept the same :videoId path param.
+  id: string;
   videoId: string;
   title: string;
   description: string;
@@ -93,6 +96,7 @@ export interface CardPayload {
   // server-side so the app never hardcodes the channel. All fields are null when
   // YOUTUBE_CHANNEL_ID / YOUTUBE_CHANNEL_HANDLE are unset.
   channel: ChannelLinks;
+  publishedAt: Date;
   youtubeVideoId?: string;
   watchUrl?: string;
   // Where the end-of-preview "Watch Full Video on YouTube" call-to-action deep
@@ -109,6 +113,7 @@ export function toCardPayload(
   unlockedAt: Date | null,
 ): CardPayload {
   const base: CardPayload = {
+    id: record.id,
     videoId: record.id,
     title: record.title,
     description: record.description,
@@ -122,6 +127,7 @@ export function toCardPayload(
     viewCount: record.viewCount,
     likeCount: record.likeCount,
     channel: getChannelLinks(),
+    publishedAt: record.publishedAt,
   };
 
   if (!isUnlocked) {

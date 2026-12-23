@@ -30,6 +30,18 @@ router.get(
   requirePermission(PERMISSIONS.LISTINGS.VIEW),
   c.listSearchRequests.bind(c),
 );
+router.get(
+  "/search-requests/:id",
+  protectedRoute,
+  requirePermission(PERMISSIONS.LISTINGS.VIEW),
+  c.getSearchRequest.bind(c),
+);
+router.patch(
+  "/search-requests/:id/assign",
+  protectedRoute,
+  requirePermission(PERMISSIONS.LISTINGS.MANAGE),
+  c.assignSearchLawyer.bind(c),
+);
 router.patch(
   "/search-requests/:id",
   protectedRoute,

@@ -2,12 +2,15 @@ import { Router } from "express";
 import { ProviderNearbyHotelsController } from "../modules/provider-management/provider-nearby-hotels.controller.js";
 import { ProviderNearbyRentalsController } from "../modules/provider-management/provider-nearby-rentals.controller.js";
 import { ProviderDetailController } from "../modules/provider-management/provider-detail.controller.js";
+import { ProviderReviewsController } from "../modules/provider-management/provider-reviews.controller.js";
+import { requireVerified } from "../middleware/require-verified.js";
 import protectedRoute from "../middleware/protected.js";
 
 const router = Router();
 const controller = new ProviderNearbyHotelsController();
 const rentalsController = new ProviderNearbyRentalsController();
 const detailController = new ProviderDetailController();
+const reviewsController = new ProviderReviewsController();
 
 /**
  * @swagger
@@ -134,6 +137,17 @@ router.get(
  *       500:
  *         description: Failed to get provider details
  */
+router.get("/:id/reviews", protectedRoute, reviewsController.list.bind(reviewsController));
+
+router.post(
+  "/:id/reviews",
+  protectedRoute,
+  requireVerified("review"),
+  reviewsController.upsert.bind(reviewsController),
+);
+
+router.delete("/:id/reviews", protectedRoute, reviewsController.remove.bind(reviewsController));
+
 router.get("/:id", protectedRoute, detailController.getProviderById.bind(detailController));
 
 export { router };

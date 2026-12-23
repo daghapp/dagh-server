@@ -4,9 +4,11 @@ import {
   getAllTourSites,
   getItineraryByRequestId,
   getTourRequestsByUserId,
+  getTourSiteById,
   selectDatingProfilesForTour,
   getDatingSelectionsForTour,
   selectDayTransport,
+  TOUR_SITE_PAGE_SIZE_MAX,
 } from "./itinerary.service.js";
 import { createTourRequestSchema } from "../../validator/itinerary-validator.js";
 import {
@@ -15,7 +17,7 @@ import {
 } from "../../services/kyc-verification.service.js";
 
 import { prisma } from "../../config/index.js";
-import { ok, fail } from "../../helpers/response.js";
+import { ok, fail, paginated } from "../../helpers/response.js";
 import {
   loadActiveTransportServices,
   resolveMobilityForSites,
@@ -29,14 +31,72 @@ import { buildItineraryCalendar } from "../../helpers/itinerary-export.js";
 
 // ─────────────────────────────────────────
 // GET /api/tours/sites
+//
+// Optional query params keep the old "return everything" contract when absent:
+//   region, category, q  filter the catalogue
+//   fields=card          drop history/detail-only fields for list screens
+//   limit, offset        page instead of downloading the whole catalogue
 // ─────────────────────────────────────────
-export async function getTourSites(_req: Request, res: Response) {
+function intQuery(value: unknown): number | undefined {
+  if (typeof value !== "string" || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : undefined;
+}
+
+function stringQuery(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+export async function getTourSites(req: Request, res: Response) {
   try {
-    const sites = await getAllTourSites();
-    return ok(res, sites, "Tour sites retrieved successfully.");
+    const limit = intQuery(req.query.limit);
+    const offset = intQuery(req.query.offset);
+    const { rows, total } = await getAllTourSites({
+      region: stringQuery(req.query.region),
+      category: stringQuery(req.query.category),
+      q: stringQuery(req.query.q),
+      fields: req.query.fields === "card" ? "card" : "full",
+      limit,
+      offset,
+    });
+
+    // The catalogue only changes when an admin adds a site, so a short public
+    // cache is safe and makes repeat opens instant.
+    res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+
+    if (limit !== undefined) {
+      const pageSize = Math.min(Math.max(limit, 1), TOUR_SITE_PAGE_SIZE_MAX);
+      const page = Math.floor(Math.max(offset ?? 0, 0) / pageSize) + 1;
+      return paginated(
+        res,
+        rows,
+        total ?? rows.length,
+        page,
+        pageSize,
+        "Tour sites retrieved successfully.",
+      );
+    }
+    return ok(res, rows, "Tour sites retrieved successfully.");
   } catch (error) {
     console.error("[getTourSites]", error);
     return fail(res, 500, "Failed to retrieve tour sites.");
+  }
+}
+
+// ─────────────────────────────────────────
+// GET /api/tours/sites/:siteId
+// Full detail for one site (history, album) loaded only when a card is opened.
+// ─────────────────────────────────────────
+export async function getTourSiteDetail(req: Request, res: Response) {
+  try {
+    const site = await getTourSiteById(req.params.siteId as string);
+    if (!site) return fail(res, 404, "Tour site not found.");
+
+    res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
+    return ok(res, site, "Tour site retrieved successfully.");
+  } catch (error) {
+    console.error("[getTourSiteDetail]", error);
+    return fail(res, 500, "Failed to retrieve tour site.");
   }
 }
 

@@ -26,4 +26,24 @@ export const forumSeeds: Prisma.ForumCreateManyInput[] = [
     name: "Dating & Relationships",
     description: "Respectful conversations about connection and dating.",
   },
+  {
+    slug: "relocating-to-ghana",
+    name: "Relocating to Ghana",
+    description: "Moves, residency, shipping, schools and settling in.",
+  },
+  {
+    slug: "property-and-construction",
+    name: "Property & Construction",
+    description: "Buying, renting, building and title due diligence in Ghana.",
+  },
+  {
+    slug: "business-and-taxes",
+    name: "Business & Taxes",
+    description: "Registration, GRA compliance, funding and running a business.",
+  },
+  {
+    slug: "diaspora-life",
+    name: "Diaspora Life",
+    description: "Family, culture, identity and life between Ghana and abroad.",
+  },
 ];

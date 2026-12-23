@@ -80,4 +80,88 @@ export class WebinarsController {
       return fail(res, 400, e?.message ?? "Failed");
     }
   }
+
+  async askQuestion(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { body } = req.body ?? {};
+    if (!body) return fail(res, 400, "body is required");
+    try {
+      const row = await svc.askQuestion(req.params.id as string, userId, String(body));
+      return ok(res, row, "Question posted");
+    } catch (e: any) {
+      return fail(res, e?.message === "Webinar not found" ? 404 : 400, e?.message ?? "Failed");
+    }
+  }
+
+  async listQuestions(req: Request, res: Response) {
+    const rows = await svc.listQuestions(req.params.id as string);
+    return ok(res, rows);
+  }
+
+  async answerQuestion(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { answer } = req.body ?? {};
+    if (!answer) return fail(res, 400, "answer is required");
+    try {
+      const row = await svc.answerQuestion(
+        req.params.id as string,
+        req.params.questionId as string,
+        userId,
+        String(answer),
+      );
+      return ok(res, row, "Question answered");
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async createPoll(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { question, options } = req.body ?? {};
+    try {
+      const row = await svc.createPoll(req.params.id as string, userId, question, options);
+      return ok(res, row, "Poll created");
+    } catch (e: any) {
+      return fail(res, e?.message === "Webinar not found" ? 404 : 400, e?.message ?? "Failed");
+    }
+  }
+
+  async listPolls(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const rows = await svc.listPolls(req.params.id as string, userId);
+    return ok(res, rows);
+  }
+
+  async votePoll(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const { optionId } = req.body ?? {};
+    if (!optionId) return fail(res, 400, "optionId is required");
+    try {
+      const row = await svc.votePoll(
+        req.params.id as string,
+        req.params.pollId as string,
+        userId,
+        String(optionId),
+      );
+      return ok(res, row, "Vote recorded");
+    } catch (e: any) {
+      return fail(res, e?.message === "Poll not found" ? 404 : 400, e?.message ?? "Failed");
+    }
+  }
+
+  async closePoll(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const row = await svc.closePoll(req.params.id as string, req.params.pollId as string, userId);
+      return ok(res, row, "Poll closed");
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
 }

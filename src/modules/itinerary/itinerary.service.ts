@@ -10,6 +10,7 @@ import type {
   ApartmentType,
   PublicTransportService,
   TransitProfile,
+  Prisma,
 } from "../../../generated/prisma/client.js";
 import { prisma } from "../../config/index.js";
 import sendEmail from "../../config/resend.config.js";
@@ -81,13 +82,141 @@ import { optimizeImageUrl } from "../../helpers/image-url.js";
 const LOCAL_PROVIDER_RADIUS_KM = 75;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PUBLIC: Get all available tour sites (for frontend listing)
+// PUBLIC: Get tour sites (for frontend listing)
+//
+// The catalogue is small but each row is wide (long-form history, description,
+// coordinates, tags). Callers that only render cards can pass `fields: "card"`
+// to drop the heavy fields, and `limit`/`offset` to page instead of receiving
+// the whole catalogue in one response. No options keeps the original behaviour.
 // ─────────────────────────────────────────────────────────────────────────────
-export async function getAllTourSites() {
-  const rows = await prisma.tourSite.findMany({
-    orderBy: [{ region: "asc" }, { name: "asc" }],
+
+/** Upper bound for one page of tour sites. */
+export const TOUR_SITE_PAGE_SIZE_MAX = 100;
+
+const CARD_IMAGE_WIDTH = 400;
+const FULL_IMAGE_WIDTH = 800;
+const CARD_DESCRIPTION_MAX = 180;
+
+const CARD_SELECT = {
+  id: true,
+  name: true,
+  region: true,
+  description: true,
+  imageUrl: true,
+  category: true,
+  categories: true,
+  latitude: true,
+  longitude: true,
+  transit_profile: true,
+} satisfies Prisma.TourSiteSelect;
+
+export type TourSiteListOptions = {
+  region?: string;
+  category?: string;
+  q?: string;
+  /** `card` omits history and other detail-only fields. */
+  fields?: "card" | "full";
+  limit?: number;
+  offset?: number;
+};
+
+function truncateText(value: string, max: number): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+export async function getAllTourSites(options: TourSiteListOptions = {}) {
+  const where: Prisma.TourSiteWhereInput = {};
+
+  if (options.region?.trim()) {
+    where.region = { equals: options.region.trim(), mode: "insensitive" };
+  }
+
+  const category = options.category?.trim();
+  if (category) {
+    const matches: Prisma.TourSiteWhereInput[] = [{ categories: { has: category } }];
+    if ((Object.values(SiteCategory) as string[]).includes(category)) {
+      matches.push({ category: category as SiteCategory });
+    }
+    where.OR = matches;
+  }
+
+  const q = options.q?.trim();
+  if (q) {
+    where.AND = [
+      {
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { description: { contains: q, mode: "insensitive" } },
+          { region: { contains: q, mode: "insensitive" } },
+        ],
+      },
+    ];
+  }
+
+  const take =
+    options.limit !== undefined
+      ? Math.min(Math.max(Math.trunc(options.limit), 1), TOUR_SITE_PAGE_SIZE_MAX)
+      : undefined;
+  const skip = take !== undefined ? Math.max(Math.trunc(options.offset ?? 0), 0) : undefined;
+  const page = take !== undefined ? { take, skip } : {};
+  const orderBy: Prisma.TourSiteOrderByWithRelationInput[] = [{ region: "asc" }, { name: "asc" }];
+
+  const [rows, total] = await Promise.all([
+    options.fields === "card"
+      ? prisma.tourSite.findMany({ where, orderBy, select: CARD_SELECT, ...page })
+      : prisma.tourSite.findMany({ where, orderBy, ...page }),
+    take !== undefined ? prisma.tourSite.count({ where }) : Promise.resolve(undefined),
+  ]);
+
+  const width = options.fields === "card" ? CARD_IMAGE_WIDTH : FULL_IMAGE_WIDTH;
+  const data = rows.map((row) => ({
+    ...row,
+    description:
+      options.fields === "card"
+        ? truncateText(row.description, CARD_DESCRIPTION_MAX)
+        : row.description,
+    imageUrl: optimizeImageUrl(row.imageUrl, width),
+  }));
+
+  return { rows: data, total };
+}
+
+/**
+ * One tour site with its approved photo album, for the detail screen. Kept
+ * separate from the list so browsing the catalogue never downloads long-form
+ * history or every photo.
+ */
+export async function getTourSiteById(id: string) {
+  const site = await prisma.tourSite.findUnique({
+    where: { id },
+    include: {
+      photos: {
+        where: { status: "APPROVED" },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          caption: true,
+          url: true,
+          thumbUrl: true,
+          width: true,
+          height: true,
+          createdAt: true,
+        },
+      },
+    },
   });
-  return rows.map((row) => ({ ...row, imageUrl: optimizeImageUrl(row.imageUrl, 800) }));
+  if (!site) return null;
+
+  return {
+    ...site,
+    imageUrl: optimizeImageUrl(site.imageUrl, 1280),
+    photos: site.photos.map((photo) => ({
+      ...photo,
+      url: optimizeImageUrl(photo.url, 1280),
+      thumbUrl: optimizeImageUrl(photo.thumbUrl, CARD_IMAGE_WIDTH),
+    })),
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
