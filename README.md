@@ -1005,7 +1005,8 @@ references are capped at 36 characters to satisfy Hubtel's validation.
 
 | Method | Endpoint  | Auth   | Description                |
 | ------ | --------- | ------ | -------------------------- |
-| POST   | `/upload` | Bearer | Upload image to Cloudinary |
+| POST   | `/upload` | Bearer | Upload one file to Cloudinary (multipart `image`, max 10MB) |
+| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload — lets the app upload several files in parallel without the API hop |
 | GET    | `/media/images` | Public | Caching image proxy for Wikimedia Commons/Maps, Unsplash, Google Places and Cloudinary (`url`, `w`); falls back to a placeholder SVG |
 | GET    | `/media/images/placeholder` | Public | Placeholder SVG for missing/broken images |
 

@@ -90,4 +90,31 @@ router.post(
   imageUploadController.uploadImage.bind(imageUploadController),
 );
 
+/**
+ * @swagger
+ * /upload/signature:
+ *   post:
+ *     summary: Get signed parameters for a direct Cloudinary upload
+ *     description: >
+ *       Returns `{ cloudName, apiKey, uploadUrl, params, signature }`. POST the
+ *       file plus `api_key` and every entry of `params` (unchanged) and
+ *       `signature` to `uploadUrl`. Use this to upload several verification
+ *       files in parallel without routing bytes through the API server.
+ *     tags: [Image Upload]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Signed upload parameters
+ *       503:
+ *         description: Cloudinary is not configured
+ *       500:
+ *         description: Internal server error
+ */
+router.post(
+  "/signature",
+  protectedRoute,
+  imageUploadController.signUpload.bind(imageUploadController),
+);
+
 export { router };

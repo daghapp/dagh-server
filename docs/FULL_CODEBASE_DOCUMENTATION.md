@@ -837,26 +837,37 @@ Frontend → POST /payment/initialize → { checkoutUrl, clientReference }
 
 | Method | Path       | Auth | Description                |
 | ------ | ---------- | ---- | -------------------------- |
-| POST   | `/upload/` | Yes  | Upload image to Cloudinary |
+| POST   | `/upload`  | Yes  | Upload image to Cloudinary |
+| POST   | `/upload/signature` | Yes | Signed params for a direct Cloudinary upload |
 
 ### Upload Flow
 
 ```
-Frontend → FormData with "image" field → POST /upload/
+Frontend → FormData with "image" field → POST /upload
     → Multer processes file → Cloudinary uploads → Returns { url, publicId }
+```
+
+For multi-file flows, prefer `POST /upload/signature` and post the files
+directly to Cloudinary in parallel:
+
+```
+Frontend → POST /upload/signature → { uploadUrl, apiKey, params, signature }
+    → POST uploadUrl (file + api_key + params + signature) per file
+    → Use secure_url in subsequent API calls
 ```
 
 ### Frontend Implementation
 
 1. **Before submitting any image URL** (profile photo, visa document, tour media, etc.)
-2. Upload to `POST /upload/` as multipart form data
+2. Upload to `POST /upload` as multipart form data (or directly to Cloudinary via the signature)
 3. Get back `{ url: "https://res.cloudinary.com/..." }`
 4. Use that URL in subsequent API calls
 
 ### Potential Problems
 
-- **File size:** Check Cloudinary limits (typically 10MB)
-- **File types:** Ensure only images are uploaded (JPEG, PNG, GIF, WEBP)
+- **File size:** 10MB server limit; compress images client-side (longest edge ~1600px, quality ~80)
+- **File types:** JPEG, PNG, WEBP, HEIC, HEIF, GIF, BMP, TIFF, PDF
+- **Speed:** upload independent files in parallel, not sequentially
 - **Auth required:** Upload fails silently if token is expired — check 401
 - **No batch upload:** Single file per request; for multiple photos, upload sequentially
 

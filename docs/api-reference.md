@@ -126,8 +126,10 @@ device store; `403` if the account is no longer active; `404` if the user is gon
 | Method | Endpoint  | Auth   | What it does                                                  |
 | ------ | --------- | ------ | ------------------------------------------------------------- |
 | POST   | `/upload` | Bearer | Upload one file to Cloudinary; returns its URL and public ID. |
+| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload (see below). |
 
-`multipart/form-data`, field name **`image`**. Limits: **5 MB**; only **JPG, PNG, PDF**.
+`/upload` is `multipart/form-data`, field name **`image`**. Limits: **10 MB**;
+JPEG/JPG/PNG/WEBP/HEIC/HEIF/GIF/BMP/TIFF/PDF.
 
 ```json
 // 201
@@ -139,6 +141,8 @@ device store; `403` if the account is no longer active; `404` if the user is gon
 ```
 
 `413` = file too large; `400` = no file / wrong type. Used by verification (face + documents) and anywhere else an image URL is needed.
+
+`/upload/signature` returns `{ cloudName, apiKey, uploadUrl, params, signature, expiresAt, maxFileSizeBytes }`. Post the file straight to `uploadUrl` with `api_key`, every entry of `params` unchanged, and `signature`. Prefer it for multi-file flows (verification selfie + document sides) so the app can upload in parallel without routing bytes through the API server. The same signature is reusable until `expiresAt`.
 
 ### Image proxy (CDN/cache)
 

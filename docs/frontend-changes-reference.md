@@ -21,7 +21,7 @@ Every JSON endpoint uses one of these envelopes.
 **Success**
 
 ```json
-{ "success": true, "data": { }, "message": "optional" }
+{ "success": true, "data": {}, "message": "optional" }
 ```
 
 **Error**
@@ -217,19 +217,19 @@ GET /itinerary/sites?region=Volta&category=NATURE&q=falls&fields=card&limit=30&o
 
 Auth: none. Query params are all optional:
 
-| Param | Meaning |
-| --- | --- |
-| `region` | Case-insensitive region filter. |
-| `category` | Primary category or album tag. |
-| `q` | Case-insensitive search over name, description, and region. |
-| `fields` | `full` (default) or `card`. `card` omits `history` and trims the description to ~180 chars. |
-| `limit` | Page size, 1–100. **Presence of `limit` switches the response to the paginated envelope.** |
-| `offset` | Skip count; only used with `limit`. |
+| Param      | Meaning                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| `region`   | Case-insensitive region filter.                                                             |
+| `category` | Primary category or album tag.                                                              |
+| `q`        | Case-insensitive search over name, description, and region.                                 |
+| `fields`   | `full` (default) or `card`. `card` omits `history` and trims the description to ~180 chars. |
+| `limit`    | Page size, 1–100. **Presence of `limit` switches the response to the paginated envelope.**  |
+| `offset`   | Skip count; only used with `limit`.                                                         |
 
 Without `limit`, the response is the legacy shape:
 
 ```json
-{ "success": true, "data": [ /* TourSite[] */ ], "message": "Tour sites retrieved successfully." }
+{ "success": true, "data": [/* TourSite[] */], "message": "Tour sites retrieved successfully." }
 ```
 
 With `limit`:
@@ -237,7 +237,7 @@ With `limit`:
 ```json
 {
   "success": true,
-  "data": [ /* TourSite[] */ ],
+  "data": [/* TourSite[] */],
   "pagination": { "total": 156, "page": 1, "limit": 30, "totalPages": 6 },
   "message": "Tour sites retrieved successfully."
 }
@@ -345,13 +345,13 @@ Returns phonebook contacts who are on the app, **without any dating fields**:
 
 Suggested button per row:
 
-| State | Button |
-| --- | --- |
-| `canChat` | **Start Chat** |
+| State                                              | Button                   |
+| -------------------------------------------------- | ------------------------ |
+| `canChat`                                          | **Start Chat**           |
 | `status === "PENDING" && direction === "OUTGOING"` | **Requested** (disabled) |
-| `status === "PENDING" && direction === "INCOMING"` | **Accept** |
-| no connection | **Connect** |
-| `status === "DECLINED"` | **Connect** again |
+| `status === "PENDING" && direction === "INCOMING"` | **Accept**               |
+| no connection                                      | **Connect**              |
+| `status === "DECLINED"`                            | **Connect** again        |
 
 ### 3.3 Connection lifecycle
 
@@ -493,8 +493,8 @@ Authorization: Bearer <token>
 ```json
 {
   "results": [
-    { "clientId": "q1", "status": "CREATED", "messageId": "m1", "message": { } },
-    { "clientId": "q2", "status": "DUPLICATE", "messageId": "m2", "message": { } },
+    { "clientId": "q1", "status": "CREATED", "messageId": "m1", "message": {} },
+    { "clientId": "q2", "status": "DUPLICATE", "messageId": "m2", "message": {} },
     { "clientId": "q3", "status": "SKIPPED", "error": { "code": "NOT_MATCHED", "message": "..." } }
   ],
   "counts": { "CREATED": 1, "DUPLICATE": 1, "SKIPPED": 1 }
@@ -515,7 +515,7 @@ Authorization: Bearer <token>
 Returns sent **and** received messages after `since`, oldest first:
 
 ```json
-{ "messages": [ ], "nextSince": "2026-12-22T10:00:00.000Z", "hasMore": false }
+{ "messages": [], "nextSince": "2026-12-22T10:00:00.000Z", "hasMore": false }
 ```
 
 - Store `nextSince` and call again while `hasMore` is `true`.
@@ -566,16 +566,16 @@ These are app responsibilities; the server does not enforce them:
 
 ## 5. Error quick reference
 
-| Status | Where | Meaning |
-| --- | --- | --- |
-| 400 | brief preferences, interactions, sync, batch, connections | Validation (bad topic, bad action, bad date, empty body). |
-| 401 | protected routes | Missing/expired token. Public brief and tour endpoints never 401 for a bad token. |
-| 403 | messages/calls | Blocked, or no dating match / community connection (`NOT_MATCHED`). |
-| 403 | connections | `USER_BLOCKED`. |
-| 404 | briefs, tour detail, connections, messages | Unknown id, or the item is not part of the brief. |
-| 409 | connections respond | The request is no longer pending. |
-| 413 | uploads | File too large (10MB image limit, 15MB voice note). |
-| 500 | anywhere | Server error; safe to retry reads and idempotent sends. |
+| Status | Where                                                     | Meaning                                                                           |
+| ------ | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 400    | brief preferences, interactions, sync, batch, connections | Validation (bad topic, bad action, bad date, empty body).                         |
+| 401    | protected routes                                          | Missing/expired token. Public brief and tour endpoints never 401 for a bad token. |
+| 403    | messages/calls                                            | Blocked, or no dating match / community connection (`NOT_MATCHED`).               |
+| 403    | connections                                               | `USER_BLOCKED`.                                                                   |
+| 404    | briefs, tour detail, connections, messages                | Unknown id, or the item is not part of the brief.                                 |
+| 409    | connections respond                                       | The request is no longer pending.                                                 |
+| 413    | uploads                                                   | File too large (10MB image limit, 15MB voice note).                               |
+| 500    | anywhere                                                  | Server error; safe to retry reads and idempotent sends.                           |
 
 ---
 
@@ -624,11 +624,11 @@ These are app responsibilities; the server does not enforce them:
 default**. Previously the full contact book was the default and callers had to
 opt into the dating filter.
 
-| Request | Result |
-| --- | --- |
-| no query | Opposite-gender matches only (dating list). |
-| `scope=dating` or `allGenders=false` | Opposite-gender matches only. |
-| `scope=people` or `allGenders=true` | Full contact book, including same-gender contacts and contacts with no gender. |
+| Request                              | Result                                                                         |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
+| no query                             | Opposite-gender matches only (dating list).                                    |
+| `scope=dating` or `allGenders=false` | Opposite-gender matches only.                                                  |
+| `scope=people` or `allGenders=true`  | Full contact book, including same-gender contacts and contacts with no gender. |
 
 The response shape is unchanged (`matches`, `matchedCount`,
 `contactsOnAppCount`, `totalContacts`, `unmatchedCount`, `banner`, and
@@ -685,3 +685,67 @@ The refusal is `409`:
 
 Render `error.message` and, if useful, show `lockedGender`. Do not offer an edit
 control once a `409` is returned.
+
+---
+
+## 10. Verification uploads (selfie + documents)
+
+Submitting a verification card is a fast DB write; the long wait is the file
+transfer. The flow uploads the face image and both document sides as three
+separate, sequential `POST /upload` calls.
+
+### Existing upload endpoint
+
+```
+POST /upload    Authorization: Bearer <token>    multipart/form-data
+```
+
+- Field name: `image` (one file per request).
+- Max 10 MB; JPEG/JPG/PNG/WEBP/HEIC/HEIF/GIF/BMP/TIFF/PDF.
+- Returns `{ url, publicId, format, size }`.
+
+### New: direct Cloudinary upload (faster)
+
+```
+POST /upload/signature    Authorization: Bearer <token>
+```
+
+```json
+{
+  "cloudName": "your-cloud",
+  "apiKey": "1234567890",
+  "uploadUrl": "https://api.cloudinary.com/v1_1/your-cloud/auto/upload",
+  "params": {
+    "timestamp": 1766400000,
+    "folder": "dagh/uploads",
+    "allowed_formats": "jpg,jpeg,png,webp,heic,heif,pdf"
+  },
+  "signature": "..."
+}
+```
+
+Post the file directly to `uploadUrl` with `file`, `api_key`, every entry of
+`params` **unchanged**, and `signature`. This skips the API server in the byte
+path and lets several files upload at once. Use the returned `secure_url` as
+`storageKeyFront` / `storageKeyBack` / `selfieStorageKey`.
+
+The response also includes `expiresAt` and `maxFileSizeBytes`. The same
+signature can be reused for several files until it expires, so request it once
+and upload all three verification files in parallel.
+
+### Recommended upload strategy
+
+1. **Compress first:** longest edge ~1600px, JPEG/WebP quality ~80. This is the
+   single biggest win (a 5 MB photo becomes a few hundred KB).
+2. **Upload in parallel**, not one after another:
+   ```ts
+   const [selfie, front, back] = await Promise.all([upload(a), upload(b), upload(c)]);
+   ```
+3. **Retry per file** and show per-file progress instead of one blocking
+   spinner.
+4. Do not set `Content-Type` on multipart requests; the runtime adds the
+   boundary.
+
+`POST /verification/cards` (or the older `/verification/bio_profile_url` +
+`/verification/bio_document_urls`) only needs the resulting URLs, so these
+changes need no server-side flow change.

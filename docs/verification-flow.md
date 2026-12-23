@@ -252,10 +252,10 @@ for document front/back images (three separate calls).
 
 **Upload constraints** (enforced by the server):
 
-| Constraint    | Value               |
-| ------------- | ------------------- |
-| Max size      | **5 MB**            |
-| Allowed types | JPEG, JPG, PNG, PDF |
+| Constraint    | Value                                                 |
+| ------------- | ----------------------------------------------------- |
+| Max size      | **10 MB**                                             |
+| Allowed types | JPEG, JPG, PNG, WEBP, HEIC, HEIF, GIF, BMP, TIFF, PDF |
 
 **Response 201:**
 
@@ -275,12 +275,48 @@ for document front/back images (three separate calls).
 | Status | Error                                                                    |
 | ------ | ------------------------------------------------------------------------ |
 | 400    | `No file uploaded`                                                       |
-| 400    | `Only JPG, PNG images and PDFs are allowed` (wrong type)                 |
-| 413    | `File too large. Maximum size is 5MB.`                                   |
+| 400    | `Only image files (JPG, PNG, HEIC, WEBP) and PDFs are allowed`           |
+| 413    | `File too large. Maximum size is 10MB.`                                  |
 | 400    | `Upload failed. Please provide a valid image or PDF.` (Cloudinary error) |
 
-> Frontend: compress images client-side before sending to avoid the 5 MB limit.
 > Send the returned `url` (not the `publicId`) to 2.5 / 2.7.
+
+#### Making the uploads fast
+
+The flow uploads three files (face, document front, document back) one after
+another, which is the slowest part of verification on mobile data. In order of
+impact:
+
+1. **Compress before uploading.** Resize the longest edge to ~1600px and encode
+   JPEG/WebP at quality ~80. A 5 MB camera photo typically drops to 200–500 KB
+   with no loss for review.
+2. **Upload the three files in parallel**, not sequentially:
+   ```ts
+   const [selfie, front, back] = await Promise.all([
+     upload(fileSelfie),
+     upload(fileFront),
+     upload(fileBack),
+   ]);
+   ```
+3. **Prefer a direct Cloudinary upload.** `POST /upload/signature` returns
+   `{ cloudName, apiKey, uploadUrl, params, signature }`. Send the file plus
+   `api_key`, every entry of `params` unchanged, and `signature` straight to
+   `uploadUrl`. This removes the API server from the byte path:
+   ```ts
+   const { data } = await api("/upload/signature", { method: "POST" });
+   const form = new FormData();
+   form.append("file", file);
+   form.append("api_key", data.apiKey);
+   for (const [key, value] of Object.entries(data.params)) form.append(key, String(value));
+   form.append("signature", data.signature);
+   const uploaded = await fetch(data.uploadUrl, { method: "POST", body: form }).then((r) =>
+     r.json(),
+   );
+   // uploaded.secure_url is the URL to submit
+   ```
+   Do not set `Content-Type` manually; the runtime adds the multipart boundary.
+4. **Retry only the file that failed**, and show per-file progress instead of a
+   single blocking spinner.
 
 ---
 
@@ -561,7 +597,7 @@ User endpoints (Bearer):
   `FLAGGED_DUPLICATE`.
 - `GET /verification/cards/me` — the caller's linked cards and contexts.
 - `GET /verification/cards/membership` — `{ canPublish, identityStatus, card,
-  reason }`, the same decision the write gate makes; use it to choose between
+reason }`, the same decision the write gate makes; use it to choose between
   "verified", "pending review", "expired" and "reconnect" UI.
 - `POST /verification/cards/{cardId}/link` — reuse an owned card in another
   context (`dating`, `profile`, `membership`).
