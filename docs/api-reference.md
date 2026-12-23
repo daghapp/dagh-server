@@ -1857,12 +1857,18 @@ For a complete frontend integration guide, see
 
 | Method | Endpoint                       | Auth     | What it does                                       |
 | ------ | ------------------------------ | -------- | -------------------------------------------------- |
-| GET    | `/listings`                    | Public   | Listings (`?region=&type=`), defaults to verified. |
+| GET    | `/listings`                    | Public   | Listings (`?region=&type=&kind=&q=&limit=&offset=`), defaults to verified. |
 | GET    | `/listings/:id`                | Public   | Listing detail.                                    |
-| POST   | `/listings`                    | Verified | Create a draft listing.                            |
+| POST   | `/listings`                    | Verified | Create a draft listing (accepts `kind`).            |
 | POST   | `/listings/:id/submit`         | Verified | Submit for review.                                 |
 | POST   | `/listings/:id/verify-request` | Verified | Request ownership/legal verification.              |
 | POST   | `/listings/search-requests`    | Bearer   | Request a GELIS/lawyer search.                     |
+| GET    | `/community/listings`          | Public   | Verified listings in the community surface (`type=RENT` for rent, `kind=LAND` for land). |
+| GET    | `/community/listings/:id`      | Public   | One verified listing with verification states.     |
+
+`type` is the transaction (`SALE`, `RENT`, `LEASE`) and `kind` is the asset
+(`LAND`, `RESIDENTIAL`, `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER`). The
+community detail endpoint returns `404` for anything not verified.
 
 Admin: `GET /admin/listings/queue` (`LISTINGS.VIEW`),
 `PATCH /admin/listings/:id/decide` (`LISTINGS.VERIFY`),

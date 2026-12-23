@@ -2,6 +2,7 @@ import { prisma } from "../../config/index.js";
 import {
   ListingStatus as LS,
   ListingType as LT,
+  PropertyKind as PK,
   BadgeType as BT,
 } from "../../../generated/prisma/client.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
@@ -64,6 +65,7 @@ export async function createListing(ownerId: string, data: any) {
     data: {
       ownerId,
       type: (data.type as LT) ?? LT.SALE,
+      kind: (data.kind as PK) ?? PK.OTHER,
       title: data.title,
       description: data.description,
       priceGhs: data.priceGhs,
@@ -100,21 +102,30 @@ export async function submitForVerification(id: string, ownerId: string) {
 }
 
 export async function listListings(
-  filters: { region?: string; type?: string; status?: string },
+  filters: { region?: string; type?: string; status?: string; kind?: string; q?: string },
   limit = 20,
   offset = 0,
 ) {
   const where: any = {};
-  if (filters.region) where.region = filters.region;
+  if (filters.region) where.region = { equals: filters.region, mode: "insensitive" };
   if (filters.type) where.type = filters.type as LT;
+  if (filters.kind) where.kind = filters.kind as PK;
+  if (filters.q?.trim()) {
+    const q = filters.q.trim();
+    where.OR = [
+      { title: { contains: q, mode: "insensitive" } },
+      { description: { contains: q, mode: "insensitive" } },
+      { region: { contains: q, mode: "insensitive" } },
+    ];
+  }
   if (filters.status) where.status = filters.status as LS;
   else where.status = LS.VERIFIED;
   const [rows, total] = await Promise.all([
     prisma.propertyListing.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: limit,
-      skip: offset,
+      take: Math.min(Math.max(limit, 1), 100),
+      skip: Math.max(offset, 0),
       include: { owner: { select: { id: true, fullName: true } } },
     }),
     prisma.propertyListing.count({ where }),
@@ -166,6 +177,15 @@ export async function getListing(id: string) {
   });
   if (!row) return null;
   return { ...row, verificationStates: verificationStates(row) };
+}
+
+/**
+ * Public community view of a listing. Only VERIFIED rows are visible, so a
+ * draft or rejected listing cannot be read by guessing its id.
+ */
+export async function getVerifiedListing(id: string) {
+  const row = await getListing(id);
+  return row && row.status === LS.VERIFIED ? row : null;
 }
 
 export async function adminQueue(status = "PENDING_VERIFICATION", limit = 50, offset = 0) {

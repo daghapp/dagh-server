@@ -89,6 +89,7 @@ import { router as FaqRoutes } from "./routes/faq.routes.js";
 // Community video feed (YouTube funnel)
 import { router as CommunityRoutes } from "./routes/community.routes.js";
 import { router as CommunityConnectionsRoutes } from "./routes/community-connections.routes.js";
+import { router as CommunityListingsRoutes } from "./routes/community-listings.routes.js";
 import { ShareRoutes, appDownload } from "./modules/share/share.routes.js";
 
 import { callExpiryJob, setCallExpiryIo } from "./jobs/call-expiry.js";
@@ -404,6 +405,7 @@ app.use("/data-policy", DataPolicyRoutes);
 app.use("/faq", FaqRoutes);
 // Community video feed (YouTube subscribe funnel + analytics)
 app.use("/community/connections", CommunityConnectionsRoutes);
+app.use("/community/listings", CommunityListingsRoutes);
 app.use("/community", CommunityRoutes);
 app.use("/share", ShareRoutes);
 app.get("/download", appDownload);

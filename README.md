@@ -1076,6 +1076,16 @@ for funnel conversion.
 Relationship labels are `FRIEND`, `FAMILY`, `BUSINESS`, and `OTHER`; they carry
 no dating meaning. An accepted connection unlocks chat and calls.
 
+#### Community property (rent & land)
+
+| Method | Endpoint | Auth | Description |
+| ------ | -------- | ---- | ----------- |
+| GET | `/community/listings` | Public | Verified listings (`type=RENT\|LEASE` for rent, `kind=LAND` for land, plus `region`, `q`, `limit`, `offset`). |
+| GET | `/community/listings/:id` | Public | One verified listing with `verificationStates`; `404` when not verified. |
+
+`type` is the transaction and `kind` is the asset (`LAND`, `RESIDENTIAL`,
+`COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER`).
+
 ### Admin — Dashboard
 
 | Method | Endpoint                   | Auth  | Description                                                                                                                                   |

@@ -2132,6 +2132,9 @@ model PropertyListing {
   id            String        @id @default(uuid())
   ownerId       String
   type          ListingType   @default(SALE)
+  /// What is being listed: a land parcel, a home, a shop, etc. `type` is the
+  /// transaction (sale/rent/lease); `kind` is the asset.
+  kind          PropertyKind  @default(OTHER)
   title         String
   description   String        @db.Text
   priceGhs      Decimal       @db.Decimal(18, 2)
@@ -2166,8 +2169,18 @@ model PropertyListing {
   owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   searchRequests ListingSearchRequest[]
   @@index([status, region, type])
+  @@index([status, kind])
   @@index([ownerId])
   @@map("property_listings")
+}
+
+enum PropertyKind {
+  LAND
+  RESIDENTIAL
+  COMMERCIAL
+  INDUSTRIAL
+  MIXED_USE
+  OTHER
 }
 
 /// A title / site-plan due-diligence request. Lifecycle:

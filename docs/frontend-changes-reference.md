@@ -749,3 +749,88 @@ and upload all three verification files in parallel.
 `POST /verification/cards` (or the older `/verification/bio_profile_url` +
 `/verification/bio_document_urls`) only needs the resulting URLs, so these
 changes need no server-side flow change.
+
+---
+
+## 11. Community property: rent & land
+
+Rent and land are now reachable from the community surface. They are the same
+verified listings as `/listings`, just grouped under community.
+
+```
+GET /community/listings?type=RENT&region=Greater%20Accra
+GET /community/listings?kind=LAND
+GET /community/listings?type=LEASE&kind=LAND
+GET /community/listings/:id
+```
+
+Auth: none.
+
+### Two different dimensions
+
+| Field | Meaning | Values |
+| --- | --- | --- |
+| `type` | The transaction | `SALE`, `RENT`, `LEASE` |
+| `kind` | The asset | `LAND`, `RESIDENTIAL`, `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER` |
+
+So a rental is `type=RENT` (or `LEASE`), a land parcel is `kind=LAND`, and land
+for rent is both. `kind` defaults to `OTHER` for older rows.
+
+### List
+
+Query params: `type`, `kind`, `region`, `q` (title/description/region), `limit`
+(1–100, default 20), `offset`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "rows": [
+      {
+        "id": "listing-1",
+        "type": "RENT",
+        "kind": "RESIDENTIAL",
+        "title": "2-bedroom in Osu",
+        "priceGhs": "4500.00",
+        "currency": "GHS",
+        "region": "Greater Accra",
+        "status": "VERIFIED",
+        "rentAdvanceMonths": 6,
+        "statutoryAdvanceCapMonths": 6,
+        "utilityMetersSeparated": true,
+        "landlordIdVerified": true,
+        "ghanaPostGps": "GA-123-4567",
+        "badge": "LAWYER_REVIEWED",
+        "owner": { "id": "u1", "fullName": "Ama Mensah" }
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+Only `VERIFIED` rows are returned, and `status` cannot be overridden on this
+surface.
+
+### Detail
+
+`GET /community/listings/:id` adds `verificationStates`:
+
+```json
+{
+  "ownerIdVerified": true,
+  "sitePlanAndCoordinatesChecked": true,
+  "gelisSearchStatus": "GELIS_CLEAR",
+  "gelisSearchClear": true,
+  "encumbranceFound": false,
+  "lawyerReviewed": true,
+  "badge": "LAWYER_REVIEWED"
+}
+```
+
+Anything not verified returns `404`. Use these flags for the badges described in
+the Module 3 blueprint (owner ID, site plan/coordinates, GELIS clearance, lawyer
+review).
+
+Creating, submitting, and requesting due diligence still use the existing
+`/listings` endpoints (verified members only).

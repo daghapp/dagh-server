@@ -45,6 +45,8 @@ export class ListingsController {
         region: req.query.region as string,
         type: req.query.type as string,
         status: req.query.status as string,
+        kind: req.query.kind as string,
+        q: req.query.q as string,
       },
       limit,
       offset,
