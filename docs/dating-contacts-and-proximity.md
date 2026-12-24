@@ -136,6 +136,9 @@ book / “People You May Know” list.
 
 #### Rendering the "From Your Contacts" empty state
 
+For copy-paste React Native code and a QA checklist, see
+[`frontend-from-your-contacts.md`](./frontend-from-your-contacts.md).
+
 **Never infer "none of your contacts are on Diaspora Sync" from
 `matchedCount === 0` alone.** Use `emptyStateCode` (or `contactsOnAppCount`)
 from `/dating/contacts/sync` or `/dating/contacts/matches`:

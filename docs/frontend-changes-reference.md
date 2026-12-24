@@ -620,6 +620,9 @@ These are app responsibilities; the server does not enforce them:
 
 ## 8. Dating "People You May Know" gender rule
 
+> Full frontend implementation guide with copy-paste code and QA checklist:
+> [`frontend-from-your-contacts.md`](./frontend-from-your-contacts.md).
+
 `GET /dating/contacts/matches` now applies the **opposite-gender dating rule by
 default**. Previously the full contact book was the default and callers had to
 opt into the dating filter.
