@@ -145,7 +145,7 @@ Rules:
 | --- | --- | --- |
 | `POST` | `/verification/identity/start` | Start the legacy identity flow (consent recorded). |
 | `GET` | `/verification/identity/status` | Current identity status. |
-| `POST` | `/verification/identity/id` | `{ type, number, frontUrl, backUrl? }`. |
+| `POST` | `/verification/identity/id` | `{ type, number, frontUrl, backUrl? }` plus optional extracted fields: `fullName`, `dateOfBirth`, `sex`, `nationality`, `issuer`, `issueDate`, `expiryDate`, `mrz`, `address`. |
 | `POST` | `/verification/identity/selfie` | `{ selfieUrl }`. |
 | `POST` | `/verification/identity/otp/send` | Send the SMS/email code. |
 | `POST` | `/verification/identity/otp/verify` | `{ code }` (6 digits, 10 min, 5 attempts). |
@@ -169,11 +169,25 @@ Submitting a card:
   "storageKeyFront": "private/id/front.jpg",
   "storageKeyBack": "private/id/back.jpg",
   "selfieStorageKey": "private/id/selfie.jpg",
+  "fullName": "Ama Mensah",
+  "dateOfBirth": "1995-04-12",
+  "sex": "F",
+  "nationality": "Ghanaian",
+  "issueDate": "2022-01-01",
+  "mrz": "P<GHA...",
+  "address": "Accra, Ghana",
   "gender": "FEMALE",
   "confirmGender": true,
   "context": "profile"
 }
 ```
+
+Optional extracted fields (`fullName`, `dateOfBirth`, `sex`, `nationality`,
+`issuer`, `issueDate`, `expiryDate`, `mrz`, `address`) are stored for admin
+review. The backend does not run OCR; send the client-extracted values in the
+same request. `docNumber` is stored only as a normalized SHA-256 hash plus
+`docNumberLast4` (the list/detail responses expose last four only), and `mrz` is
+stored only as a hash.
 
 Response:
 

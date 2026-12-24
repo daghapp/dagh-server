@@ -19,7 +19,10 @@ review audit trail. This document covers the backend contract added in
 | `media_assets` | Storage keys for clickable gallery media (`TOUR`, `USER`, `DATING`), ordered by `sort_order`. |
 
 No document number is stored in the clear. Cards keep `doc_number_hash`
-(SHA-256) and `doc_number_last4`.
+(SHA-256 of the normalized number) and `doc_number_last4`. Extracted card
+metadata (`full_name`, `date_of_birth`, `sex`, `nationality`, `issue_date`,
+`address`) is stored for manual review; `mrz_hash` is stored instead of the MRZ
+text because an MRZ repeats the document number.
 
 ## Fingerprint and duplicates
 
@@ -60,7 +63,7 @@ Mounted at `/verification/cards`, Bearer auth.
 
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
-| `POST` | `/` | `docType`, `docNumber`, `storageKeyFront`, optional `issuer`, `country`, `expiryDate`, `storageKeyBack`, `selfieStorageKey`, `gender`, `confirmGender`, `context` | Submits/reuses a card. Gender locks only when `confirmGender` is true and the card is not a flagged duplicate. |
+| `POST` | `/` | `docType`, `docNumber`, `storageKeyFront`, optional `issuer`, `country`, `expiryDate`, `storageKeyBack`, `selfieStorageKey`, `fullName`, `dateOfBirth`, `sex`, `nationality`, `issueDate`, `mrz`, `address`, `gender`, `confirmGender`, `context` | Submits/reuses a card. Extracted details are stored for review; `mrz` is hashed only. Gender locks only when `confirmGender` is true and the card is not a flagged duplicate. |
 | `GET` | `/me` | — | The caller's linked cards and contexts. |
 | `POST` | `/:cardId/link` | `context` | Reuses a card the caller already owns in another module. |
 | `POST` | `/:cardId/gender/confirm` | `gender` | Confirms and locks. Idempotent for the same value; `409` for a different one. |

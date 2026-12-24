@@ -131,6 +131,8 @@ Notes:
 - Do **not** set `Content-Type`; the runtime adds the multipart boundary.
 - Submit the returned `secure_url`, not the Cloudinary `public_id`.
 - Only call `POST /verification/cards` after all three URLs exist.
+- Send any client-extracted card fields in that same submission; the backend has
+  no separate OCR step and stores document numbers/MRZ as hashes only.
 
 ### 4. Retry only the file that failed
 

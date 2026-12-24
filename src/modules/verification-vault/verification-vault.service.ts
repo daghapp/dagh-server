@@ -13,10 +13,21 @@
 // Document numbers are never stored in the clear: only a SHA-256 hash and the
 // last four characters, both for display and support.
 
-import crypto from "node:crypto";
 import { prisma } from "../../config/index.js";
 import { VerificationCardStatus } from "../../../generated/prisma/client.js";
 import { normalizeGender } from "../../helpers/dating-gender.js";
+import {
+  computeDocFingerprint,
+  hashDocNumber,
+  hashDocumentText,
+  last4DocNumber,
+} from "../../helpers/document-identity.js";
+
+export {
+  computeDocFingerprint,
+  hashDocNumber,
+  normalizeDocNumber,
+} from "../../helpers/document-identity.js";
 
 export const CARD_CONTEXTS = ["dating", "profile", "membership"] as const;
 export type CardContext = (typeof CARD_CONTEXTS)[number];
@@ -46,48 +57,6 @@ export class CardNotReviewableError extends Error {
     super(message);
     this.name = "CardNotReviewableError";
   }
-}
-
-export interface CardFingerprintInput {
-  issuer?: string | null;
-  country?: string | null;
-  docType: string;
-  docNumber: string;
-  expiryDate?: Date | null;
-}
-
-/** Trim, collapse internal whitespace and upper-case a free-text component. */
-function canonical(value: string | null | undefined): string {
-  return (value ?? "").trim().replace(/\s+/g, " ").toUpperCase();
-}
-
-/** Document numbers differ only by separators and spacing in practice. */
-export function normalizeDocNumber(value: string): string {
-  return value
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "");
-}
-
-export function hashDocNumber(value: string): string {
-  return crypto.createHash("sha256").update(normalizeDocNumber(value)).digest("hex");
-}
-
-/**
- * SHA-256 over canonical issuer + country + type + normalized number + expiry.
- * Expiry is part of the identity on purpose: a renewed document is a different
- * card, and treating it as the same one would keep a stale expiry on record.
- */
-export function computeDocFingerprint(input: CardFingerprintInput): string {
-  const expiry = input.expiryDate ? input.expiryDate.toISOString().slice(0, 10) : "";
-  const canonicalInput = [
-    canonical(input.issuer),
-    canonical(input.country),
-    canonical(input.docType),
-    normalizeDocNumber(input.docNumber),
-    expiry,
-  ].join("|");
-  return crypto.createHash("sha256").update(canonicalInput).digest("hex");
 }
 
 async function nextCardCode(tx: { $queryRaw: typeof prisma.$queryRaw }): Promise<string> {
@@ -161,6 +130,13 @@ export interface SubmitCardInput {
   storageKeyFront: string;
   storageKeyBack?: string | null;
   selfieStorageKey?: string | null;
+  fullName?: string | null;
+  dateOfBirth?: Date | null;
+  sex?: string | null;
+  nationality?: string | null;
+  issueDate?: Date | null;
+  mrz?: string | null;
+  address?: string | null;
   gender?: string | null;
   confirmGender?: boolean;
   context?: CardContext;
@@ -252,12 +228,19 @@ export async function submitCard(
         issuer: input.issuer ?? null,
         country: input.country ?? null,
         docNumberHash: hashDocNumber(input.docNumber),
-        docNumberLast4: normalizeDocNumber(input.docNumber).slice(-4) || null,
+        docNumberLast4: last4DocNumber(input.docNumber),
         docFingerprint: fingerprint,
         storageKeyFront: input.storageKeyFront,
         storageKeyBack: input.storageKeyBack ?? null,
         selfieStorageKey: input.selfieStorageKey ?? null,
         expiryDate: input.expiryDate ?? null,
+        fullName: input.fullName ?? null,
+        dateOfBirth: input.dateOfBirth ?? null,
+        sex: input.sex ?? null,
+        nationality: input.nationality ?? null,
+        issueDate: input.issueDate ?? null,
+        mrzHash: input.mrz ? hashDocumentText(input.mrz) : null,
+        address: input.address ?? null,
         status: duplicate
           ? VerificationCardStatus.FLAGGED_DUPLICATE
           : VerificationCardStatus.PENDING_REVIEW,
@@ -300,6 +283,12 @@ export async function listMyCards(userId: string) {
           country: true,
           docNumberLast4: true,
           expiryDate: true,
+          fullName: true,
+          dateOfBirth: true,
+          sex: true,
+          nationality: true,
+          issueDate: true,
+          address: true,
           gender: true,
           genderConfirmedAt: true,
           isGenderLocked: true,
@@ -459,6 +448,12 @@ export async function adminListCards(filters: AdminCardFilters = {}) {
         country: true,
         docNumberLast4: true,
         expiryDate: true,
+        fullName: true,
+        dateOfBirth: true,
+        sex: true,
+        nationality: true,
+        issueDate: true,
+        address: true,
         gender: true,
         isGenderLocked: true,
         status: true,

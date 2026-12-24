@@ -748,7 +748,11 @@ and upload all three verification files in parallel.
 
 `POST /verification/cards` (or the older `/verification/bio_profile_url` +
 `/verification/bio_document_urls`) only needs the resulting URLs, so these
-changes need no server-side flow change.
+changes need no server-side flow change. Both endpoints also accept optional
+client-extracted card metadata in the same submission (see
+[`verification-flow.md`](./verification-flow.md) and
+[`verification-card-vault.md`](./verification-card-vault.md)); there is no
+separate OCR call, and document numbers/MRZ are stored as hashes only.
 
 ---
 

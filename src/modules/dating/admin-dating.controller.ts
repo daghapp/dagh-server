@@ -243,8 +243,19 @@ export const getProfileDetail = async (req: Request, res: Response) => {
         ? {
             urls: userProfile.bio_document_urls,
             type: userProfile.bio_document_type,
-            number: userProfile.bio_document_number,
+            numberLast4: userProfile.bio_document_number_last4,
             uploadedAt: userProfile.bio_document_uploaded_at,
+            extracted: {
+              fullName: userProfile.bio_document_full_name,
+              dateOfBirth: userProfile.bio_document_date_of_birth,
+              sex: userProfile.bio_document_sex,
+              nationality: userProfile.bio_document_nationality,
+              issuer: userProfile.bio_document_issuer,
+              issueDate: userProfile.bio_document_issue_date,
+              expiryDate: userProfile.bio_document_expiry_date,
+              address: userProfile.bio_document_address,
+              mrzProvided: Boolean(userProfile.bio_document_mrz_hash),
+            },
           }
         : null,
       application,
@@ -598,7 +609,8 @@ export const addNote = async (req: Request, res: Response) => {
  *
  * NOTE (honest): bio_document_urls are direct storage URLs, not signed or
  * expiring links — they are returned verbatim, with no access-proxying here.
- * Access itself is audit-logged below.
+ * Access itself is audit-logged below. The document number is never returned in
+ * the clear: only its last four characters are stored/displayed.
  */
 export const getDocument = async (req: Request, res: Response) => {
   try {
@@ -624,8 +636,19 @@ export const getDocument = async (req: Request, res: Response) => {
       userId,
       urls: userProfile.bio_document_urls,
       type: userProfile.bio_document_type,
-      number: userProfile.bio_document_number,
+      numberLast4: userProfile.bio_document_number_last4,
       uploadedAt: userProfile.bio_document_uploaded_at,
+      extracted: {
+        fullName: userProfile.bio_document_full_name,
+        dateOfBirth: userProfile.bio_document_date_of_birth,
+        sex: userProfile.bio_document_sex,
+        nationality: userProfile.bio_document_nationality,
+        issuer: userProfile.bio_document_issuer,
+        issueDate: userProfile.bio_document_issue_date,
+        expiryDate: userProfile.bio_document_expiry_date,
+        address: userProfile.bio_document_address,
+        mrzProvided: Boolean(userProfile.bio_document_mrz_hash),
+      },
     });
   } catch (error) {
     console.error("Admin dating document error:", error);

@@ -420,7 +420,7 @@ satisfying App Store account-deletion requirements.
 | POST   | `/verification/phone/send-otp`         | Bearer | Send phone verification OTP (returns `challengeId`)                       |
 | POST   | `/verification/phone/verify-otp`       | Bearer | Verify phone OTP (requires `challengeId` + `code`)                        |
 | POST   | `/verification/bio_profile_url`        | Bearer | Submit bio profile URL                                                    |
-| POST   | `/verification/bio_document_urls`      | Bearer | Submit bio documents                                                      |
+| POST   | `/verification/bio_document_urls`      | Bearer | Submit bio documents (hashed number/last4 + optional extracted metadata) |
 | GET    | `/verification/status`                 | Bearer | Full verification status (per-step status, current step, completed steps) |
 | GET    | `/verification/validation-step/status` | Bearer | Get current verification step                                             |
 
@@ -480,7 +480,7 @@ Rate limits: 10 OTP requests per 15 minutes per IP. Never logs raw OTP values.
 - `current_step` is one of `PHONE_NUMBER_VERIFICATION`, `PROFILE_IMAGE_VERIFICATION`, `DOCUMENT_VERIFICATION` (an optional `?step=` query overrides inference).
 - `status` is `PENDING` (awaiting review), `VERIFIED` (step completed/approved), or `REJECTED` (an admin rejected the step). `verification_message` is included only when `status` is `REJECTED` and contains the admin's rejection reason.
 
-Verification flows: phone OTP → `bio_profile_url` (face scan) → `bio_document_urls` (passport/Ghana card).
+Verification flows: phone OTP → `bio_profile_url` (face scan) → `bio_document_urls` (passport/Ghana card). The document submission accepts optional client-extracted card details; the backend does not run OCR, and document numbers/MRZ are stored as hashes only.
 
 ### Tour Management
 
@@ -1197,9 +1197,11 @@ Any unmatched endpoint returns a 404 via the catch-all middleware in `server.ts`
 | Model                                             | Purpose                                                                                                                                                                                                            |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `User`                                            | Core user account (auth, status, type)                                                                                                                                                                             |
-| `UserProfile`                                     | Profile URL, phone, bio images, documents                                                                                                                                                                          |
+| `UserProfile`                                     | Profile URL, phone, bio images, documents (hashed document number + last4, extracted card metadata)                                                                                                               |
 | `UserVerification`                                | Verification level tracking                                                                                                                                                                                        |
 | `ProfileVerification`                             | Step-by-step verification with admin approval                                                                                                                                                                      |
+| `IdentityVerification`                            | ID + selfie + OTP identity pipeline with normalized number hash/last4, extracted metadata, review and appeals                                                                                                       |
+| `VerificationCard` / `UserCardLink`               | Reusable identification-card vault with fingerprint duplicate detection, gender lock and extracted metadata                                                                                                          |
 | `otp`                                             | Hashed OTP codes for email/phone verification                                                                                                                                                                      |
 | `DeviceToken`                                     | Refresh tokens + device info                                                                                                                                                                                       |
 | `UserSubscription`                                | Subscription status                                                                                                                                                                                                |

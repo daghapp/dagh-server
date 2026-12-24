@@ -169,7 +169,11 @@ rounded distance and a suggested route; it never identifies the nearby user.
 
 ## KYC gate
 
-Dating is only available to KYC-verified users (`requireKYCVerification`).
+Dating is only available to KYC-verified users (`requireKYCVerification`). A
+user satisfies the gate with either a fully completed `ProfileVerification`
+(phone + face + documents) or an approved, unexpired `VerificationCard` linked
+to their account. The vault card does not need its `UserCardLink.context` to be
+`"dating"`; any context counts, matching the membership gate.
 
 ## Paid vs free
 

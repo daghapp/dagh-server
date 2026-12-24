@@ -220,7 +220,7 @@ Settings "Basic Info" and "Cultural Background" steps). All fields optional.
 | POST   | `/verification/phone/send-otp`         | Bearer | Save/normalize the phone number and SMS a 6-digit OTP via Hubtel.                                   |
 | POST   | `/verification/phone/verify-otp`       | Bearer | Validate `challengeId` + `code` (or legacy `phoneNumber` + `code`).                                 |
 | POST   | `/verification/bio_profile_url`        | Bearer | Save the face-scan image URL; face approval still requires admin review.                            |
-| POST   | `/verification/bio_document_urls`      | Bearer | Save document images + type; enter pending review.                                                  |
+| POST   | `/verification/bio_document_urls`      | Bearer | Save document images + type + hashed number/last4 + optional extracted card metadata; enter pending review. |
 | GET    | `/verification/status`                 | Bearer | Full verification status (per-step `PENDING / VERIFIED / REJECTED`, current step, completed steps). |
 | GET    | `/verification/validation-step/status` | Bearer | Poll current step and its `PENDING / VERIFIED / REJECTED` status.                                   |
 
@@ -229,7 +229,16 @@ normalized (whitespace + leading `+` stripped).
 
 ```json
 // POST /verification/bio_document_urls
-{ "bio_document_urls": ["https://...front.jpg", "https://...back.jpg"], "bio_document_type": "PASSPORT" }
+{
+  "bio_document_urls": ["https://...front.jpg", "https://...back.jpg"],
+  "bio_document_type": "PASSPORT",
+  "bio_document_number": "G12345678",
+  "bio_document_full_name": "Ama Mensah",
+  "bio_document_date_of_birth": "1995-04-12",
+  "bio_document_expiry_date": "2032-01-01"
+}
+// Response returns bio_document_number_last4, never the raw number.
+// PDF/document extraction is client-side; there is no server-side OCR.
 
 // GET /verification/validation-step/status
 { "success": true, "data": { "current_step": "DOCUMENT_VERIFICATION", "status": "REJECTED", "verification_message": "Expired document" } }

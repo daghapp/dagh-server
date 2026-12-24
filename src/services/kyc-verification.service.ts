@@ -1,6 +1,5 @@
 import { prisma } from "../config/index.js";
 import {
-  STEP_PHONE_NUMBER_VERIFICATION,
   VERIFICATION_STEPS,
   getCompletedVerificationSteps,
   inferCurrentStep,
@@ -54,29 +53,41 @@ export interface KYCVerdict {
  * without throwing so callers can branch (proceed vs. block).
  */
 export async function getKYCVerificationState(userId: string): Promise<KYCVerdict> {
-  const userProfile = await prisma.userProfile.findUnique({ where: { userId } });
+  const now = new Date();
+  const [userProfile, approvedCard] = await Promise.all([
+    prisma.userProfile.findUnique({ where: { userId } }),
+    prisma.userCardLink.findFirst({
+      where: {
+        userId,
+        card: {
+          status: "APPROVED",
+          OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
+        },
+      },
+      select: { id: true },
+    }),
+  ]);
 
-  if (!userProfile) {
-    return {
-      verified: false,
-      profileExists: false,
-      currentStep: STEP_PHONE_NUMBER_VERIFICATION,
-      completedSteps: [],
-    };
-  }
+  const verification = userProfile
+    ? await prisma.profileVerification.findUnique({
+        where: { userProfileId: userProfile.id },
+      })
+    : null;
 
-  const verification = await prisma.profileVerification.findUnique({
-    where: { userProfileId: userProfile.id },
-  });
-
-  const completedSteps = getCompletedVerificationSteps(verification);
-  const verified = isFullyVerified(verification);
+  const profileVerified = isFullyVerified(verification);
+  const cardVerified = Boolean(approvedCard);
+  const verified = profileVerified || cardVerified;
 
   return {
     verified,
-    profileExists: true,
-    currentStep: inferCurrentStep(verification, verification?.validationStep ?? null),
-    completedSteps,
+    profileExists: userProfile !== null,
+    currentStep:
+      cardVerified && !profileVerified
+        ? null
+        : inferCurrentStep(verification, verification?.validationStep ?? null),
+    completedSteps: cardVerified
+      ? [...VERIFICATION_STEPS]
+      : getCompletedVerificationSteps(verification),
   };
 }
 

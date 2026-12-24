@@ -152,8 +152,24 @@ model UserProfile {
   // Bio document uploads
   bio_document_urls        String[]
   bio_document_type        BioDocumentType?
-  bio_document_number      String?          @unique
-  bio_document_uploaded_at DateTime?
+  /// Never the document number itself. Hash of the normalized number and last-4.
+  bio_document_number_hash  String?          @unique @map("bio_document_number_hash")
+  bio_document_number_last4 String?          @map("bio_document_number_last4")
+  bio_document_uploaded_at  DateTime?
+  // Extracted ID-card/passport metadata supplied by the client. The image is
+  // still the source of truth reviewed by an admin; these fields make the
+  // extracted details queryable and auditable without re-reading the image.
+  bio_document_full_name    String?          @map("bio_document_full_name")
+  bio_document_date_of_birth DateTime?       @map("bio_document_date_of_birth")
+  bio_document_sex          String?          @map("bio_document_sex")
+  bio_document_nationality  String?          @map("bio_document_nationality")
+  bio_document_issuer       String?          @map("bio_document_issuer")
+  bio_document_issue_date   DateTime?        @map("bio_document_issue_date")
+  bio_document_expiry_date  DateTime?        @map("bio_document_expiry_date")
+  /// SHA-256 of the MRZ text: an MRZ contains the document number, so it is
+  /// never stored verbatim.
+  bio_document_mrz_hash     String?          @map("bio_document_mrz_hash")
+  bio_document_address      String?          @map("bio_document_address")
 
   // Opposite relation: one profile -> one ProfileVerification
   profileVerification ProfileVerification?
@@ -1860,9 +1876,21 @@ model IdentityVerification {
   status          IdentityVerificationStatus  @default(NOT_STARTED)
   idDocumentType  String?
   idNumberHash    String?
+  idNumberLast4   String?                     @map("id_number_last4")
   idFrontUrl      String?
   idBackUrl       String?
   selfieUrl       String?
+  // Extracted document metadata supplied by the client.
+  idFullName      String?                     @map("id_full_name")
+  idDateOfBirth   DateTime?                   @map("id_date_of_birth")
+  idSex           String?                     @map("id_sex")
+  idNationality   String?                     @map("id_nationality")
+  idIssuer        String?                     @map("id_issuer")
+  idIssueDate     DateTime?                   @map("id_issue_date")
+  idExpiryDate    DateTime?                   @map("id_expiry_date")
+  /// SHA-256 of the MRZ text; never stored verbatim (it repeats the number).
+  idMrzHash       String?                     @map("id_mrz_hash")
+  idAddress       String?                     @map("id_address")
   livenessScore   Float?
   faceMatchScore  Float?
   otpVerifiedAt   DateTime?
@@ -1941,6 +1969,15 @@ model VerificationCard {
   storageKeyBack    String?                @map("storage_key_back")
   selfieStorageKey  String?                @map("selfie_storage_key")
   expiryDate        DateTime?              @map("expiry_date")
+  /// Extracted document metadata supplied by the client.
+  fullName          String?                @map("full_name")
+  dateOfBirth       DateTime?              @map("date_of_birth")
+  sex               String?
+  nationality       String?
+  issueDate         DateTime?              @map("issue_date")
+  /// SHA-256 of the MRZ text; never stored verbatim (it repeats the number).
+  mrzHash           String?                @map("mrz_hash")
+  address           String?
   gender            String?
   genderConfirmedAt DateTime?              @map("gender_confirmed_at")
   /// Once true the database trigger rejects any gender change (see the

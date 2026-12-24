@@ -37,6 +37,9 @@ const prismaMock = {
     findFirst: vi.fn(),
     delete: vi.fn(),
   },
+  userCardLink: {
+    findFirst: vi.fn(),
+  },
 };
 
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
@@ -111,6 +114,7 @@ beforeEach(() => {
   prismaMock.userSwipe.findMany.mockResolvedValue([]);
   prismaMock.userBlock.findMany.mockResolvedValue([]);
   prismaMock.user.findMany.mockResolvedValue([]);
+  prismaMock.userCardLink.findFirst.mockResolvedValue(null);
 });
 
 describe("verification approval", () => {

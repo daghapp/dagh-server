@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
 import * as svc from "./identity-verification.service.js";
 import { loadAdminRole, hasPermissionKey, PERMISSIONS } from "../../middleware/permissions.js";
+import type { SubmitIdentityIdBody } from "../../validator/identity-verification-validator.js";
 
 export class IdentityVerificationController {
   async start(req: Request, res: Response) {
@@ -25,10 +26,9 @@ export class IdentityVerificationController {
   async uploadId(req: Request, res: Response) {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
-    const { type, number, frontUrl, backUrl } = req.body ?? {};
-    if (!type || !number || !frontUrl) return fail(res, 400, "type, number and frontUrl required");
+    const body = req.body as SubmitIdentityIdBody;
     try {
-      const row = await svc.saveIdDocument(userId, { type, number, frontUrl, backUrl });
+      const row = await svc.saveIdDocument(userId, body);
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");

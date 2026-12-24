@@ -45,7 +45,20 @@ export class AdminProfileController {
         faceScanUrl: v.userProfile?.bio_profile_image_url ?? null,
         documentUrls: v.userProfile?.bio_document_urls ?? [],
         documentType: v.userProfile?.bio_document_type ?? null,
-        documentNumber: v.userProfile?.bio_document_number ?? null,
+        documentNumberLast4: v.userProfile?.bio_document_number_last4 ?? null,
+        documentExtracted: v.userProfile
+          ? {
+              fullName: v.userProfile.bio_document_full_name,
+              dateOfBirth: v.userProfile.bio_document_date_of_birth,
+              sex: v.userProfile.bio_document_sex,
+              nationality: v.userProfile.bio_document_nationality,
+              issuer: v.userProfile.bio_document_issuer,
+              issueDate: v.userProfile.bio_document_issue_date,
+              expiryDate: v.userProfile.bio_document_expiry_date,
+              address: v.userProfile.bio_document_address,
+              mrzProvided: Boolean(v.userProfile.bio_document_mrz_hash),
+            }
+          : null,
         bioData: {
           status: v.bioDataStatus,
           approvedBy: v.bioDataApprovedBy,

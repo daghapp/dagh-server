@@ -5,6 +5,11 @@ import * as bcrypt from "bcrypt";
 import sendEmail from "../../config/resend.config.js";
 import { sendSms } from "../../helpers/sms.js";
 import { normalizePhone } from "../../helpers/otp.js";
+import {
+  hashDocNumber,
+  hashDocumentText,
+  last4DocNumber,
+} from "../../helpers/document-identity.js";
 
 const RETENTION_DAYS = 90;
 const IDENTITY_OTP_PURPOSE = "IDENTITY_VERIFICATION";
@@ -84,24 +89,44 @@ export async function getIdentityStatus(userId: string) {
   });
 }
 
-export async function saveIdDocument(
-  userId: string,
-  data: { type: string; number: string; frontUrl: string; backUrl?: string },
-) {
+export interface SaveIdDocumentInput {
+  type: string;
+  number: string;
+  frontUrl: string;
+  backUrl?: string | null;
+  fullName?: string | null;
+  dateOfBirth?: Date | null;
+  sex?: string | null;
+  nationality?: string | null;
+  issuer?: string | null;
+  issueDate?: Date | null;
+  expiryDate?: Date | null;
+  mrz?: string | null;
+  address?: string | null;
+}
+
+export async function saveIdDocument(userId: string, data: SaveIdDocumentInput) {
   const row = await prisma.identityVerification.findUnique({ where: { userId } });
   if (!row) throw new Error("Verification not started");
-  // Store ID number encrypted at rest.
-  const idNumberHash = (await import("crypto"))
-    .createHash("sha256")
-    .update(data.number)
-    .digest("hex");
+  // Same normalized hash as the card vault: the raw number is never stored.
+  const idNumberHash = hashDocNumber(data.number);
   return prisma.identityVerification.update({
     where: { userId },
     data: {
       idDocumentType: data.type,
       idNumberHash,
+      idNumberLast4: last4DocNumber(data.number),
       idFrontUrl: data.frontUrl,
       idBackUrl: data.backUrl ?? null,
+      idFullName: data.fullName ?? null,
+      idDateOfBirth: data.dateOfBirth ?? null,
+      idSex: data.sex ?? null,
+      idNationality: data.nationality ?? null,
+      idIssuer: data.issuer ?? null,
+      idIssueDate: data.issueDate ?? null,
+      idExpiryDate: data.expiryDate ?? null,
+      idMrzHash: data.mrz ? hashDocumentText(data.mrz) : null,
+      idAddress: data.address ?? null,
       status: "IN_PROGRESS",
     },
   });

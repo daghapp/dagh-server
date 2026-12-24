@@ -304,7 +304,7 @@ router.post("/bio_profile_url", protectedRoute, postBioProfileUrl);
  *         application/json:
  *           schema:
  *             type: object
- *             required: [bio_document_urls]
+ *             required: [bio_document_urls, bio_document_number]
  *             properties:
  *               bio_document_urls:
  *                 type: array
@@ -318,7 +318,39 @@ router.post("/bio_profile_url", protectedRoute, postBioProfileUrl);
  *                 description: Type of bio document (optional)
  *               bio_document_number:
  *                 type: string
- *                 description: Unique ID number printed on the card (Ghana Card or passport number). Must be globally unique — the same number cannot verify a second account.
+ *                 description: Unique ID number printed on the card (Ghana Card or passport number). Hashed before storage; only the hash and last four are kept. The normalized number must be globally unique — the same number cannot verify a second account.
+ *               bio_document_full_name:
+ *                 type: string
+ *                 nullable: true
+ *                 description: Full name extracted from the document image
+ *               bio_document_date_of_birth:
+ *                 type: string
+ *                 format: date
+ *                 nullable: true
+ *               bio_document_sex:
+ *                 type: string
+ *                 nullable: true
+ *               bio_document_nationality:
+ *                 type: string
+ *                 nullable: true
+ *               bio_document_issuer:
+ *                 type: string
+ *                 nullable: true
+ *               bio_document_issue_date:
+ *                 type: string
+ *                 format: date
+ *                 nullable: true
+ *               bio_document_expiry_date:
+ *                 type: string
+ *                 format: date
+ *                 nullable: true
+ *               bio_document_mrz:
+ *                 type: string
+ *                 nullable: true
+ *                 description: MRZ text extracted from the document; stored only as a hash
+ *               bio_document_address:
+ *                 type: string
+ *                 nullable: true
  *     responses:
  *       200:
  *         description: Bio documents updated successfully

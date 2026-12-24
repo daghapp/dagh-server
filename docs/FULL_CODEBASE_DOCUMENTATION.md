@@ -199,6 +199,11 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 
 - Profile initialization creates a `UserProfile` record linked to the `User`
 - Profile settings include `bio_profile_image_url`, `bio_document_urls`, etc.
+- Document numbers are stored only as a normalized hash + last four; optional
+  extracted card details (`bio_document_full_name`, `bio_document_date_of_birth`,
+  `bio_document_sex`, `bio_document_nationality`, `bio_document_issuer`,
+  `bio_document_issue_date`, `bio_document_expiry_date`, `bio_document_address`)
+  are stored from the client payload, with `bio_document_mrz` hashed.
 - Ethnicity is stored on the `User` model directly
 - Account deletion requires the current password for password accounts; OAuth-only
   accounts are deleted on authentication alone. Sign in with Apple accounts also
@@ -230,7 +235,7 @@ All dating swipes:     rateLimiter (200 swipes / 15 min per IP)
 | POST   | `/verification/phone/verify-otp`       | Yes  | Verify phone OTP               |
 | GET    | `/verification/status`                 | Yes  | Get verification status        |
 | POST   | `/verification/bio_profile_url`        | Yes  | Submit bio profile image URL   |
-| POST   | `/verification/bio_document_urls`      | Yes  | Submit bio document URLs       |
+| POST   | `/verification/bio_document_urls`      | Yes  | Submit bio document URLs + hashed number/last4 + optional extracted metadata |
 | POST   | `/verification/init`                   | Yes  | Initialize verification record |
 | GET    | `/verification/validation-step/status` | Yes  | Get current validation step    |
 

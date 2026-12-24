@@ -18,14 +18,15 @@ document maps them so a change lands in the right place.
 - **Publishing/transacting** (forums, posts, listings, crowdfunding, webinar
   hosting, provider reviews) is gated by `requireVerified`, which accepts either
   the **identity pipeline** or the **reusable card vault**.
-- **Dating discovery** is gated by `requireKYCVerification`, which reads the
-  older **`ProfileVerification`** record. It does not read the card vault.
+- **Dating discovery** is gated by `requireKYCVerification`, which accepts either
+  the fully verified **`ProfileVerification`** record or an **APPROVED,
+  unexpired vault card** linked to the user.
 - **Community video access** is gated by **YouTube channel-subscription
   verification** (OAuth + channel grants). It has nothing to do with identity
   verification.
 - **Age** (18+) is a separate gate (`requireAdult`) on dating, chat and calls.
-- The card vault has a `dating` context, but the dating module's enforcement
-  point is still `ProfileVerification`. The context is a label, not a gate.
+- The card vault has a `dating` context, but the gate does not filter by
+  context: any approved, unexpired linked card counts.
 
 ## 1. Identity mechanisms
 
@@ -59,6 +60,14 @@ and the review statuses (`faceStatus`, `documentStatus`, `bioDataStatus`). The
 stored `isVerified` column is a separate admin-settable flag; `POST
 /admin/profile-verifications/:id/verify` sets it and approves every step.
 
+Document numbers are normalized and stored only as `bio_document_number_hash`
+(unique) plus `bio_document_number_last4`; the plaintext column was removed.
+Optional extracted card metadata (`bio_document_full_name`,
+`bio_document_date_of_birth`, `bio_document_sex`, `bio_document_nationality`,
+`bio_document_issuer`, `bio_document_issue_date`, `bio_document_expiry_date`,
+`bio_document_address`) is stored from the client payload, and MRZ text is
+hashed (`bio_document_mrz_hash`). There is no server-side OCR.
+
 `ip_address_verification` and the `IP_ADDRESS_CHECK` verification level exist in
 the schema and are surfaced to admins, but nothing sets or enforces them.
 
@@ -86,7 +95,11 @@ step, completed/required steps, and `action: "COMPLETE_VERIFICATION"`.
 | Background | `src/jobs/verification-processing.ts` (every 2 min) scores liveness/face match and moves submissions to `PENDING_REVIEW`; `src/jobs/data-retention.ts` honours `retentionUntil` |
 
 The biometric scoring is a v1 placeholder (`0.9`/`0.9`); the queue contract is
-real, the provider is not wired.
+real, the provider is not wired. The ID document step accepts optional extracted
+metadata (`idFullName`, `idDateOfBirth`, `idSex`, `idNationality`, `idIssuer`,
+`idIssueDate`, `idExpiryDate`, `idAddress`), stores `idNumberHash` (normalized)
++ `idNumberLast4`, and hashes the MRZ (`idMrzHash`). The retention job clears
+these fields, document URLs and scores once `retentionUntil` passes.
 
 **Consumer:** the membership gate (§1.5), when `status === "APPROVED"`.
 
@@ -104,12 +117,18 @@ real, the provider is not wired.
 One canonical card per real document, matched by a SHA-256 fingerprint of
 issuer + country + type + normalized number + expiry. A second account
 submitting the same fingerprint produces `FLAGGED_DUPLICATE`; an admin decides.
-Document numbers are stored only as a hash and last four. A confirmed card locks
+Document numbers are stored only as a hash and last four, and the vault also
+stores optional extracted metadata (`fullName`, `dateOfBirth`, `sex`,
+`nationality`, `issueDate`, `address`) with the MRZ hashed. A confirmed card locks
 the user's gender and a database trigger rejects later changes.
 
-**Consumer:** the membership gate (§1.5). The `context` on `UserCardLink` is
-stored and returned, but `getMembershipStatus()` does not filter by it: any
-approved, unexpired linked card satisfies the gate.
+**Consumers:**
+
+- The membership gate (§1.5): any approved, unexpired linked card satisfies it.
+- The dating KYC gate (`requireKYCVerification`): an approved, unexpired linked
+  card also satisfies dating discovery/swipe gating, alongside the legacy fully
+  verified `ProfileVerification`. The `context` on `UserCardLink` is stored and
+  returned, but neither gate filters by it.
 
 ### 1.5 Membership gate (`requireVerified`)
 
@@ -271,12 +290,15 @@ current environment before payment processing can be enabled.
 
 ## 4. Gaps and caveats
 
-1. **Two identity systems for dating.** The card vault advertises a `dating`
-   context and the frontend guide tells clients to link cards with it, but
-   `requireKYCVerification` reads `ProfileVerification`. A vault card does not
-   unlock swiping by itself.
-2. **The membership gate ignores context and profile KYC.** Any approved card
-   satisfies `requireVerified`, and `ProfileVerification` is invisible to it.
+1. **Two identity sources for dating are accepted.** The card vault advertises
+   a `dating` context and `requireKYCVerification` now accepts an approved,
+   unexpired linked card alongside `ProfileVerification`. Neither dating nor
+   membership filters by `context`, so linking a card in one context satisfies
+   both gates.
+2. **The membership gate ignores profile KYC.** Any approved card satisfies
+   `requireVerified`, and `ProfileVerification` is invisible to it. Conversely,
+   a fully `ProfileVerification`-verified user is still blocked from publishing
+   unless they also have `IdentityVerification` or a vault card.
 3. **Stored vs derived verification.** `ProfileVerification.isVerified` is a
    stored admin-settable flag, while dating gating uses the derived
    `isFullyVerified()`. They can disagree if flags and statuses drift; the
@@ -306,8 +328,8 @@ current environment before payment processing can be enabled.
 | --- | --- |
 | Gate a new publishing/transacting route | Add `requireVerified("action")` (`src/middleware/require-verified.ts`) |
 | Gate a feature on full profile KYC | Call `requireKYCVerification()` (`src/services/kyc-verification.service.ts`) |
-| Change what counts as fully KYC verified | `src/helpers/verification-status.ts` (`isFullyVerified`) |
-| Make dating accept vault cards | Change `requireKYCVerification` or the dating call sites to consult `getMembershipStatus`/the vault |
+| Change what counts as fully KYC verified | `src/helpers/verification-status.ts` (`isFullyVerified`) for the profile-KYC path; `getKYCVerificationState` in `src/services/kyc-verification.service.ts` for the vault-card path |
+| Change which vault cards unlock dating | `getKYCVerificationState` (`src/services/kyc-verification.service.ts`) and the candidate filter in `src/services/matching.service.ts` |
 | Gate an adult surface | Add `requireAdult("action")` |
 | Change card-vault review or gender lock | `src/modules/verification-vault/` |
 | Change identity-pipeline review | `src/modules/identity-verification/` |

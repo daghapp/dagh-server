@@ -53,7 +53,7 @@ are set. These are tracked in §10.
 
 | Goal area            | Existing foundation                                                                                                                                                                |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity (partial)   | `User`, `UserProfile`, `UserVerification`, `ProfileVerification` (phone/ip/bio/doc steps), `otp`, `kyc-verification.service.ts`, admin profile-verification endpoints              |
+| Identity (partial)   | `User`, `UserProfile`, `UserVerification`, `ProfileVerification` (phone/ip/bio/doc steps), `IdentityVerification`, `VerificationCard` vault, `otp`, `kyc-verification.service.ts`, admin profile-verification endpoints |
 | Moderation (partial) | `UserReport`, `PendingSite`, `SitePhoto` + moderation queue, admin reports endpoints, `UserWarning`, `UserStatusHistory`                                                           |
 | Listings (partial)   | `PendingSite`, `TourSite`, site photos gallery                                                                                                                                     |
 | Payments             | `Payment`, `HubtelDirectReceiveLog`, `LedgerAccount`, `LedgerTransaction`, `TransactionFlag`, `PaymentRisk`, `PaymentGatewayConfig` (encrypted creds), payment control system docs |
@@ -84,10 +84,20 @@ model IdentityVerification {
   status          IdentityVerificationStatus @default(NOT_STARTED)
   // biometric + ID data stored encrypted (see §security)
   idDocumentType  String?   // GHANA_CARD | PASSPORT | VOTERS_ID | DRIVERS_LICENSE
-  idNumberHash    String?   // hashed, never plaintext at rest beyond decrypt boundary
+  idNumberHash    String?   // normalized SHA-256 hash, never plaintext at rest
+  idNumberLast4   String?   // display/audit last four only
   idFrontUrl      String?   // Cloudinary, access-controlled
   idBackUrl       String?
   selfieUrl       String?
+  // Client-extracted metadata; MRZ is hashed (idMrzHash), not stored verbatim
+  idFullName      String?
+  idDateOfBirth   DateTime?
+  idSex           String?
+  idNationality   String?
+  idIssuer        String?
+  idIssueDate     DateTime?
+  idExpiryDate    DateTime?
+  idAddress       String?
   livenessScore   Float?
   faceMatchScore  Float?
   otpVerifiedAt   DateTime?
@@ -124,7 +134,7 @@ model VerificationAppeal {
 
 1. `POST /verification/identity/start` → create row, record consent.
 2. `POST /verification/identity/otp/send` + `/verify` (reuse `otp` model + Hubtel SMS).
-3. `POST /verification/identity/id` (document URLs + type/number).
+3. `POST /verification/identity/id` (document URLs + type/number, normalized hash + last4, optional extracted metadata; MRZ hashed).
 4. `POST /verification/identity/selfie` (selfie URL).
 5. `src/jobs/verification-processing.ts` claims IN_PROGRESS/OTP-verified rows and applies liveness/face-match scoring (placeholder `0.9` until a provider is chosen), then moves them to `PENDING_REVIEW`. Uses cron + Redis lock, not BullMQ.
 6. Admin review queue `GET /admin/verifications` (PENDING_REVIEW), approve/reject with reason.

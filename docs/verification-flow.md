@@ -84,10 +84,18 @@ request-body validators (`/verification/phone/*` and `/verification/bio_document
 ```
 
 > **One ID card per account.** The `bio_document_number` (Ghana Card / passport
-> number) submitted at step 8 is **globally unique** across the platform. The
-> backend rejects (HTTP 409) any account that tries to verify with a document
-> number already used to verify **another** account. So one physical ID card can
-> be used to verify only **one** account.
+> number) submitted at step 8 is **globally unique** across the platform once
+> normalized (case and separators ignored). The backend stores only a SHA-256
+> hash + last four, never the plaintext number, and rejects (HTTP 409) any
+> account that tries to verify with a document number already used to verify
+> **another** account. So one physical ID card can be used to verify only **one**
+> account.
+>
+> The backend does **not** perform OCR on the uploaded images. The frontend sends
+> the extracted card details alongside the image URLs in optional
+> `bio_document_*` fields (see 2.6) and the backend stores them for admin review.
+> `bio_document_mrz` is accepted but stored only as a hash because an MRZ repeats
+> the document number.
 
 Steps 2–3 happen only if the user's phone is not already verified.
 
@@ -379,15 +387,32 @@ state.
     "https://res.cloudinary.com/…/passport-back.jpg"
   ],
   "bio_document_type": "PASSPORT",
-  "bio_document_number": "G12345678"
+  "bio_document_number": "G12345678",
+  "bio_document_full_name": "Ama Mensah",
+  "bio_document_date_of_birth": "1995-04-12",
+  "bio_document_sex": "F",
+  "bio_document_nationality": "Ghanaian",
+  "bio_document_issuer": "Ghana Immigration Service",
+  "bio_document_issue_date": "2022-01-01",
+  "bio_document_expiry_date": "2032-01-01",
+  "bio_document_mrz": "P<GHA...",
+  "bio_document_address": "Accra, Ghana"
 }
 ```
 
 `bio_document_urls` — array of at least 1 valid URL (send front + back).
 `bio_document_type` — optional, `PASSPORT` or `GHANA_CARD`.
 `bio_document_number` — **required**. The unique ID number printed on the card
-(Ghana Card number or passport number). Must be 1–50 characters. This value is
-**globally unique** — no other verified account may use the same number.
+(Ghana Card number or passport number). Must be 1–50 characters. It is normalized
+(case and separators ignored), hashed for uniqueness/storage, and only the last
+four are ever returned. The normalized number is **globally unique** — no other
+account may use the same document.
+`bio_document_full_name`, `bio_document_date_of_birth`, `bio_document_sex`,
+`bio_document_nationality`, `bio_document_issuer`, `bio_document_issue_date`,
+`bio_document_expiry_date`, `bio_document_address` — optional extracted card
+details persisted for admin review. Omitting a field keeps its stored value;
+sending `null` clears it.
+`bio_document_mrz` — optional extracted MRZ; stored only as a SHA-256 hash.
 
 **Response 200:**
 
@@ -400,12 +425,24 @@ state.
       "https://res.cloudinary.com/…/passport-back.jpg"
     ],
     "bio_document_type": "PASSPORT",
-    "bio_document_number": "G12345678",
-    "bio_document_uploaded_at": "2026-08-08T12:00:00.000Z"
+    "bio_document_number_last4": "5678",
+    "bio_document_uploaded_at": "2026-08-08T12:00:00.000Z",
+    "bio_document_full_name": "Ama Mensah",
+    "bio_document_date_of_birth": "1995-04-12T00:00:00.000Z",
+    "bio_document_sex": "F",
+    "bio_document_nationality": "Ghanaian",
+    "bio_document_issuer": "Ghana Immigration Service",
+    "bio_document_issue_date": "2022-01-01T00:00:00.000Z",
+    "bio_document_expiry_date": "2032-01-01T00:00:00.000Z",
+    "bio_document_mrz_provided": true,
+    "bio_document_address": "Accra, Ghana"
   },
   "message": "Bio documents updated successfully."
 }
 ```
+
+The response no longer contains the raw `bio_document_number`; use
+`bio_document_number_last4` for display.
 
 **Errors:**
 
@@ -563,7 +600,7 @@ New endpoints for the full identity pipeline (ID upload, selfie, OTP, admin revi
 
 - `POST /verification/identity/start` — begin flow, records consent (Ghana DPA).
 - `GET /verification/identity/status` — current status.
-- `POST /verification/identity/id` — submit ID document (type, number, frontUrl, backUrl).
+- `POST /verification/identity/id` — submit ID document (type, number, frontUrl, backUrl) plus optional extracted metadata (`fullName`, `dateOfBirth`, `sex`, `nationality`, `issuer`, `issueDate`, `expiryDate`, `mrz`, `address`). The number is stored as a normalized SHA-256 hash + last4 and the MRZ as a hash only.
 - `POST /verification/identity/selfie` — submit selfie URL.
 - `POST /verification/identity/otp/send` — send a 6-digit code by Hubtel SMS (email fallback when no phone); 60-second resend cooldown.
 - `POST /verification/identity/otp/verify` — verify `{ code }`; one-time use, 10-minute expiry, 5 attempts.

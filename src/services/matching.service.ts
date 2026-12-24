@@ -1,5 +1,10 @@
 import { prisma } from "../config/index.js";
-import { VerificationStatus, type Gender, type LookingFor } from "../../generated/prisma/enums.js";
+import {
+  VerificationCardStatus,
+  VerificationStatus,
+  type Gender,
+  type LookingFor,
+} from "../../generated/prisma/enums.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { haversineDistance, maxPairwiseDistance } from "../helpers/haversine.js";
 import {
@@ -492,31 +497,48 @@ export async function getDiscoveryCandidates(
           ],
         },
       },
+      // Verified for dating either through the full ProfileVerification KYC
+      // record or through an APPROVED, unexpired reusable vault card. The gate
+      // in requireKYCVerification accepts the same two sources.
       {
-        profile: {
-          is: {
-            profileVerification: {
+        OR: [
+          {
+            profile: {
               is: {
-                phone_number_verified: true,
-                AND: [
-                  {
-                    OR: [
-                      { bio_profile_verification: true },
-                      { faceStatus: VerificationStatus.APPROVED },
+                profileVerification: {
+                  is: {
+                    phone_number_verified: true,
+                    AND: [
+                      {
+                        OR: [
+                          { bio_profile_verification: true },
+                          { faceStatus: VerificationStatus.APPROVED },
+                        ],
+                      },
+                      {
+                        OR: [
+                          { document_verification: true },
+                          { documentStatus: VerificationStatus.APPROVED },
+                          { bioDataStatus: VerificationStatus.APPROVED },
+                        ],
+                      },
                     ],
                   },
-                  {
-                    OR: [
-                      { document_verification: true },
-                      { documentStatus: VerificationStatus.APPROVED },
-                      { bioDataStatus: VerificationStatus.APPROVED },
-                    ],
-                  },
-                ],
+                },
               },
             },
           },
-        },
+          {
+            cardLinks: {
+              some: {
+                card: {
+                  status: VerificationCardStatus.APPROVED,
+                  OR: [{ expiryDate: null }, { expiryDate: { gt: today } }],
+                },
+              },
+            },
+          },
+        ],
       },
     ],
   };

@@ -197,16 +197,31 @@ Uploads the user's verification documents (passport or Ghana card). Also waits f
 {
   "bio_document_urls": ["https://cloudinary.com/doc1.pdf"],
   "bio_document_type": "PASSPORT",
-  "bio_document_number": "G12345678"
+  "bio_document_number": "G12345678",
+  "bio_document_full_name": "Ama Mensah",
+  "bio_document_date_of_birth": "1995-04-12",
+  "bio_document_sex": "F",
+  "bio_document_nationality": "Ghanaian",
+  "bio_document_issuer": "Ghana Immigration Service",
+  "bio_document_issue_date": "2022-01-01",
+  "bio_document_expiry_date": "2032-01-01",
+  "bio_document_mrz": "P<GHA...",
+  "bio_document_address": "Accra, Ghana"
 }
 ```
 
 `bio_document_urls` — array of at least 1 valid URL.
 `bio_document_type` — optional, accepts `"PASSPORT"` or `"GHANA_CARD"`.
 `bio_document_number` — **required**. The unique ID number printed on the card
-(Ghana Card number or passport number). It is **globally unique**: the backend
-rejects the upload with `409` if the number already belongs to a *different*
-account, so one ID card can verify only one account.
+(Ghana Card number or passport number). It is normalized (case/separators
+ignored), stored only as a SHA-256 hash + last four, and is **globally unique**:
+the backend rejects the upload with `409` if the normalized number already
+belongs to a *different* account, so one ID card can verify only one account.
+`bio_document_full_name`, `bio_document_date_of_birth`, `bio_document_sex`,
+`bio_document_nationality`, `bio_document_issuer`, `bio_document_issue_date`,
+`bio_document_expiry_date`, `bio_document_address` — optional extracted details
+from the frontend OCR; stored for admin review. `bio_document_mrz` is accepted
+but stored only as a hash. The backend itself does not run OCR.
 
 **Response (`200`):**
 ```json
@@ -215,12 +230,24 @@ account, so one ID card can verify only one account.
   "data": {
     "bio_document_urls": ["https://cloudinary.com/doc1.pdf"],
     "bio_document_type": "PASSPORT",
-    "bio_document_number": "G12345678",
-    "bio_document_uploaded_at": "2026-08-17T10:05:00.000Z"
+    "bio_document_number_last4": "5678",
+    "bio_document_uploaded_at": "2026-08-17T10:05:00.000Z",
+    "bio_document_full_name": "Ama Mensah",
+    "bio_document_date_of_birth": "1995-04-12T00:00:00.000Z",
+    "bio_document_sex": "F",
+    "bio_document_nationality": "Ghanaian",
+    "bio_document_issuer": "Ghana Immigration Service",
+    "bio_document_issue_date": "2022-01-01T00:00:00.000Z",
+    "bio_document_expiry_date": "2032-01-01T00:00:00.000Z",
+    "bio_document_mrz_provided": true,
+    "bio_document_address": "Accra, Ghana"
   },
   "message": "Bio documents updated successfully."
 }
 ```
+
+The raw `bio_document_number` is never returned; use
+`bio_document_number_last4`.
 
 **Error (duplicate ID):**
 ```json
