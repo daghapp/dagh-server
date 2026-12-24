@@ -4,6 +4,10 @@ import { ok, fail } from "../../helpers/response.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 import { notifyAdmins } from "../../helpers/notify-admins.js";
 import { calculateAge } from "../../helpers/age.js";
+import {
+  buildDatingApplicationCreate,
+  ensureDatingApplicationsForUsers,
+} from "../../helpers/dating-verification-sync.js";
 
 // ─────────────────────────────────────────
 // Admin dating moderation (§3.6).
@@ -48,18 +52,12 @@ function screeningBadge(isVerified: boolean, reviewerId: string | null): Screeni
 }
 
 // Guarantees every DatingProfile owner has a DatingApplication row so the
-// queue never silently drops dating users. Runs on queue reads, not writes.
-async function ensurePendingApplications(): Promise<void> {
+// queue never silently drops dating users. The status is derived from the
+// user's verification state: already-verified users are APPROVED, never
+// re-created as PENDING just because an admin opened the queue.
+async function ensureQueueApplications(): Promise<void> {
   const profiles = await prisma.datingProfile.findMany({ select: { userId: true } });
-  if (profiles.length === 0) return;
-  const existing = await prisma.datingApplication.findMany({ select: { userId: true } });
-  const existingIds = new Set(existing.map((a) => a.userId));
-  const missing = profiles.map((p) => p.userId).filter((id) => !existingIds.has(id));
-  if (missing.length === 0) return;
-  await prisma.datingApplication.createMany({
-    data: missing.map((userId) => ({ userId, status: "PENDING" })),
-    skipDuplicates: true,
-  });
+  await ensureDatingApplicationsForUsers(profiles.map((p) => p.userId));
 }
 
 async function requireDatingUser(userId: string) {
@@ -87,7 +85,7 @@ export const listProfiles = async (req: Request, res: Response) => {
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.floor(limitRaw), 1), 50) : 20;
     const cursorId = (req.query.cursor as string | undefined) || null;
 
-    await ensurePendingApplications();
+    await ensureQueueApplications();
 
     const [pending, approved, flagged] = await Promise.all([
       prisma.datingApplication.count({ where: { status: "PENDING" } }),
@@ -591,9 +589,14 @@ export const addNote = async (req: Request, res: Response) => {
       note: note.trim(),
     });
 
+    const verification =
+      (await prisma.profileVerification?.findFirst?.({
+        where: { userProfile: { userId } },
+      })) ?? null;
+    const initial = buildDatingApplicationCreate({ userId, verification });
     await prisma.datingApplication.upsert({
       where: { userId },
-      create: { userId, status: "PENDING", notes: note.trim() },
+      create: { ...initial, notes: note.trim() },
       update: { notes: note.trim() },
     });
 

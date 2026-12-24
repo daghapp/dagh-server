@@ -266,7 +266,7 @@ Errors: `400` invalid payload/date range (`endDate` must be after `startDate`); 
 
 Approving an individual section also approves the linked `DatingApplication` once all three verification steps are complete. Rejections never downgrade an already-approved dating application.
 
-Run `npm run db:sync-dating-approvals` once to backfill existing fully-verified users whose dating application is still `PENDING`.
+Run `npm run db:sync-dating-approvals` to backfill existing fully-verified users whose dating application is `PENDING` or missing. `GET /admin/dating/profiles` now derives the status of any missing dating application from verification state (`APPROVED` for fully verified users, `PENDING` otherwise), so opening the admin frontend never manufactures pending requests for verified users.
 
 Errors for mutations: `400` invalid/missing action (`Invalid action. Must be APPROVED or REJECTED`); `404` profile verification not found; `403`; `500`. Refetch the list after mutation to restore its flattened item shape.
 

@@ -19,6 +19,7 @@ import {
   assertGenderMutable,
   GenderLockedError,
 } from "../verification-vault/verification-vault.service.js";
+import { ensureDatingApplicationsForUsers } from "../../helpers/dating-verification-sync.js";
 
 type AccountProfileData = {
   fullName?: string;
@@ -210,6 +211,15 @@ export const initDatingProfile = async (req: Request, res: Response) => {
     if (Object.keys(accountData).length > 0) {
       await assertGenderMutable(userId, accountData.gender);
       await prisma.user.update({ where: { id: userId }, data: accountData });
+    }
+
+    // Keep the moderation queue in sync at creation time so a verified user
+    // who initializes a dating profile is never re-created as PENDING when the
+    // admin queue is opened.
+    try {
+      await ensureDatingApplicationsForUsers([userId]);
+    } catch (error) {
+      console.error("[initDatingProfile] failed to ensure dating application:", error);
     }
 
     void indexDatingProfile(userId);

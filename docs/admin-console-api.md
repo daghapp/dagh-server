@@ -327,8 +327,11 @@ reviewer, timestamp, previous/new status, reason code/note, and mirrors the
 risk/completeness checks to pass (unless an explicit manual override is allowed)
 and approves the linked `DatingApplication`. Section approvals do the same once
 all three steps are complete; rejections do not downgrade an already-approved
-dating application. Run `npm run db:sync-dating-approvals` once to backfill older
-rows.
+dating application. Run `npm run db:sync-dating-approvals` to backfill older
+rows. The admin dating queue (`GET /admin/dating/profiles`) also derives the
+initial status of any missing application from the user's verification state,
+so fully verified users are created as `APPROVED` and never reappear as pending
+requests when the admin frontend opens the queue.
 
 Legacy section mutations return `{ success, data: <updated ProfileVerification>, message }`
 (raw Prisma row); the unified `/decision` endpoint returns the verification

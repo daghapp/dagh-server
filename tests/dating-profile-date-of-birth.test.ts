@@ -6,7 +6,11 @@ const prismaMock = {
     create: vi.fn(),
     update: vi.fn(),
   },
-  user: { update: vi.fn() },
+  datingApplication: {
+    findMany: vi.fn().mockResolvedValue([]),
+    createMany: vi.fn().mockResolvedValue({ count: 0 }),
+  },
+  user: { update: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
 };
 
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
