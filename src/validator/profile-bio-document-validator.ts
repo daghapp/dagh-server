@@ -41,6 +41,15 @@ export const postBioDocumentSchema = z.object({
   bio_document_expiry_date: documentExpiryDate,
   bio_document_mrz: documentMrz,
   bio_document_address: documentAddress,
+
+  // Optional OCR/biometric signals supplied by the client/provider. Scores
+  // may arrive as 0..1 or 0..100; they are normalized before storage.
+  bio_document_ocr_confidence: z.number().min(0).max(100).nullish(),
+  bio_document_face_match_score: z.number().min(0).max(100).nullish(),
+  bio_document_liveness_status: z
+    .enum(["PASSED", "FAILED", "PENDING_REVIEW", "UNAVAILABLE"])
+    .nullish(),
+  bio_document_liveness_score: z.number().min(0).max(100).nullish(),
 });
 
 export type PostBioDocumentInput = z.infer<typeof postBioDocumentSchema>;
