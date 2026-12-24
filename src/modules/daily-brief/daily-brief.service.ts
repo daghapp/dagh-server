@@ -493,12 +493,7 @@ export async function runDailyBrief(date?: Date) {
   const sourceIds = hasUserActivity
     ? sources.map((source) => source.id)
     : curatedItems.map((item) => item.id);
-  const generated = await generateSummary(
-    briefSources,
-    !hasUserActivity,
-    d,
-    curatedItems,
-  );
+  const generated = await generateSummary(briefSources, !hasUserActivity, d, curatedItems);
   const title = generated.title;
   let summary = generated.summary;
   let items = generated.items;
