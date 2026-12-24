@@ -223,6 +223,14 @@ belongs to a *different* account, so one ID card can verify only one account.
 from the frontend OCR; stored for admin review. `bio_document_mrz` is accepted
 but stored only as a hash. The backend itself does not run OCR.
 
+Optional OCR/biometric provider signals are also accepted:
+`bio_document_ocr_confidence`, `bio_document_face_match_score`,
+`bio_document_liveness_score` (0..1 or 0..100, normalized to 0..1), and
+`bio_document_liveness_status` (`PASSED | FAILED | PENDING_REVIEW | UNAVAILABLE`).
+They are persisted on `ProfileVerification` and surfaced in the admin
+verification packet. See [`admin-verification-workflow.md`](./admin-verification-workflow.md)
+for the admin queue, rejection codes, audit trail, and signed media access.
+
 **Response (`200`):**
 ```json
 {

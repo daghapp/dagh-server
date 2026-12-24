@@ -91,6 +91,7 @@ import { router as CommunityRoutes } from "./routes/community.routes.js";
 import { router as CommunityConnectionsRoutes } from "./routes/community-connections.routes.js";
 import { router as CommunityListingsRoutes } from "./routes/community-listings.routes.js";
 import { ShareRoutes, appDownload } from "./modules/share/share.routes.js";
+import { router as BusinessRoutes } from "./modules/business/business.routes.js";
 
 import { callExpiryJob, setCallExpiryIo } from "./jobs/call-expiry.js";
 import { pushDeliveryJob } from "./jobs/push-delivery.js";
@@ -408,6 +409,9 @@ app.use("/community/connections", CommunityConnectionsRoutes);
 app.use("/community/listings", CommunityListingsRoutes);
 app.use("/community", CommunityRoutes);
 app.use("/share", ShareRoutes);
+// Business App + Main App property workflow under the versioned API surface.
+// Existing non-prefixed routes above stay untouched for backward compatibility.
+app.use("/api/v1", BusinessRoutes);
 app.get("/download", appDownload);
 
 app.get("/", (_req, res) => {

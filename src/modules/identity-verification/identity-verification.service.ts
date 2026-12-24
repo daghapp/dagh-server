@@ -10,6 +10,8 @@ import {
   hashDocumentText,
   last4DocNumber,
 } from "../../helpers/document-identity.js";
+import { logAdminActivity } from "../../helpers/admin-activity.js";
+import { normalizeRejectionReasonCode } from "../../helpers/verification-packet.js";
 
 const RETENTION_DAYS = 90;
 const IDENTITY_OTP_PURPOSE = "IDENTITY_VERIFICATION";
@@ -306,21 +308,49 @@ export async function adminDecide(
   adminId: string,
   approve: boolean,
   reason?: string,
+  options?: { reasonCode?: string; note?: string },
 ) {
   const row = await prisma.identityVerification.findUnique({ where: { userId } });
   if (!row) throw new Error("Verification not found");
+  const rawCode = options?.reasonCode ?? reason;
+  const reasonCode = approve ? null : (normalizeRejectionReasonCode(rawCode) ?? null);
+  const note =
+    (options?.note && options.note.trim()) ||
+    (reason && normalizeRejectionReasonCode(reason) ? null : reason?.trim()) ||
+    null;
   const updated = await prisma.identityVerification.update({
     where: { userId },
     data: {
       status: approve ? "APPROVED" : "REJECTED",
       reviewedBy: adminId,
       reviewedAt: new Date(),
-      rejectionReason: approve ? null : (reason ?? "Rejected by admin"),
+      rejectionReason: approve ? null : (note ?? reasonCode ?? "Rejected by admin"),
+      rejectionReasonCode: reasonCode,
       // Retention clock starts at the review decision, not at submission.
       retentionUntil: retentionDate(),
     },
   });
   await notifyIdentityStatus(updated);
+  try {
+    await logAdminActivity({
+      actorId: adminId,
+      entityType: "IDENTITY_VERIFICATION",
+      entityId: userId,
+      action: approve ? "IDENTITY_APPROVED" : "IDENTITY_REJECTED",
+      note: note ?? reasonCode ?? undefined,
+      metadata: {
+        verificationId: row.id,
+        reviewerId: adminId,
+        timestamp: new Date().toISOString(),
+        previousStatus: row.status,
+        newStatus: updated.status,
+        reasonCode,
+        note,
+      },
+    });
+  } catch (error) {
+    console.error("[identity-verification] audit log failed:", error);
+  }
   return updated;
 }
 

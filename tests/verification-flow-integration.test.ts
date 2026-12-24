@@ -78,6 +78,7 @@ function createRes() {
 
 const baseVerification = {
   id: "verification-1",
+  userProfileId: "profile-1",
   phone_number_verified: true,
   bio_profile_verification: true,
   document_verification: false,
@@ -86,6 +87,22 @@ const baseVerification = {
   bioDataStatus: "PENDING",
   isVerified: false,
   validationStep: "DOCUMENT_VERIFICATION",
+  userProfile: {
+    id: "profile-1",
+    userId: "user-1",
+    bio_profile_image_url: "https://res.cloudinary.com/demo/selfie.jpg",
+    bio_document_urls: [
+      "https://res.cloudinary.com/demo/front.jpg",
+      "https://res.cloudinary.com/demo/back.jpg",
+    ],
+    user: {
+      id: "user-1",
+      fullName: "Ama Mensah",
+      email: "ama@example.com",
+      dateOfBirth: new Date("1995-04-12T00:00:00Z"),
+      gender: "FEMALE",
+    },
+  },
 };
 
 beforeEach(() => {
@@ -174,7 +191,10 @@ describe("verification approval", () => {
     const res = createRes();
 
     await new AdminProfileController().updateFaceStatus(
-      { params: { id: "verification-1" }, body: { action: "REJECTED" } } as unknown as Request,
+      {
+        params: { id: "verification-1" },
+        body: { action: "REJECTED", reasonCode: "SELFIE_MISMATCH" },
+      } as unknown as Request,
       res as unknown as Response,
     );
 

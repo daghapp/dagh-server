@@ -248,7 +248,15 @@ function travelTip(now: Date): CuratedBriefItem {
   return TRAVEL_TIPS[positiveMod(dayNumber(now), TRAVEL_TIPS.length)];
 }
 
-const SYNTHETIC_PREFIXES = ["tour:", "members:", "spotlight:", "tip:", "theme:", "evergreen:"];
+const SYNTHETIC_PREFIXES = [
+  "tour:",
+  "members:",
+  "spotlight:",
+  "tip:",
+  "theme:",
+  "evergreen:",
+  "intelligence:",
+];
 
 export function isSyntheticSourceId(id: string): boolean {
   return SYNTHETIC_PREFIXES.some((prefix) => id.startsWith(prefix));

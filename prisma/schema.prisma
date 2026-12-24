@@ -50,6 +50,16 @@ model User {
   phoneNumber             String?                  @unique
   phoneNumberHash         String?                  @unique
   phoneHash               String?
+  // Business App / apply-to-list role and onboarding gate.
+  accountRole             AccountRole              @default(CLIENT)
+  kycStatus               KycStatus                @default(NOT_STARTED)
+  businessProfile         BusinessProfile?
+  handoffTokens           AuthHandoffToken[]
+  businessInquiriesAsClient BusinessInquiry[]      @relation("BusinessInquiryClient")
+  businessInquiriesAsOwner  BusinessInquiry[]      @relation("BusinessInquiryOwner")
+  businessInquiriesAsSdr    BusinessInquiry[]      @relation("BusinessInquirySdr")
+  businessInquiryMessages   BusinessInquiryMessage[] @relation("BusinessInquiryMessageSender")
+  listingReviews            ListingReview[]
   deviceTokens            DeviceToken[]
   payments                Payment[]
   profile                 UserProfile?
@@ -1772,6 +1782,8 @@ enum PaymentTargetType {
   CROWDFUNDING
   WEBINAR_TICKET
   EVENT_TICKET
+  VETTING_FEE
+  LISTING_INQUIRY
 }
 
 enum AccountStatus {
@@ -1840,6 +1852,18 @@ model ProfileVerification {
 
   verification_message String?
 
+  // Automated extraction / biometric signals. Confidence values are stored as
+  // 0..1 floats; null means the provider did not return a score (the admin
+  // review UI shows "manual override required" instead of inventing one).
+  ocrConfidence           Float?   @map("ocr_confidence")
+  faceMatchScore          Float?   @map("face_match_score")
+  livenessStatus          String?  @map("liveness_status")
+  livenessScore           Float?   @map("liveness_score")
+  faceMatchManualOverride Boolean  @default(false) @map("face_match_manual_override")
+  faceMatchOverrideBy     String?  @map("face_match_override_by")
+  faceMatchOverrideAt     DateTime? @map("face_match_override_at")
+  faceMatchOverrideNote   String?  @map("face_match_override_note")
+
   // Bio Data approval
   bioDataStatus          VerificationStatus @default(PENDING)
   bioDataApprovedBy      String?
@@ -1848,6 +1872,7 @@ model ProfileVerification {
   bioDataRejectedBy      String?
   bioDataRejectedAt      DateTime?
   bioDataRejectionReason String?
+  bioDataRejectionCode   String?            @map("bio_data_rejection_code")
 
   // Face Verification approval
   faceStatus          VerificationStatus @default(PENDING)
@@ -1857,6 +1882,7 @@ model ProfileVerification {
   faceRejectedBy      String?
   faceRejectedAt      DateTime?
   faceRejectionReason String?
+  faceRejectionCode   String?            @map("face_rejection_code")
 
   // Documents (Passport/Ghana Card) approval
   documentStatus          VerificationStatus @default(PENDING)
@@ -1866,6 +1892,7 @@ model ProfileVerification {
   documentRejectedBy      String?
   documentRejectedAt      DateTime?
   documentRejectionReason String?
+  documentRejectionCode   String?            @map("document_rejection_code")
 
   @@map("profile_verification")
 }
@@ -1892,11 +1919,14 @@ model IdentityVerification {
   idMrzHash       String?                     @map("id_mrz_hash")
   idAddress       String?                     @map("id_address")
   livenessScore   Float?
+  livenessStatus  String?                     @map("liveness_status")
   faceMatchScore  Float?
+  ocrConfidence   Float?                      @map("ocr_confidence")
   otpVerifiedAt   DateTime?
   reviewedBy      String?
   reviewedAt      DateTime?
   rejectionReason String?
+  rejectionReasonCode String?                 @map("rejection_reason_code")
   consentVersion  String
   consentedAt     DateTime                    @default(now())
   retentionUntil  DateTime?
@@ -2200,15 +2230,194 @@ model PropertyListing {
   // Location / title due-diligence inputs.
   ghanaPostGps String?
   parcelGeoJson Json?
+  // Business App ownership, legal gate and main-app publication state.
+  publicAliasCode       String?                      @unique @map("public_alias_code")
+  vettingFeePaid        Boolean                      @default(false) @map("vetting_fee_paid")
+  vettingFeePaymentId   String?                      @map("vetting_fee_payment_id")
+  vettingFeePaidAt      DateTime?                    @map("vetting_fee_paid_at")
+  verificationStatus    BusinessVerificationStatus   @default(PENDING) @map("verification_status")
+  searchReportPdfUrl    String?                      @map("search_report_pdf_url")
+  gelisFindings         String?                      @db.Text @map("gelis_findings")
+  publishedToMainApp    Boolean                      @default(false) @map("published_to_main_app")
+  publishedAt           DateTime?                    @map("published_at")
+  overlapDetected       Boolean                      @default(false) @map("overlap_detected")
+  overlapDetails        Json?                        @map("overlap_details")
+  nlpFlags              String[]                     @default([]) @map("nlp_flags")
+  nlpScreenedAt         DateTime?                    @map("nlp_screened_at")
+  sanitizedTitle        String?                      @map("sanitized_title")
+  sanitizedDescription  String?                      @db.Text @map("sanitized_description")
+  verificationUpdatedAt DateTime?                    @map("verification_updated_at")
   expiresAt     DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   searchRequests ListingSearchRequest[]
+  inquiries      BusinessInquiry[]
+  reviews        ListingReview[]
   @@index([status, region, type])
   @@index([status, kind])
   @@index([ownerId])
+  @@index([publishedToMainApp, createdAt])
   @@map("property_listings")
+}
+
+enum AccountRole {
+  CLIENT
+  PROPERTY_OWNER
+  BUSINESS
+  SDR_STAFF
+  LEGAL_CLERK
+  LAWYER
+  ADMIN
+}
+
+enum KycStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BusinessVerificationStatus {
+  PENDING
+  SUBMITTED
+  UNDER_REVIEW
+  GELIS_REQUESTED
+  GELIS_VERIFIED
+  ENCUMBRANCE_FOUND
+  REJECTED
+}
+
+/// Owner/business profile provisioned when a Main App member hands off into
+/// the Business App to apply to list a property.
+model BusinessProfile {
+  id            String      @id @default(uuid())
+  ownerUserId   String      @unique @map("owner_user_id")
+  businessName  String      @map("business_name")
+  businessType  String?     @map("business_type")
+  accountRole   AccountRole @default(BUSINESS) @map("account_role")
+  kycStatus     KycStatus   @default(NOT_STARTED) @map("kyc_status")
+  region        String?
+  district      String?
+  contactEmail  String?     @map("contact_email")
+  contactPhone  String?     @map("contact_phone")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([kycStatus])
+  @@map("business_profiles")
+}
+
+/// Short-lived, one-time handoff token issued by the Main App auth service.
+/// The JWT carries only the account id and application intent; this row makes
+/// the token single-use and records expiry for audit.
+model AuthHandoffToken {
+  id        String    @id @default(uuid())
+  jti       String    @unique
+  userId    String    @map("user_id")
+  intent    String
+  scope     String    @default("apply-to-list")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("auth_handoff_tokens")
+}
+
+/// SDR-moderated property inquiry. Created only after the client confirms the
+/// service fee; the owner receives a one-time access code in the Business App
+/// and must present it to unlock the three-party restricted thread.
+model BusinessInquiry {
+  id                        String    @id @default(uuid())
+  listingId                 String    @map("listing_id")
+  clientId                  String    @map("client_id")
+  ownerId                   String    @map("owner_id")
+  sdrStaffId                String?   @map("sdr_staff_id")
+  status                    String    @default("PENDING_OWNER_ACCEPTANCE")
+  serviceFeePaid            Boolean   @default(false) @map("service_fee_paid")
+  serviceFeePaymentId       String?   @map("service_fee_payment_id")
+  clientAliasCode           String    @map("client_alias_code")
+  ownerAccessCode           String?   @map("owner_access_code")
+  ownerAccessCodeExpiresAt  DateTime? @map("owner_access_code_expires_at")
+  ownerAccessCodeConsumedAt DateTime? @map("owner_access_code_consumed_at")
+  conversationId            String?   @unique @map("conversation_id")
+  acceptedAt                DateTime? @map("accepted_at")
+  declinedAt                DateTime? @map("declined_at")
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  listing   PropertyListing         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  client    User                    @relation("BusinessInquiryClient", fields: [clientId], references: [id], onDelete: Cascade)
+  owner     User                    @relation("BusinessInquiryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  sdrStaff  User?                   @relation("BusinessInquirySdr", fields: [sdrStaffId], references: [id], onDelete: SetNull)
+  messages  BusinessInquiryMessage[]
+  auditLogs InquiryAuditLog[]
+
+  @@index([listingId, status])
+  @@index([ownerId, status])
+  @@index([sdrStaffId, status])
+  @@map("sdr_moderated_inquiries")
+}
+
+model BusinessInquiryMessage {
+  id            String   @id @default(uuid())
+  inquiryId     String   @map("inquiry_id")
+  senderId      String   @map("sender_id")
+  senderRole    String   @map("sender_role")
+  body          String   @db.Text
+  dlpFlags      String[] @default([]) @map("dlp_flags")
+  dlpRedacted   Boolean  @default(false) @map("dlp_redacted")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  inquiry BusinessInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  sender  User            @relation("BusinessInquiryMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId, createdAt])
+  @@map("sdr_inquiry_messages")
+}
+
+model InquiryAuditLog {
+  id        String   @id @default(uuid())
+  inquiryId String   @map("inquiry_id")
+  actorId   String?  @map("actor_id")
+  actorRole String?  @map("actor_role")
+  action    String
+  flags     String[] @default([])
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  inquiry BusinessInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  @@index([inquiryId, createdAt])
+  @@index([action, createdAt])
+  @@map("sdr_inquiry_audit_logs")
+}
+
+/// Member review of a listing. Screened through the DLP/NLP pipeline before
+/// indexing so contact leaks and scam phrasing never reach the public feed.
+model ListingReview {
+  id            String   @id @default(uuid())
+  listingId     String   @map("listing_id")
+  authorId      String   @map("author_id")
+  rating        Int
+  body          String?  @db.Text
+  sanitizedBody String?  @db.Text @map("sanitized_body")
+  nlpFlags      String[] @default([]) @map("nlp_flags")
+  status        String   @default("PUBLISHED")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  listing PropertyListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  author  User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, authorId])
+  @@index([listingId, createdAt])
+  @@map("listing_reviews")
 }
 
 enum PropertyKind {

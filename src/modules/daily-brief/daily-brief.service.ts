@@ -16,6 +16,10 @@ import {
   type BriefSignals,
   type BriefTopic,
 } from "./brief-topics.js";
+import {
+  buildIntelligenceBriefItem,
+  getIntelligenceFeed,
+} from "../../services/intelligence-feed.service.js";
 
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -489,12 +493,31 @@ export async function runDailyBrief(date?: Date) {
   const sourceIds = hasUserActivity
     ? sources.map((source) => source.id)
     : curatedItems.map((item) => item.id);
-  const { title, summary, items } = await generateSummary(
+  const generated = await generateSummary(
     briefSources,
     !hasUserActivity,
     d,
     curatedItems,
   );
+  const title = generated.title;
+  let summary = generated.summary;
+  let items = generated.items;
+
+  // Anonymized property-market aggregates (GELIS/legal turnaround and rental
+  // price bands) are folded into every EOD brief when there is published data.
+  // The item carries no owner, listing id, address or exact coordinates.
+  try {
+    const intelligenceFeed = await getIntelligenceFeed(d);
+    const intelligenceItem = buildIntelligenceBriefItem(intelligenceFeed, d);
+    if (intelligenceItem) {
+      items = [...items, intelligenceItem];
+      sourceIds.push(intelligenceItem.id);
+      summary = `${summary}\n- ${intelligenceItem.title}: ${intelligenceItem.body}`;
+    }
+  } catch {
+    // Market intelligence is additive; a failure must not block the brief.
+  }
+
   const brief = await prisma.dailyBrief.upsert({
     where: { date: dayStart },
     update: {

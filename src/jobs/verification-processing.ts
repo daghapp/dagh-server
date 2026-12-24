@@ -42,6 +42,7 @@ export async function processPendingVerifications(): Promise<number> {
         where: { id: row.id },
         data: {
           livenessScore: scores.livenessScore,
+          livenessStatus: scores.livenessScore >= 0.5 ? "PASSED" : "FAILED",
           faceMatchScore: scores.faceMatchScore,
           status: "PENDING_REVIEW",
         },

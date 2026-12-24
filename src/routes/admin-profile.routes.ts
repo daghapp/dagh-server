@@ -77,6 +77,25 @@ router.get(
 
 /**
  * @swagger
+ * /admin/profile-verifications/summary:
+ *   get:
+ *     summary: Verification queue badge counts
+ *     tags: [Admin - Profile Verification]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Counts for Pending Review, Needs Re-upload, Approved and Rejected
+ */
+router.get(
+  "/profile-verifications/summary",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.VIEW),
+  adminProfileController.getQueueSummary.bind(adminProfileController),
+);
+
+/**
+ * @swagger
  * /admin/profile-verifications/{id}/bio-data:
  *   patch:
  *     summary: Approve or reject bio data section
@@ -112,6 +131,49 @@ router.get(
  *       404:
  *         description: Verification not found
  */
+router.get(
+  "/profile-verifications/user/:userId",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.VIEW),
+  adminProfileController.getVerificationByUserId.bind(adminProfileController),
+);
+
+router.get(
+  "/profile-verifications/:id",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.VIEW),
+  adminProfileController.getVerificationById.bind(adminProfileController),
+);
+
+/**
+ * Signed short-lived media link. The token is the authorization proof so this
+ * route intentionally does not require a Bearer header (an <img>/<video> tag
+ * cannot send one).
+ */
+router.get(
+  "/profile-verifications/:id/media/:side",
+  adminProfileController.getVerificationMedia.bind(adminProfileController),
+);
+
+/**
+ * Unified section/batch decision endpoint.
+ * Body: { section: "BIO_DATA"|"FACE"|"DOCUMENT"|"ALL",
+ *         action: "APPROVE"|"REJECT"|"REQUEST_REUPLOAD",
+ *         reasonCode?: string, note?: string, manualOverride?: boolean }
+ */
+router.patch(
+  "/profile-verifications/:id/decision",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.APPROVE),
+  adminProfileController.decideVerification.bind(adminProfileController),
+);
+router.post(
+  "/profile-verifications/:id/decision",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.APPROVE),
+  adminProfileController.decideVerification.bind(adminProfileController),
+);
+
 router.patch(
   "/profile-verifications/:id/bio-data",
   protectedRoute,
@@ -230,6 +292,20 @@ router.patch(
  */
 router.post(
   "/profile-verifications/:id/verify",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.APPROVE),
+  adminProfileController.verifyUserFully.bind(adminProfileController),
+);
+
+router.post(
+  "/profile-verifications/:id/batch-approve",
+  protectedRoute,
+  requirePermission(PERMISSIONS.DATING.APPROVE),
+  adminProfileController.verifyUserFully.bind(adminProfileController),
+);
+
+router.post(
+  "/profile-verifications/:id/approve-all",
   protectedRoute,
   requirePermission(PERMISSIONS.DATING.APPROVE),
   adminProfileController.verifyUserFully.bind(adminProfileController),

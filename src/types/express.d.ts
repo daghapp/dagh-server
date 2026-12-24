@@ -5,6 +5,10 @@ declare global {
       email: string;
       accountType: string;
       fullName: string;
+      /** Business App role loaded by protectedRoute. */
+      accountRole?: string;
+      /** Business App KYC gate loaded by protectedRoute. */
+      kycStatus?: string;
       /** Loaded by protectedRoute; null when the account never supplied one. */
       dateOfBirth?: Date | null;
     }

@@ -48,6 +48,11 @@ export default async function protectedRoute(req: Request, res: Response, next: 
         lastName: true,
         username: true,
         ethnicity: true,
+        // Business App gates: role (owner/business/legal) and KYC status are
+        // loaded on every protected request so controllers never need a
+        // second lookup to make an authorization decision.
+        accountRole: true,
+        kycStatus: true,
         // Loaded here (same row, no extra query) so the 18+ gate can decide
         // without a second lookup on every dating/chat/call request.
         dateOfBirth: true,

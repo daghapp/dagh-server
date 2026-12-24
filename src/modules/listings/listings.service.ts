@@ -95,6 +95,12 @@ export async function createListing(ownerId: string, data: any) {
 export async function submitForVerification(id: string, ownerId: string) {
   const row = await prisma.propertyListing.findUnique({ where: { id } });
   if (!row || row.ownerId !== ownerId) throw new Error("Not found");
+  // Business App listings must clear the vetting-fee and parcel-overlap gates
+  // before they can enter the legal queue. Legacy listings without an alias
+  // keep their original workflow.
+  if (row.publicAliasCode && !row.vettingFeePaid) {
+    throw new Error("Pay the vetting fee before entering the legal queue");
+  }
   return prisma.propertyListing.update({
     where: { id },
     data: { status: LS.PENDING_VERIFICATION },
@@ -208,6 +214,9 @@ export async function requestVerification(id: string, requesterId: string) {
   if (!row) throw new Error("Not found");
   if (row.ownerId !== requesterId) throw new Error("Not your listing");
   if (row.status === LS.VERIFIED) return row;
+  if (row.publicAliasCode && !row.vettingFeePaid) {
+    throw new Error("Pay the vetting fee before entering the legal queue");
+  }
 
   const updated = await prisma.propertyListing.update({
     where: { id },

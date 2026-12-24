@@ -6,6 +6,8 @@ import { notifyAdmins } from "../../helpers/notify-admins.js";
 import sendEmail from "../../config/resend.config.js";
 import { roleBelongsToDepartment } from "../../config/admin-roles.js";
 import { AdminDepartment, AdminRole, Prisma } from "../../../generated/prisma/client.js";
+import { buildVerificationPacket } from "../../helpers/verification-packet.js";
+import { buildSignedVerificationMediaSet } from "../../helpers/verification-media.js";
 
 const ensureAdmin = (req: Request, res: Response) => {
   const accountType = req.user?.accountType;
@@ -284,7 +286,7 @@ export class AuthAdminController {
           updatedAt: true,
           lastLoginAt: true,
           lastActiveAt: true,
-          profile: true,
+          profile: { include: { profileVerification: true } },
           verification: true,
           subscription: true,
           adminProfile: { select: { role: true, department: true, createdAt: true } },
@@ -297,9 +299,59 @@ export class AuthAdminController {
         return fail(res, 404, { code: "USER_NOT_FOUND", message: "User not found" });
       }
 
+      const profile = (user as any).profile ?? null;
+      const profileVerification = profile?.profileVerification ?? null;
+      let verificationPacket = null;
+      let media: ReturnType<typeof buildSignedVerificationMediaSet> | undefined;
+      if (profile && profileVerification) {
+        const actorId = req.user?.id ?? null;
+        media = buildSignedVerificationMediaSet({
+          verificationId: profileVerification.id,
+          profile,
+          actorId,
+        });
+        let auditTrail: unknown[] = [];
+        try {
+          auditTrail =
+            (await (prisma as any).adminActivityLog?.findMany?.({
+              where: {
+                entityType: "PROFILE_VERIFICATION",
+                entityId: userId,
+              },
+              orderBy: { createdAt: "desc" },
+              take: 50,
+              include: { actor: { select: { id: true, fullName: true, email: true } } },
+            })) ?? [];
+        } catch {
+          auditTrail = [];
+        }
+        verificationPacket = buildVerificationPacket({
+          user,
+          profile,
+          verification: profileVerification,
+          media,
+          auditTrail,
+        });
+      }
+
+      // Never leak permanent Cloudinary/storage URLs from the raw profile row:
+      // expose only the short-lived signed verification media URLs.
+      const sanitizedProfile = profile
+        ? {
+            ...profile,
+            bio_profile_image_url: media?.selfieUrl ?? null,
+            bio_document_urls: media ? [media.cardFrontUrl, media.cardBackUrl].filter(Boolean) : [],
+          }
+        : null;
+
       return ok(
         res,
-        { ...user, allowedActions: allowedActionsFor(user.accountStatus) },
+        {
+          ...user,
+          profile: sanitizedProfile,
+          verificationPacket,
+          allowedActions: allowedActionsFor(user.accountStatus),
+        },
         "User retrieved successfully",
       );
     } catch (error) {

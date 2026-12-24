@@ -122,10 +122,13 @@ export class IdentityVerificationController {
     const adminId = req.user?.id;
     if (!adminId) return fail(res, 401, "Unauthorized");
     const userId = req.params.userId as string;
-    const { approve, reason } = req.body ?? {};
+    const { approve, reason, reasonCode, note } = req.body ?? {};
     if (typeof approve !== "boolean") return fail(res, 400, "approve boolean required");
     try {
-      const row = await svc.adminDecide(userId, adminId, approve, reason);
+      const row = await svc.adminDecide(userId, adminId, approve, reason, {
+        reasonCode: typeof reasonCode === "string" ? reasonCode : undefined,
+        note: typeof note === "string" ? note : undefined,
+      });
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");
