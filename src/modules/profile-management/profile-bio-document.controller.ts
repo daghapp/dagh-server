@@ -9,6 +9,7 @@ import {
 } from "../../helpers/document-identity.js";
 import { ok, fail } from "../../helpers/response.js";
 import { ensureUserProfile } from "../../helpers/ensure-user-profile.js";
+import { normalizeConfidence, normalizeLivenessStatus } from "../../helpers/verification-packet.js";
 
 export async function postBioDocument(req: Request, res: Response) {
   try {
@@ -64,10 +65,28 @@ export async function postBioDocument(req: Request, res: Response) {
       },
     });
 
+    const ocrConfidence = normalizeConfidence(body.bio_document_ocr_confidence);
+    const faceMatchScore = normalizeConfidence(body.bio_document_face_match_score);
+    const livenessScore = normalizeConfidence(body.bio_document_liveness_score);
+    const livenessStatus = normalizeLivenessStatus(body.bio_document_liveness_status);
+
     await prisma.profileVerification.upsert({
       where: { userProfileId: updated.id },
-      update: { validationStep: "DOCUMENT_VERIFICATION" },
-      create: { userProfileId: updated.id, validationStep: "DOCUMENT_VERIFICATION" },
+      update: {
+        validationStep: "DOCUMENT_VERIFICATION",
+        ...(ocrConfidence !== null ? { ocrConfidence } : {}),
+        ...(faceMatchScore !== null ? { faceMatchScore } : {}),
+        ...(livenessScore !== null ? { livenessScore } : {}),
+        ...(livenessStatus !== null ? { livenessStatus } : {}),
+      },
+      create: {
+        userProfileId: updated.id,
+        validationStep: "DOCUMENT_VERIFICATION",
+        ...(ocrConfidence !== null ? { ocrConfidence } : {}),
+        ...(faceMatchScore !== null ? { faceMatchScore } : {}),
+        ...(livenessScore !== null ? { livenessScore } : {}),
+        ...(livenessStatus !== null ? { livenessStatus } : {}),
+      },
     });
 
     return ok(
@@ -86,6 +105,27 @@ export async function postBioDocument(req: Request, res: Response) {
         bio_document_expiry_date: updated.bio_document_expiry_date,
         bio_document_mrz_provided: Boolean(updated.bio_document_mrz_hash),
         bio_document_address: updated.bio_document_address,
+        ocrConfidence,
+        faceMatchScore,
+        livenessStatus,
+        livenessScore,
+        extractedDocumentData: {
+          documentType: updated.bio_document_type,
+          documentNumber: updated.bio_document_number_last4
+            ? `•••• ${updated.bio_document_number_last4}`
+            : null,
+          documentNumberLast4: updated.bio_document_number_last4,
+          fullName: updated.bio_document_full_name,
+          dateOfBirth: updated.bio_document_date_of_birth,
+          expiryDate: updated.bio_document_expiry_date,
+          documentExpiryDate: updated.bio_document_expiry_date,
+          sex: updated.bio_document_sex,
+          nationality: updated.bio_document_nationality,
+          issuer: updated.bio_document_issuer,
+          issueDate: updated.bio_document_issue_date,
+          address: updated.bio_document_address,
+          ocrConfidence,
+        },
       },
       "Bio documents updated successfully.",
     );

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../../config/index.js";
 import { ok, fail } from "../../helpers/response.js";
 import { ensureUserProfile } from "../../helpers/ensure-user-profile.js";
+import { normalizeConfidence, normalizeLivenessStatus } from "../../helpers/verification-packet.js";
 
 export async function postBioProfileUrl(req: Request, res: Response) {
   try {
@@ -25,10 +26,27 @@ export async function postBioProfileUrl(req: Request, res: Response) {
       },
     });
 
+    const faceMatchScore = normalizeConfidence(
+      req.body?.face_match_score ?? req.body?.faceMatchScore,
+    );
+    const livenessScore = normalizeConfidence(req.body?.liveness_score ?? req.body?.livenessScore);
+    const livenessStatus = normalizeLivenessStatus(
+      req.body?.liveness_status ?? req.body?.livenessStatus,
+    );
+    const signalData = {
+      ...(faceMatchScore !== null ? { faceMatchScore } : {}),
+      ...(livenessScore !== null ? { livenessScore } : {}),
+      ...(livenessStatus !== null ? { livenessStatus } : {}),
+    };
+
     await prisma.profileVerification.upsert({
       where: { userProfileId: updated.id },
-      update: { validationStep: "PROFILE_IMAGE_VERIFICATION" },
-      create: { userProfileId: updated.id, validationStep: "PROFILE_IMAGE_VERIFICATION" },
+      update: { validationStep: "PROFILE_IMAGE_VERIFICATION", ...signalData },
+      create: {
+        userProfileId: updated.id,
+        validationStep: "PROFILE_IMAGE_VERIFICATION",
+        ...signalData,
+      },
     });
 
     return ok(
@@ -36,6 +54,9 @@ export async function postBioProfileUrl(req: Request, res: Response) {
       {
         bio_profile_image_url: updated.bio_profile_image_url,
         bio_profile_image_uploaded_at: updated.bio_profile_image_uploaded_at,
+        faceMatchScore,
+        livenessStatus,
+        livenessScore,
       },
       "Bio profile URL updated successfully.",
     );

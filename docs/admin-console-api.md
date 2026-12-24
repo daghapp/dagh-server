@@ -293,20 +293,46 @@ Unpaginated array (approval status for each section). Item (flattened):
 }
 ```
 
-### Mutations (`:id` is the verification id)
+### Queue, packet, and mutations (`:id` is the verification id)
+
+`GET /admin/profile-verifications?status=PENDING_REVIEW|NEEDS_REUPLOAD|APPROVED|REJECTED|ALL&search=&limit=&offset=`
+now returns `{ rows, items, total, limit, offset, counts }`, including
+`queueStatus`, `riskAndCompleteness`, `extractedDocumentData`, `biometricCheck`,
+`fieldDiffs`, per-section statuses, and short-lived signed media URLs.
+`GET /admin/profile-verifications/summary` returns the badge counts;
+`GET /admin/profile-verifications/:id` and
+`GET /admin/profile-verifications/user/:userId` return the full packet with
+`auditTrail`. `GET /admin/users/:userId` includes `verificationPacket`.
 
 | Method | Path | Body |
 |--------|------|------|
-| `PATCH` | `/admin/profile-verifications/:id/bio-data` | `{ action: "APPROVED"\|"REJECTED", reason? }` |
-| `PATCH` | `/admin/profile-verifications/:id/face` | same |
+| `PATCH`/`POST` | `/admin/profile-verifications/:id/decision` | `{ section: "BIO_DATA"\|"FACE"\|"DOCUMENT"\|"ALL", action: "APPROVE"\|"REJECT"\|"REQUEST_REUPLOAD", reasonCode, note?, manualOverride? }` |
+| `PATCH` | `/admin/profile-verifications/:id/bio-data` | `{ action: "APPROVED"\|"REJECTED", reasonCode, note? }` |
+| `PATCH` | `/admin/profile-verifications/:id/face` | same (+ `manualOverride?`) |
 | `PATCH` | `/admin/profile-verifications/:id/documents` | same |
-| `POST` | `/admin/profile-verifications/:id/verify` | none — approves every section at once |
+| `POST` | `/admin/profile-verifications/:id/verify` | `{ note?, manualOverride? }` — Batch Approve All when checks pass |
+| `POST` | `/admin/profile-verifications/:id/batch-approve` | alias of `/verify` |
+| `GET` | `/admin/profile-verifications/:id/media/:side?token=` | signed short-lived media proxy (`selfie`, `front`, `back`) |
 
-Full verification also approves the linked `DatingApplication`. A section approval does the same once every verification step is complete; rejections do not downgrade an already-approved dating application. Run `npm run db:sync-dating-approvals` once to backfill older rows.
+Rejections require a structured `reasonCode` such as `BLURRY_ID`,
+`NAME_MISMATCH`, `EXPIRED_CARD`, or `SELFIE_MISMATCH`; unknown/missing codes
+return `400`. The full reason-code table, queue-state rules, risk strip, audit
+metadata, media token contract, and reviewer permission matrix are in
+[`admin-verification-workflow.md`](./admin-verification-workflow.md).
 
-Each returns `{ success, data: <updated ProfileVerification>, message }`. The
-update response is the raw Prisma row (snake_case fields), not the flattened shape
-— refetch the list after a mutation rather than merging locally.
+Every decision writes an `AdminActivityLog` (`PROFILE_VERIFICATION`) with
+reviewer, timestamp, previous/new status, reason code/note, and mirrors the
+`bioDataApprovedBy` / `faceApprovedBy` / `documentApprovedBy` columns.
+`isVerified` and `validationStep` stay synchronized. Batch approval requires all
+risk/completeness checks to pass (unless an explicit manual override is allowed)
+and approves the linked `DatingApplication`. Section approvals do the same once
+all three steps are complete; rejections do not downgrade an already-approved
+dating application. Run `npm run db:sync-dating-approvals` once to backfill older
+rows.
+
+Legacy section mutations return `{ success, data: <updated ProfileVerification>, message }`
+(raw Prisma row); the unified `/decision` endpoint returns the verification
+packet with `verification`.
 
 ---
 
