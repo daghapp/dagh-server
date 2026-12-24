@@ -109,11 +109,15 @@ Google sign-ups that have no phone hash.
 | `500`  | Unexpected server error                                 |
 
 > The **sync** response applies the **opposite-gender dating rule** (male viewers
-> see female contacts and female viewers see male contacts). The **matches list**
-> returns every matched active account by default so “From your contacts” /
-> “People You May Know” shows the same people counted in `contactsOnAppCount`.
-> Pass `?scope=dating` (or `?allGenders=false`) for the opposite-gender dating
-> list. General `/contacts/*` is also unfiltered. Dating-specific fields
+> see female contacts and female viewers see male contacts), but still reports
+> `contactsOnAppCount`, `filteredByGenderCount`, `emptyStateCode`, and a
+> display-ready `banner` so a gender-filtered result is never mistaken for
+> "no contacts on Diaspora Sync".
+>
+> The **matches list** applies the opposite-gender rule by default. Pass
+> `scope=people`, `scope=contacts`, `scope=all`, or `allGenders=true` for the
+> full contact book (including same-gender contacts and contacts whose gender is
+> unset). General `/contacts/*` is also unfiltered. Dating-specific fields
 > (`headline`, `photos`) are `null`/empty when the matched user has no dating
 > profile; check `hasDatingProfile`. Blocked contacts are excluded. Responses
 > also include `unmatchedCount` and a best-effort `invite` object (may be
@@ -124,10 +128,30 @@ Google sign-ups that have no phone hash.
 `GET /dating/contacts/matches`
 
 Returns the persisted matches (same `DatingContactMatch` shape as above) plus
-`matchedCount`, `contactsOnAppCount`, `totalContacts`, `unmatchedCount`, a
-display-ready `banner`, and `invite`. Every matched active account is returned
-by default (the contact book / “People You May Know” list). Add `?scope=dating`
-(or `?allGenders=false`) for the opposite-gender dating list.
+`matchedCount`, `contactsOnAppCount`, `filteredByGenderCount`, `emptyStateCode`,
+`totalContacts`, `unmatchedCount`, a display-ready `banner`, and `invite`.
+By default only opposite-gender matches are returned (the “From your contacts”
+dating list). Add `scope=people` (or `allGenders=true`) for the full contact
+book / “People You May Know” list.
+
+#### Rendering the "From Your Contacts" empty state
+
+**Never infer "none of your contacts are on Diaspora Sync" from
+`matchedCount === 0` alone.** Use `emptyStateCode` (or `contactsOnAppCount`)
+from `/dating/contacts/sync` or `/dating/contacts/matches`:
+
+| `emptyStateCode`                  | Meaning                                                                                          | What to render                                                                                                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONTACTS_FOUND`                  | At least one dating-eligible contact is in `matches`                                             | Show the horizontal "From your contacts" row and `banner`                                                                                                                                                              |
+| `ALL_CONTACTS_FILTERED_BY_GENDER` | `contactsOnAppCount > 0` but all of them are same-gender or unset, so the dating rule hides them | Show `banner` (e.g. "7 of your contacts are on Diaspora Sync but none match your dating preferences. Switch to People to see them.") plus a **See in People** button wired to `scope=people` / `/contacts/suggestions` |
+| `NO_CONTACTS_ON_APP`              | `contactsOnAppCount === 0`                                                                       | Show "No contacts found on Diaspora Sync yet. Invite them to join." with the `invite` link                                                                                                                             |
+
+`filteredByGenderCount` is the exact number of on-app contacts hidden by the
+dating gender rule (`contactsOnAppCount - matchedCount`). Same-gender contacts
+must not be rendered as tappable dating profiles: `GET /dating/profile/:userId`
+still returns `403 DATING_GENDER_MISMATCH` for them, and chat remains gated on
+a mutual dating match. They are viewable only in the People / general contacts
+surface.
 
 ```json
 {

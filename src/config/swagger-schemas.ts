@@ -80,6 +80,23 @@ export const DATING_CONTACT_SYNC_RESULT_SCHEMA = {
   type: "object",
   properties: {
     matchedCount: { type: "integer", example: 2 },
+    contactsOnAppCount: {
+      type: "integer",
+      example: 7,
+      description: "Synced contacts on the platform, regardless of the dating gender rule.",
+    },
+    filteredByGenderCount: {
+      type: "integer",
+      example: 5,
+      description:
+        "Contacts on the platform hidden from the dating list by the opposite-gender rule.",
+    },
+    emptyStateCode: {
+      type: "string",
+      enum: ["CONTACTS_FOUND", "ALL_CONTACTS_FILTERED_BY_GENDER", "NO_CONTACTS_ON_APP"],
+      description:
+        "Use this (not matchedCount === 0) to choose the From Your Contacts empty state.",
+    },
     unmatchedCount: { type: "integer", example: 141 },
     totalContacts: { type: "integer", example: 143 },
     matches: {

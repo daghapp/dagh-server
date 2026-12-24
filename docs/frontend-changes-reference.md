@@ -630,13 +630,25 @@ opt into the dating filter.
 | `scope=dating` or `allGenders=false` | Opposite-gender matches only.                                                  |
 | `scope=people` or `allGenders=true`  | Full contact book, including same-gender contacts and contacts with no gender. |
 
-The response shape is unchanged (`matches`, `matchedCount`,
-`contactsOnAppCount`, `totalContacts`, `unmatchedCount`, `banner`, and
-`invite` when available).
+The response now also includes `filteredByGenderCount` and `emptyStateCode`
+alongside (`matches`, `matchedCount`, `contactsOnAppCount`, `totalContacts`,
+`unmatchedCount`, `banner`, and `invite` when available). The same fields are
+returned by `POST /dating/contacts/sync`.
 
+- **`emptyStateCode` is the source of truth for the "From Your Contacts" empty
+  state** — never show "No contacts found on Diaspora Sync yet" just because
+  `matchedCount === 0`:
+  - `CONTACTS_FOUND`: render `matches` and `banner`.
+  - `ALL_CONTACTS_FILTERED_BY_GENDER`: contacts **are** on Diaspora Sync, but
+    they are the same gender as the viewer (or have no gender set), so the
+    dating rule hides them. Render `banner` plus a **See in People** action
+    calling `GET /dating/contacts/matches?scope=people` (or
+    `GET /contacts/suggestions`).
+  - `NO_CONTACTS_ON_APP`: render "No contacts found on Diaspora Sync yet.
+    Invite them to join." with `invite`.
 - `contactsOnAppCount` still counts **every** synced contact on the platform,
-  regardless of gender, so the UI can tell "nobody joined yet" apart from
-  "none match your dating preferences" (the `banner` explains the latter).
+  regardless of gender, and `filteredByGenderCount` is the number hidden by the
+  dating gender rule (`contactsOnAppCount - matchedCount` in the dating view).
 - Contacts whose gender is unset are hidden from the dating list but appear in
   the `people` view.
 - The community discovery endpoint
@@ -772,10 +784,10 @@ Auth: none.
 
 ### Two different dimensions
 
-| Field | Meaning | Values |
-| --- | --- | --- |
-| `type` | The transaction | `SALE`, `RENT`, `LEASE` |
-| `kind` | The asset | `LAND`, `RESIDENTIAL`, `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER` |
+| Field  | Meaning         | Values                                                                  |
+| ------ | --------------- | ----------------------------------------------------------------------- |
+| `type` | The transaction | `SALE`, `RENT`, `LEASE`                                                 |
+| `kind` | The asset       | `LAND`, `RESIDENTIAL`, `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER` |
 
 So a rental is `type=RENT` (or `LEASE`), a land parcel is `kind=LAND`, and land
 for rent is both. `kind` defaults to `OTHER` for older rows.

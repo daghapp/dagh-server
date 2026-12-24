@@ -24,8 +24,20 @@ export interface DatingContactMatch {
   hasDatingProfile: boolean;
 }
 
+/**
+ * Structured empty-state discriminator for the "From Your Contacts" surface.
+ * Frontends must never infer "no contacts on the app" from `matchedCount === 0`
+ * alone: the opposite-gender dating rule hides same-gender contacts even when
+ * they are already on Diaspora Sync.
+ */
+export type DatingContactEmptyStateCode =
+  "CONTACTS_FOUND" | "ALL_CONTACTS_FILTERED_BY_GENDER" | "NO_CONTACTS_ON_APP";
+
 export interface DatingContactSyncResult {
   matchedCount: number;
+  contactsOnAppCount: number;
+  filteredByGenderCount: number;
+  emptyStateCode: DatingContactEmptyStateCode;
   totalContacts: number;
   unmatchedCount: number;
   matches: DatingContactMatch[];
@@ -37,9 +49,20 @@ export interface DatingContactSummary {
   matches: DatingContactMatch[];
   matchedCount: number;
   contactsOnAppCount: number;
+  filteredByGenderCount: number;
+  emptyStateCode: DatingContactEmptyStateCode;
   totalContacts: number;
   unmatchedCount: number;
   banner: string;
+}
+
+export function resolveDatingContactEmptyState(params: {
+  matchedCount: number;
+  contactsOnAppCount: number;
+}): DatingContactEmptyStateCode {
+  if (params.matchedCount > 0) return "CONTACTS_FOUND";
+  if (params.contactsOnAppCount > 0) return "ALL_CONTACTS_FILTERED_BY_GENDER";
+  return "NO_CONTACTS_ON_APP";
 }
 
 const datingContactUserSelect = { ...contactUserSelect, gender: true } as const;
@@ -137,9 +160,10 @@ export async function syncDatingContacts(
   const compatibleUsers = users.filter((user) => compatibleIds.has(user.id));
   const publicMatches = compatibleUsers.map(toPublicMatch);
   const unmatchedCount = Math.max(totalContacts - publicMatches.length, 0);
+  const contactsOnAppCount = users.length;
   const banner = buildDatingContactBanner({
     matchedCount: publicMatches.length,
-    contactsOnAppCount: users.length,
+    contactsOnAppCount,
     firstName: publicMatches[0]?.fullName || "someone",
   });
 
@@ -152,6 +176,12 @@ export async function syncDatingContacts(
 
   return {
     matchedCount: publicMatches.length,
+    contactsOnAppCount,
+    filteredByGenderCount: contactsOnAppCount - publicMatches.length,
+    emptyStateCode: resolveDatingContactEmptyState({
+      matchedCount: publicMatches.length,
+      contactsOnAppCount,
+    }),
     totalContacts,
     unmatchedCount,
     matches: publicMatches,
@@ -289,6 +319,11 @@ export async function getDatingContactSummary(
     matches,
     matchedCount: matches.length,
     contactsOnAppCount,
+    filteredByGenderCount: includeAllGenders ? 0 : contactsOnAppCount - matches.length,
+    emptyStateCode: resolveDatingContactEmptyState({
+      matchedCount: matches.length,
+      contactsOnAppCount: includeAllGenders ? 0 : contactsOnAppCount,
+    }),
     totalContacts,
     unmatchedCount: Math.max(totalContacts - matches.length, 0),
     banner: buildDatingContactBanner({

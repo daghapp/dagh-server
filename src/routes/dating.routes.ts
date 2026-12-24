@@ -669,11 +669,15 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *     summary: List contacts who are on the platform
  *     description: |
  *       Returns matched active accounts, applying the opposite-gender dating
- *       rule by default, so “People You May Know” only shows people the viewer
- *       can actually date. Pass `scope=people` (or `allGenders=true`) for the
- *       full contact book, including same-gender contacts and contacts whose
- *       gender is not set. Dating fields are null when the user has no dating
- *       profile.
+ *       rule by default, so “From Your Contacts” only shows people the viewer
+ *       can actually date. When contacts exist but are excluded by gender,
+ *       `matchedCount` is 0 while `contactsOnAppCount` > 0,
+ *       `filteredByGenderCount` > 0, `emptyStateCode` is
+ *       `ALL_CONTACTS_FILTERED_BY_GENDER`, and `banner` explains why — do not
+ *       render the "no contacts on Diaspora Sync" empty state in that case.
+ *       Pass `scope=people` (or `allGenders=true`) for the full contact book,
+ *       including same-gender contacts and contacts whose gender is not set.
+ *       Dating fields are null when the user has no dating profile.
  *     tags: [Dating]
  *     security:
  *       - bearerAuth: []
@@ -707,6 +711,13 @@ router.post("/contacts/sync", validate(datingContactSyncSchema), syncContactsFor
  *                     contactsOnAppCount:
  *                       type: integer
  *                       description: Synced contacts on the platform, regardless of gender.
+ *                     filteredByGenderCount:
+ *                       type: integer
+ *                       description: Contacts hidden by the opposite-gender dating rule.
+ *                     emptyStateCode:
+ *                       type: string
+ *                       enum: [CONTACTS_FOUND, ALL_CONTACTS_FILTERED_BY_GENDER, NO_CONTACTS_ON_APP]
+ *                       description: Use this to select the From Your Contacts empty state.
  *                     totalContacts:
  *                       type: integer
  *                     unmatchedCount:

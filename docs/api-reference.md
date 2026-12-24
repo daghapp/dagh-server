@@ -1506,16 +1506,19 @@ has never been granted and `consent` is not `true`.
 ### GET /dating/contacts/matches
 
 Refreshes matches from the stored phone lookup hashes, then returns persisted
-contact matches (`matchedCount`, `contactsOnAppCount`, `totalContacts`,
-`unmatchedCount`, `banner`, `matches[]`, `invite`). Every matched active account
-is returned by default, including contacts without a dating profile, contacts
-whose gender is not set, and contacts of the same gender as the caller, so the
-“From your contacts” / “People You May Know” list matches the
-`contactsOnAppCount` total. Blocks are excluded and dating-specific fields may
-be empty. Pass `?scope=dating` (or `?allGenders=false`) for the
-opposite-gender dating list; when that filter hides matches, `banner` reports
-the `contactsOnAppCount` instead of saying nobody joined. Invite generation is
-best-effort, so `invite` may be `null` without failing the request.
+contact matches (`matchedCount`, `contactsOnAppCount`, `filteredByGenderCount`,
+`emptyStateCode`, `totalContacts`, `unmatchedCount`, `banner`, `matches[]`,
+`invite`). By default the opposite-gender dating rule is applied, so the
+“From your contacts” dating list never shows profiles the viewer cannot date.
+When contacts are on the platform but excluded by gender, `matchedCount` is 0
+while `contactsOnAppCount` > 0, `filteredByGenderCount` > 0,
+`emptyStateCode` is `ALL_CONTACTS_FILTERED_BY_GENDER`, and `banner` says so —
+do not render “No contacts found on Diaspora Sync yet” in that case; offer a
+**See in People** action instead. Pass `scope=people` (or `allGenders=true`)
+for the full contact book (including same-gender contacts and contacts whose
+gender is unset, matching `GET /contacts/suggestions`). Blocks are excluded and
+dating-specific fields may be empty. Invite generation is best-effort, so
+`invite` may be `null` without failing the request.
 
 ### GET /dating/contacts/status
 
@@ -1572,9 +1575,11 @@ can show the name and compute age from `dateOfBirth`.
 > suggestions, tour dating selections, and proximity alerts. It overrides any
 > `genderPreference` saved via `PUT /dating/preferences`. Contact discovery is
 > exempt for the contact-book surface: general `/contacts/*` and
-> `GET /dating/contacts/matches` (unless `?scope=dating` / `?allGenders=false`)
-> list every matched contact so “People You May Know” matches
-> `contactsOnAppCount`. `OTHER`, `NON_BINARY`, `PREFER_NOT_TO_SAY`, `null`, and
+> `GET /dating/contacts/matches?scope=people` (or `allGenders=true`) list every
+> matched contact so “People You May Know” matches `contactsOnAppCount`. The
+> default `/dating/contacts/matches` stays opposite-gender and reports
+> `emptyStateCode: "ALL_CONTACTS_FILTERED_BY_GENDER"` when only same-gender
+> contacts are on the app. `OTHER`, `NON_BINARY`, `PREFER_NOT_TO_SAY`, `null`, and
 > unknown genders get an empty dating queue. Incompatible swipe targets return
 > `403`; protected profile and like/match views are hidden.
 

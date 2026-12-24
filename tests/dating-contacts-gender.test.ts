@@ -215,6 +215,8 @@ describe("dating contacts enforce the opposite-gender rule", () => {
     expect(summary.matches).toEqual([]);
     expect(summary.matchedCount).toBe(0);
     expect(summary.contactsOnAppCount).toBe(3);
+    expect(summary.filteredByGenderCount).toBe(3);
+    expect(summary.emptyStateCode).toBe("ALL_CONTACTS_FILTERED_BY_GENDER");
     expect(summary.banner).toBe(
       "3 of your contacts are on Diaspora Sync but none match your dating preferences. Switch to People to see them.",
     );
@@ -236,6 +238,8 @@ describe("dating contacts enforce the opposite-gender rule", () => {
       "unknown-1",
     ]);
     expect(summary.contactsOnAppCount).toBe(3);
+    expect(summary.filteredByGenderCount).toBe(0);
+    expect(summary.emptyStateCode).toBe("CONTACTS_FOUND");
     expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
   });
 
@@ -245,6 +249,7 @@ describe("dating contacts enforce the opposite-gender rule", () => {
     const summary = await getDatingContactSummary("caller");
 
     expect(summary.contactsOnAppCount).toBe(0);
+    expect(summary.emptyStateCode).toBe("NO_CONTACTS_ON_APP");
     expect(summary.banner).toBe("No contacts found on Diaspora Sync yet. Invite them to join.");
   });
 
@@ -259,6 +264,9 @@ describe("dating contacts enforce the opposite-gender rule", () => {
     const result = await syncDatingContacts("caller", ["0244000000"], true);
 
     expect(result.matchedCount).toBe(0);
+    expect(result.contactsOnAppCount).toBe(1);
+    expect(result.filteredByGenderCount).toBe(1);
+    expect(result.emptyStateCode).toBe("ALL_CONTACTS_FILTERED_BY_GENDER");
     expect(result.banner).toBe(
       "1 of your contacts is on Diaspora Sync but isn't in your dating preferences. Switch to People to see them.",
     );
