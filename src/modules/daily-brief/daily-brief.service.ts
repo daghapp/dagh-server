@@ -2,13 +2,18 @@ import { prisma } from "../../config/index.js";
 import axios from "axios";
 import { enqueueAnnouncement } from "../../services/announcement.service.js";
 import { buildAnnouncementPayload, type PushPayload } from "../../helpers/pushPayload.js";
+import { getSettingTab } from "../../helpers/settings.js";
 import {
   buildCuratedBriefItems,
+  curatedItemsFromBrief,
+  generalBriefCandidates,
+  isCuratedBriefItem,
   themeForDay,
   type BriefTheme,
   type CuratedBriefItem,
 } from "./curated-content.js";
 import {
+  BRIEF_TOPICS,
   isBriefTopic,
   rankItems,
   reasonForItem,
@@ -24,6 +29,10 @@ import {
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_BRIEF_ROUTE = "/briefs/latest";
+const DEFAULT_BRIEF_TIMEZONE = "Africa/Accra";
+const DAILY_BRIEF_COLLAPSE_KEY = "daily-brief";
+const DAILY_BRIEF_TTL_SECONDS = 7 * 24 * 60 * 60;
+const EMPTY_BRIEF_BODY = "No updates match your brief preferences today.";
 
 function themeTitle(date: Date, theme: BriefTheme) {
   return `${theme.label} — Daily Brief ${date.toISOString().slice(0, 10)}`;
@@ -207,7 +216,12 @@ export async function generateSummary(
   curated = false,
   date = new Date(),
   curatedItems: CuratedBriefItem[] = [],
-): Promise<{ title: string; summary: string; items: CuratedBriefItem[] }> {
+): Promise<{
+  title: string;
+  summary: string;
+  items: CuratedBriefItem[];
+  pool: CuratedBriefItem[];
+}> {
   const theme = themeForDay(date);
 
   if (curated || sources.length === 0) {
@@ -216,12 +230,19 @@ export async function generateSummary(
       title: themeTitle(date, theme),
       summary: renderCuratedSummary(theme, items),
       items,
+      pool: [...items, ...generalBriefCandidates(date)],
     };
   }
 
-  const items = rankSources(sources).slice(0, 5).map(toActivityItem);
+  const ranked = rankSources(sources).map(toActivityItem);
+  const items = ranked.slice(0, 5);
   const summary = await renderActivitySummary(items);
-  return { title: themeTitle(date, theme), summary, items };
+  return {
+    title: themeTitle(date, theme),
+    summary,
+    items,
+    pool: [...ranked, ...generalBriefCandidates(date)],
+  };
 }
 
 function itemTopic(item: CuratedBriefItem): BriefTopic {
@@ -397,43 +418,352 @@ async function loadBriefProfile(
   };
 }
 
-/**
- * The next occurrence of a preferred local delivery time. Africa/Accra is
- * UTC+0 all year (no DST), so the "HH:mm" preference maps directly onto UTC.
- * Returns undefined when no valid time is set or it has already passed today,
- * which means "send with the 06:00 batch".
- */
-function deliveryDateFor(time: string | null): Date | undefined {
-  const match = time?.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-  if (!match) return undefined;
-  const target = new Date();
-  target.setUTCHours(Number(match[1]), Number(match[2]), 0, 0);
-  return target.getTime() > Date.now() ? target : undefined;
+type ZonedParts = {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+};
+
+function zonedParts(date: Date, timeZone: string): ZonedParts {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const parts = formatter.formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? 0);
+  return {
+    year: value("year"),
+    month: value("month"),
+    day: value("day"),
+    hour: value("hour"),
+    minute: value("minute"),
+    second: value("second"),
+  };
+}
+
+function timeZoneOffsetMs(date: Date, timeZone: string): number {
+  const parts = zonedParts(date, timeZone);
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
+  const truncated = Math.floor(date.getTime() / 1000) * 1000;
+  return asUtc - truncated;
+}
+
+function zonedTimeToUtc(
+  parts: Pick<ZonedParts, "year" | "month" | "day" | "hour" | "minute">,
+  timeZone: string,
+): Date {
+  const localAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+  const offset = timeZoneOffsetMs(new Date(localAsUtc), timeZone);
+  let target = localAsUtc - offset;
+  const secondOffset = timeZoneOffsetMs(new Date(target), timeZone);
+  if (secondOffset !== offset) target = localAsUtc - secondOffset;
+  return new Date(target);
 }
 
 /**
- * Build one member's Daily Brief push payload: re-rank the shared items by
- * their explicit topics and implicit/behavioural signals, keep the top few,
- * and explain the leading picks.
+ * The next occurrence of a preferred delivery time in the global platform
+ * timezone. Returns undefined when no valid time is set or it has already
+ * passed today, which means "send with the 06:00 batch".
+ */
+export function deliveryDateFor(
+  time: string | null,
+  timeZone = DEFAULT_BRIEF_TIMEZONE,
+  now = new Date(),
+): Date | undefined {
+  const match = time?.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (!match) return undefined;
+
+  let tz = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+  } catch {
+    tz = DEFAULT_BRIEF_TIMEZONE;
+  }
+
+  const today = zonedParts(now, tz);
+  const target = zonedTimeToUtc(
+    {
+      year: today.year,
+      month: today.month,
+      day: today.day,
+      hour: Number(match[1]),
+      minute: Number(match[2]),
+    },
+    tz,
+  );
+  return target.getTime() > now.getTime() ? target : undefined;
+}
+
+async function getBriefTimezone(): Promise<string> {
+  try {
+    const general = await getSettingTab<{ timezone?: string }>("general");
+    const timezone = general.timezone;
+    if (typeof timezone === "string" && timezone.trim()) {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+      return timezone;
+    }
+  } catch {
+    // Fall through to the platform default below.
+  }
+  return DEFAULT_BRIEF_TIMEZONE;
+}
+
+export function hasPersonalizationSignals(signals: BriefSignals): boolean {
+  return (
+    signals.topics.length > 0 ||
+    signals.mutedTopics.length > 0 ||
+    signals.interests.length > 0 ||
+    Boolean(signals.locationName) ||
+    signals.relocationInterest ||
+    signals.casualDatingInterest ||
+    signals.companionInterest ||
+    Object.values(signals.behavior).some((value) => (value ?? 0) !== 0)
+  );
+}
+
+function candidatePoolForBrief(
+  brief: { date?: unknown; candidates?: unknown },
+  baseItems: CuratedBriefItem[],
+): CuratedBriefItem[] {
+  const stored = Array.isArray(brief.candidates) ? brief.candidates.filter(isCuratedBriefItem) : [];
+  const candidateDate = brief.date instanceof Date ? brief.date : new Date();
+  const combined = [...baseItems, ...stored, ...generalBriefCandidates(candidateDate)];
+  const seen = new Set<string>();
+  const pool: CuratedBriefItem[] = [];
+  for (const item of combined) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    pool.push(item);
+  }
+  return pool;
+}
+
+function assemblePersonalizedItems(
+  pool: CuratedBriefItem[],
+  signals: BriefSignals,
+  limit?: number,
+): PersonalizedBriefItem[] {
+  const entries = pool.map((item) => ({ item, topic: itemTopic(item) }));
+  return rankItems(entries, signals, limit).map(({ item }) => ({
+    ...item,
+    reason: reasonForItem(itemTopic(item), signals) ?? undefined,
+  }));
+}
+
+function personalizedSummary(items: PersonalizedBriefItem[]): string {
+  if (items.length === 0) return EMPTY_BRIEF_BODY;
+  const lines = items.map((item) =>
+    item.reason ? `- ${item.title} (${item.reason})` : `- ${item.title}`,
+  );
+  return `Your Daily Brief:\n${lines.join("\n")}`;
+}
+
+type BriefAnnouncementSource = {
+  id: string;
+  date?: unknown;
+  title: string;
+  summary: string;
+  sourceIds?: string[];
+  items?: unknown;
+  candidates?: unknown;
+  updatedAt?: Date;
+};
+
+type UserBriefSnapshot = {
+  id: string;
+  userId: string;
+  briefId: string;
+  date: Date;
+  title: string;
+  summary: string;
+  items: unknown;
+  generatedAt: Date;
+  seenAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type DailyBriefRecord = NonNullable<Awaited<ReturnType<typeof prisma.dailyBrief.findFirst>>>;
+
+async function buildAndSaveUserBrief(
+  userId: string,
+  brief: BriefAnnouncementSource,
+  baseItems: CuratedBriefItem[],
+  profileOverride?: BriefProfile,
+): Promise<{ snapshot: UserBriefSnapshot; profile: BriefProfile }> {
+  const pool = candidatePoolForBrief(brief, baseItems);
+  const profile = profileOverride ?? (await loadBriefProfile(userId, new Set(pool.map(itemTopic))));
+  const limit = Math.max(baseItems.length, 3);
+  const items = assemblePersonalizedItems(pool, profile.signals, limit);
+  const summary = personalizedSummary(items);
+  const parsedDate = brief.date instanceof Date ? brief.date : new Date(String(brief.date ?? ""));
+  const date = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+
+  const snapshot = await prisma.userDailyBrief.upsert({
+    where: { userId_briefId: { userId, briefId: brief.id } },
+    update: {
+      date,
+      title: brief.title,
+      summary,
+      items,
+      generatedAt: new Date(),
+    },
+    create: {
+      userId,
+      briefId: brief.id,
+      date,
+      title: brief.title,
+      summary,
+      items,
+    },
+  });
+  return { snapshot: snapshot as UserBriefSnapshot, profile };
+}
+
+/**
+ * Return one member's materialized copy of a brief, building it lazily when it
+ * does not exist yet or the underlying brief changed since it was generated.
+ */
+export async function getOrCreateUserBrief(
+  userId: string,
+  brief: BriefAnnouncementSource,
+  baseItemsOverride?: CuratedBriefItem[],
+): Promise<UserBriefSnapshot> {
+  const existing = await prisma.userDailyBrief.findUnique({
+    where: { userId_briefId: { userId, briefId: brief.id } },
+  });
+  if (
+    existing &&
+    (!brief.updatedAt || existing.generatedAt.getTime() >= brief.updatedAt.getTime())
+  ) {
+    return existing as UserBriefSnapshot;
+  }
+
+  const baseItems =
+    baseItemsOverride ?? curatedItemsFromBrief(brief.sourceIds ?? [], brief.summary, brief.items);
+  const { snapshot } = await buildAndSaveUserBrief(userId, brief, baseItems);
+  return snapshot;
+}
+
+/**
+ * Materialize and return every published brief the member has not marked seen
+ * since their account was created, newest first. This is the offline catch-up
+ * path: it works regardless of how long the device was off or whether pushes
+ * expired.
+ */
+export async function getPendingBrief(userId: string): Promise<{
+  briefs: Array<{ brief: DailyBriefRecord; snapshot: UserBriefSnapshot }>;
+  unseenCount: number;
+  lastSeenAt: Date | null;
+} | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { createdAt: true },
+  });
+  if (!user) return null;
+
+  const accountDay = new Date(user.createdAt);
+  accountDay.setUTCHours(0, 0, 0, 0);
+
+  const published = await prisma.dailyBrief.findMany({
+    where: { status: "PUBLISHED", date: { gte: accountDay } },
+    orderBy: { date: "desc" },
+  });
+
+  const existing = await prisma.userDailyBrief.findMany({
+    where: { userId, briefId: { in: published.map((brief) => brief.id) } },
+  });
+  const existingByBrief = new Map(
+    existing.map((snapshot) => [snapshot.briefId, snapshot as UserBriefSnapshot]),
+  );
+
+  const stale = published.filter((brief) => {
+    const snapshot = existingByBrief.get(brief.id);
+    return (
+      !snapshot || (brief.updatedAt && snapshot.generatedAt.getTime() < brief.updatedAt.getTime())
+    );
+  });
+  const sharedProfile = stale.length
+    ? await loadBriefProfile(userId, new Set<BriefTopic>(BRIEF_TOPICS))
+    : undefined;
+
+  const pending: Array<{ brief: DailyBriefRecord; snapshot: UserBriefSnapshot }> = [];
+  for (const brief of published) {
+    let snapshot = existingByBrief.get(brief.id);
+    if (!snapshot || stale.includes(brief)) {
+      const baseItems = curatedItemsFromBrief(brief.sourceIds, brief.summary, brief.items);
+      snapshot = (await buildAndSaveUserBrief(userId, brief, baseItems, sharedProfile)).snapshot;
+    }
+    if (!snapshot.seenAt) {
+      pending.push({ brief, snapshot });
+    }
+  }
+
+  const lastSeen = await prisma.userDailyBrief.findFirst({
+    where: { userId, seenAt: { not: null } },
+    orderBy: { date: "desc" },
+    select: { seenAt: true },
+  });
+
+  return {
+    briefs: pending,
+    unseenCount: pending.length,
+    lastSeenAt: lastSeen?.seenAt ?? null,
+  };
+}
+
+/** Idempotently mark one member's brief snapshot as seen. */
+export async function markUserBriefSeen(
+  userId: string,
+  briefId: string,
+): Promise<UserBriefSnapshot | null> {
+  const brief = await prisma.dailyBrief.findUnique({ where: { id: briefId } });
+  if (!brief) return null;
+  const snapshot = await getOrCreateUserBrief(userId, brief);
+  if (snapshot.seenAt) return snapshot;
+  const updated = await prisma.userDailyBrief.update({
+    where: { id: snapshot.id },
+    data: { seenAt: new Date() },
+  });
+  return updated as UserBriefSnapshot;
+}
+
+/**
+ * Build one member's Daily Brief push payload from their already-assembled
+ * snapshot items: keep the top few, explain the leading picks, and defer to the
+ * member's preferred delivery time.
  */
 function buildPersonalizedPayload(
   announcement: { id: string; category: string; route: string | null },
-  items: CuratedBriefItem[],
-  fallbackBody: string,
+  items: PersonalizedBriefItem[],
   profile: BriefProfile,
+  timeZone: string,
 ): { payload: PushPayload; availableAt?: Date } {
   const { signals, maxPushItems, deliveryTime } = profile;
-  const ranked = rankItems(
-    items.map((item) => ({ item, topic: itemTopic(item) })),
-    signals,
-    Math.min(Math.max(maxPushItems, 1), 5),
-  ).map((entry) => entry.item);
+  const ranked = items.slice(0, Math.min(Math.max(maxPushItems, 1), 5));
 
   const lines = ranked.map((item) => {
-    const reason = reasonForItem(itemTopic(item), signals);
+    const reason = item.reason ?? reasonForItem(itemTopic(item), signals) ?? undefined;
     return reason ? `- ${item.title} (${reason})` : `- ${item.title}`;
   });
-  const body = lines.length > 0 ? `Today's highlights:\n${lines.join("\n")}` : fallbackBody;
+  const body = lines.length > 0 ? `Today's highlights:\n${lines.join("\n")}` : EMPTY_BRIEF_BODY;
 
   return {
     payload: buildAnnouncementPayload({
@@ -442,16 +772,18 @@ function buildPersonalizedPayload(
       body,
       category: announcement.category,
       route: announcement.route,
+      collapseKey: DAILY_BRIEF_COLLAPSE_KEY,
+      ttlSeconds: DAILY_BRIEF_TTL_SECONDS,
     }),
-    availableAt: deliveryDateFor(deliveryTime),
+    availableAt: deliveryDateFor(deliveryTime, timeZone),
   };
 }
 
-async function announceBrief(title: string, summary: string, items: CuratedBriefItem[] = []) {
+async function announceBrief(brief: BriefAnnouncementSource, items: CuratedBriefItem[] = []) {
   const ann = await prisma.announcement.create({
     data: {
-      title,
-      body: summary,
+      title: brief.title,
+      body: brief.summary,
       category: "DAILY_BRIEF",
       audience: "ACTIVE",
       status: "DRAFT",
@@ -467,12 +799,15 @@ async function announceBrief(title: string, summary: string, items: CuratedBrief
     return;
   }
 
-  const itemTopics = new Set(items.map(itemTopic));
+  const timeZone = await getBriefTimezone();
 
   await enqueueAnnouncement(ann.id, async (userId) => {
     try {
-      const profile = await loadBriefProfile(userId, itemTopics);
-      return buildPersonalizedPayload(ann, items, summary, profile);
+      const { snapshot, profile } = await buildAndSaveUserBrief(userId, brief, items);
+      const snapshotItems = Array.isArray(snapshot.items)
+        ? (snapshot.items as PersonalizedBriefItem[])
+        : [];
+      return buildPersonalizedPayload(ann, snapshotItems, profile, timeZone);
     } catch (error) {
       console.error(`[daily-brief] personalization failed for ${userId}:`, error);
       return null;
@@ -497,6 +832,7 @@ export async function runDailyBrief(date?: Date) {
   const title = generated.title;
   let summary = generated.summary;
   let items = generated.items;
+  let pool = generated.pool;
 
   // Anonymized property-market aggregates (GELIS/legal turnaround and rental
   // price bands) are folded into every EOD brief when there is published data.
@@ -506,6 +842,7 @@ export async function runDailyBrief(date?: Date) {
     const intelligenceItem = buildIntelligenceBriefItem(intelligenceFeed, d);
     if (intelligenceItem) {
       items = [...items, intelligenceItem];
+      pool = [...pool, intelligenceItem];
       sourceIds.push(intelligenceItem.id);
       summary = `${summary}\n- ${intelligenceItem.title}: ${intelligenceItem.body}`;
     }
@@ -520,6 +857,7 @@ export async function runDailyBrief(date?: Date) {
       summary,
       sourceIds,
       items,
+      candidates: pool,
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
@@ -529,12 +867,13 @@ export async function runDailyBrief(date?: Date) {
       summary,
       sourceIds,
       items,
+      candidates: pool,
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
   });
   try {
-    await announceBrief(title, summary, items);
+    await announceBrief(brief, items);
   } catch {
     return brief;
   }
@@ -548,7 +887,7 @@ export async function publishBrief(id: string) {
   });
   try {
     const items = Array.isArray(brief.items) ? (brief.items as CuratedBriefItem[]) : [];
-    await announceBrief(brief.title, brief.summary, items);
+    await announceBrief(brief, items);
   } catch {
     return brief;
   }
@@ -585,22 +924,8 @@ export async function personalizeBriefItems(
   if (items.length === 0) return { items, personalized: false };
 
   const profile = await loadBriefProfile(userId, new Set(items.map(itemTopic)));
-  const ranked = rankItems(
-    items.map((item) => ({ item, topic: itemTopic(item) })),
-    profile.signals,
-  ).map(({ item }) => ({
-    ...item,
-    reason: reasonForItem(itemTopic(item), profile.signals) ?? undefined,
-  }));
-
-  const { signals } = profile;
-  const personalized =
-    signals.topics.length > 0 ||
-    signals.mutedTopics.length > 0 ||
-    signals.interests.length > 0 ||
-    Object.values(signals.behavior).some((value) => (value ?? 0) !== 0);
-
-  return { items: ranked, personalized };
+  const ranked = assemblePersonalizedItems(items, profile.signals);
+  return { items: ranked, personalized: hasPersonalizationSignals(profile.signals) };
 }
 
 export const BRIEF_INTERACTION_ACTIONS = ["VIEW", "OPEN", "SAVE", "DISMISS"] as const;
@@ -632,12 +957,18 @@ export async function recordBriefInteraction(
 } | null> {
   const brief = await prisma.dailyBrief.findUnique({
     where: { id: briefId },
-    select: { items: true },
+    select: { items: true, candidates: true },
   });
   if (!brief) return null;
 
-  const items = Array.isArray(brief.items) ? (brief.items as CuratedBriefItem[]) : [];
-  const item = items.find((entry) => entry.id === itemId);
+  const items = [
+    ...(Array.isArray(brief.items) ? (brief.items as CuratedBriefItem[]) : []),
+    ...(Array.isArray(brief.candidates) ? (brief.candidates as CuratedBriefItem[]) : []),
+    ...generalBriefCandidates(new Date()),
+  ];
+  const item = items.find(
+    (entry) => entry && typeof entry === "object" && (entry as { id?: unknown }).id === itemId,
+  );
   if (!item) return null;
 
   const topic = item.topic && isBriefTopic(item.topic) ? item.topic : null;

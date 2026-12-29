@@ -307,6 +307,10 @@ export function buildAnnouncementPayload(input: {
   body: string;
   category: string;
   route?: string | null;
+  /** Providers collapse queued notifications sharing a key into the newest. */
+  collapseKey?: string;
+  /** Provider retention for undelivered notifications, in seconds. */
+  ttlSeconds?: number;
 }): PushPayload {
   return sanitizePushData({
     type: "ANNOUNCEMENT",
@@ -315,6 +319,8 @@ export function buildAnnouncementPayload(input: {
     body: input.body,
     category: input.category,
     route: input.route ?? "",
+    ...(input.collapseKey ? { collapseKey: input.collapseKey } : {}),
+    ...(input.ttlSeconds !== undefined ? { ttlSeconds: String(input.ttlSeconds) } : {}),
     schemaVersion: "1",
   });
 }
@@ -380,7 +386,8 @@ export function buildExpoMessage(
     sound: isCall ? "call_ringtone.wav" : "default",
     priority: "high",
     channelId: isCall ? "calls" : "messages",
-    ttl: ttlSeconds,
+    ...(ttlSeconds !== undefined ? { ttl: ttlSeconds } : {}),
+    ...(payload.collapseKey ? { collapseId: payload.collapseKey } : {}),
     data: payload,
   };
 }
@@ -413,7 +420,7 @@ export function buildFcmMessage(
     notification?: { channelId: string; sound?: string; tag?: string };
   };
   apns: {
-    headers: { "apns-priority": string };
+    headers: { "apns-priority": string; "apns-collapse-id"?: string };
     payload: { aps: { "content-available": number; alert?: { title: string; body: string } } };
   };
 } {
@@ -458,16 +465,24 @@ export function buildFcmMessage(
     data: payload,
   };
 
+  const collapseKey = payload.collapseKey;
   return {
     token,
     ...visible,
     android: {
       priority: "high",
       ...ttl,
-      notification: { channelId: "messages", sound: "default" },
+      notification: {
+        channelId: "messages",
+        sound: "default",
+        ...(collapseKey ? { tag: collapseKey } : {}),
+      },
     },
     apns: {
-      headers: { "apns-priority": "10" },
+      headers: {
+        "apns-priority": "10",
+        ...(collapseKey ? { "apns-collapse-id": collapseKey } : {}),
+      },
       payload: {
         aps: {
           "content-available": 1,

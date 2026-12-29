@@ -26,8 +26,12 @@ Only the visible copy differs for briefs:
   reason such as `(Because you follow Travel)`.
 - Members who set `mutedTopics` never see those topics; `maxPushItems` caps the
   list at 1–5.
-- Members who set `deliveryTime` get the push deferred to that local time
-  instead of the 06:00 batch.
+- Members who set `deliveryTime` get the push deferred to that local time in the
+  global platform timezone (`general.timezone`, default `Africa/Accra`) instead
+  of the 06:00 batch.
+- Daily Brief pushes carry a 7-day TTL and the `daily-brief` collapse key
+  (`collapseId` on Expo, Android notification `tag` and APNs `apns-collapse-id`)
+  so queued notifications collapse to the latest brief.
 
 If your notification UI parses the old title/summary text, stop doing that and
 read the payload fields directly.
@@ -58,7 +62,8 @@ Response (200):
 - `topics` is `[]` when the member has made no explicit choice.
 - `mutedTopics` excludes those topics entirely.
 - `maxPushItems` is how many items the push lists (1–5).
-- `deliveryTime` is `"HH:mm"` in Africa/Accra, or `null` for the 06:00 batch.
+- `deliveryTime` is `"HH:mm"` in the global platform timezone (default
+  `Africa/Accra`), or `null` for the 06:00 batch.
 
 #### `PATCH /devices/brief/preferences`
 
@@ -97,10 +102,14 @@ Errors:
 
 `GET /briefs/latest`, `/briefs/:date`, and `/briefs` remain **public**. Without
 a token the response is exactly the shared brief. When a valid bearer token is
-sent, the same endpoints re-rank `items` for that member and add:
+sent, the same endpoints return that member's materialized snapshot (built
+lazily if needed) and add:
 
-- `personalized: true` on the brief (omitted or `false` when no signals applied),
-- an optional `reason` on each item, e.g. `"Based on your Travel activity"`.
+- `personalized: true` on the brief,
+- `summary` derived from the member's selected items,
+- `items` selected from the candidate pool with muted topics excluded,
+- an optional `reason` on each item, e.g. `"Based on your Travel activity"`,
+- `seen`, `seenAt`, and `generatedAt` for catch-up state.
 
 Each item may include an optional `topic` field:
 
@@ -118,6 +127,63 @@ Each item may include an optional `topic` field:
 `topic` and `reason` are optional. Treat a missing value as unknown and ignore
 it if you don't need it. An invalid or expired token is treated as anonymous
 rather than returning `401`.
+
+### Offline catch-up (new)
+
+Pushes are best-effort, so the backend stores one snapshot per member per brief
+and exposes a durable inbox:
+
+#### `GET /briefs/pending`
+
+Bearer auth. Returns **every** published brief the member has not marked seen
+yet, newest first, including briefs from arbitrarily long offline periods. The
+backend materializes any missing snapshots on this call.
+
+```json
+{
+  "success": true,
+  "data": {
+    "briefs": [
+      {
+        "id": "brief-1",
+        "date": "2026-12-29T00:00:00.000Z",
+        "title": "Reset Sunday — Daily Brief 2026-12-29",
+        "summary": "Your Daily Brief:\n- ...",
+        "items": [
+          {
+            "id": "post-123",
+            "title": "...",
+            "body": "...",
+            "route": "/content/posts/post-123",
+            "topic": "COMMUNITY",
+            "reason": "Because you follow Community"
+          }
+        ],
+        "personalized": true,
+        "seen": false,
+        "seenAt": null,
+        "generatedAt": "2026-12-29T06:00:01.000Z",
+        "shareUrl": "https://api.diasporansync.com/share/brief/2026-12-29",
+        "shareDeepLink": "diasporansync://share/brief/2026-12-29"
+      }
+    ],
+    "unseenCount": 1,
+    "lastSeenAt": null
+  }
+}
+```
+
+Call this on app launch, foreground, and network reconnect. Cache the previous
+response locally so the last brief still renders while offline.
+
+#### `POST /briefs/:id/seen`
+
+Bearer auth. `:id` is the brief `id` (not the date). Idempotent; returns
+`{ "briefId": "...", "seenAt": "..." }`. Call it after the member views each
+pending brief (or mark each one as it is displayed).
+
+Empty result when everything is caught up: `200` with
+`{ "briefs": [], "unseenCount": 0, "lastSeenAt": "..." }`.
 
 ### Recording engagement (optional)
 
@@ -148,6 +214,9 @@ Bearer auth. `:id` is the brief `id` from the brief response.
 - A "clear" action that sends `topics: []`.
 - Call the interaction endpoint when an item is tapped (`OPEN`), bookmarked
   (`SAVE`), or swiped away (`DISMISS`).
+- Cache the latest brief locally, call `GET /briefs/pending` on launch,
+  foreground and reconnect, and `POST /briefs/:id/seen` after showing each
+  returned brief.
 
 ---
 

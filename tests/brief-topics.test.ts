@@ -97,12 +97,12 @@ describe("rankBySignals", () => {
     expect(ranked.map((item) => item.id)).not.toContain("t");
   });
 
-  it("keeps muted items rather than returning nothing when every item is muted", () => {
+  it("never backfills muted topics, even when every item is muted", () => {
     const ranked = rankBySignals(
       ITEMS,
       signals({ mutedTopics: ["TRAVEL", "DATING", "COMMUNITY", "PROPERTY", "EVENTS"] }),
     );
-    expect(ranked).toHaveLength(ITEMS.length);
+    expect(ranked).toEqual([]);
   });
 });
 

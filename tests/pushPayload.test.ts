@@ -4,6 +4,7 @@ import {
   buildIncomingCallPayload,
   buildCallStatePayload,
   buildNewMessagePayload,
+  buildAnnouncementPayload,
   buildExpoMessage,
   buildFcmMessage,
   buildVoipMessage,
@@ -638,5 +639,35 @@ describe("buildFcmMessage for messages", () => {
     expect(msg.notification).toBeUndefined();
     expect(msg.android.notification).toBeUndefined();
     expect(msg.android.ttl).toBe(60_000);
+  });
+});
+
+describe("daily brief push collapse and TTL", () => {
+  const payload = buildAnnouncementPayload({
+    id: "ann-brief",
+    title: "Your Daily Brief",
+    body: "Today's highlights",
+    category: "DAILY_BRIEF",
+    route: "/briefs/latest",
+    collapseKey: "daily-brief",
+    ttlSeconds: 604800,
+  });
+
+  it("carries the collapse key and TTL in the payload", () => {
+    expect(payload.collapseKey).toBe("daily-brief");
+    expect(payload.ttlSeconds).toBe("604800");
+  });
+
+  it("collapses Expo notifications to the latest brief", () => {
+    const msg = buildExpoMessage("ExponentPushToken[x]", payload, 604800);
+    expect(msg.ttl).toBe(604800);
+    expect(msg.collapseId).toBe("daily-brief");
+  });
+
+  it("collapses FCM notifications to the latest brief on Android and APNs", () => {
+    const msg = buildFcmMessage("fcm-1", payload, 604800_000);
+    expect(msg.android.ttl).toBe(604800_000);
+    expect(msg.android.notification?.tag).toBe("daily-brief");
+    expect(msg.apns.headers["apns-collapse-id"]).toBe("daily-brief");
   });
 });

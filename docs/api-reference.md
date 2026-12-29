@@ -1933,8 +1933,10 @@ Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 | Method | Endpoint                    | Auth               | What it does                                                            |
 | ------ | --------------------------- | ------------------ | ----------------------------------------------------------------------- |
 | GET    | `/briefs`                   | Public (optional bearer) | Published briefs (`?limit=&offset=`), re-ranked per member when signed in. |
-| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, re-ranked per member when signed in.       |
-| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, re-ranked per member when signed in. |
+| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, personal snapshot when signed in.          |
+| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, personal snapshot when signed in.   |
+| GET    | `/briefs/pending`           | Bearer             | All published briefs the member has not marked seen yet (newest first).   |
+| POST   | `/briefs/:id/seen`          | Bearer             | Mark one brief snapshot seen (idempotent).                               |
 | POST   | `/briefs/:id/interactions`  | Bearer             | Record `{ itemId, action }` engagement (VIEW/OPEN/SAVE/DISMISS).          |
 | POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE` | Generate from approved posts, threads, comments, and verified listings. |
 | PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish and fan out to active users.                                    |
@@ -1949,14 +1951,26 @@ stable `sourceIds`. **Every brief is announced to active users daily** with a
 is derived from the brief date, so backfills and Sunday runs do not show stale
 wording.
 
-Reads stay public but are personalized when a bearer token is present: items are
-re-ranked per member from explicit and muted topics, profile interests, location,
-tour intent, product behaviour (swipes, videos, events, property searches,
-authored posts/comments), and past brief interactions, and each pick can carry a
-`reason`. Push fan-out uses the same ranking, honours `maxPushItems` and
-`mutedTopics`, and defers to `deliveryTime` (Africa/Accra) when set.
+Reads stay public but are personalized when a bearer token is present. Each
+member gets a materialized snapshot stored in `user_daily_briefs`, assembled
+from the brief's candidate pool using explicit and muted topics, profile
+interests, location, tour intent, product behaviour (swipes, videos, events,
+property searches, authored posts/comments), and past brief interactions. Muted
+topics are never backfilled, each pick may carry a `reason`, and the stored
+`summary` is derived from that member's selected items. Personal responses add
+`personalized`, `seen`, `seenAt`, and `generatedAt`. Push fan-out materializes
+the same snapshot, honours `maxPushItems` and `mutedTopics`, and defers to
+`deliveryTime` in the global platform timezone (`general.timezone`, default
+`Africa/Accra`).
 `POST /briefs/:id/interactions` records `VIEW`/`OPEN`/`SAVE`/`DISMISS` so the
 ranking learns from what members actually read.
+
+Daily Brief pushes carry a 7-day provider TTL and the `daily-brief` collapse key
+so queued notifications collapse to the latest brief. Because pushes are
+best-effort, `GET /briefs/pending` materializes and returns **every** published
+brief the member has not marked seen since their account was created, no matter
+how long the device was offline (`{ briefs, unseenCount, lastSeenAt }`).
+`POST /briefs/:id/seen` marks one snapshot seen idempotently.
 
 Every brief response includes an `items` array persisted on the brief so clients
 never parse `summary` to find a destination (older rows fall back to the

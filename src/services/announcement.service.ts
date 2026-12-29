@@ -23,6 +23,13 @@ const FCM_CONCURRENCY = 10;
 const MAX_ATTEMPTS = 4;
 const EXPO_RECEIPT_DELAY_MS = 60_000;
 const STUCK_SENDING_MS = 15 * 60_000;
+const DAILY_BRIEF_COLLAPSE_KEY = "daily-brief";
+/** Provider retention for daily brief pushes: several days, collapsing to the latest. */
+const DAILY_BRIEF_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+function ttlSecondsForPayload(payload: PushPayload): number | undefined {
+  return payload.category === "DAILY_BRIEF" ? DAILY_BRIEF_TTL_SECONDS : undefined;
+}
 
 type DeliveryStatus =
   "PENDING" | "SENDING" | "SENT" | "DELIVERED" | "FAILED" | "SKIPPED" | "RETRY_PENDING";
@@ -69,6 +76,9 @@ function announcementPayload(row: AnnouncementRow): PushPayload {
     body: row.body,
     category: row.category,
     route: row.route,
+    ...(row.category === "DAILY_BRIEF"
+      ? { collapseKey: DAILY_BRIEF_COLLAPSE_KEY, ttlSeconds: DAILY_BRIEF_TTL_SECONDS }
+      : {}),
   });
 }
 
@@ -478,9 +488,10 @@ async function sendExpoRows(
 
   for (let start = 0; start < ready.length; start += EXPO_CHUNK_SIZE) {
     const chunk = ready.slice(start, start + EXPO_CHUNK_SIZE);
-    const messages = chunk.map((item) =>
-      buildExpoMessage(item.token, payloadForRow(item.row, payload)),
-    );
+    const messages = chunk.map((item) => {
+      const rowPayload = payloadForRow(item.row, payload);
+      return buildExpoMessage(item.token, rowPayload, ttlSecondsForPayload(rowPayload));
+    });
 
     let tickets;
     try {
@@ -551,7 +562,11 @@ async function sendFcmRows(
     }
 
     try {
-      const messageId = await messaging.send(buildFcmMessage(token, payloadForRow(row, payload)));
+      const rowPayload = payloadForRow(row, payload);
+      const ttlSeconds = ttlSecondsForPayload(rowPayload);
+      const messageId = await messaging.send(
+        buildFcmMessage(token, rowPayload, ttlSeconds ? ttlSeconds * 1000 : undefined),
+      );
       await updateDelivery(row.id, {
         status: "SENT",
         providerMessageId: messageId,
