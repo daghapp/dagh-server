@@ -2,13 +2,7 @@ import jwt from "jsonwebtoken";
 import type { ClientPlatform } from "../../helpers/client-platform.js";
 
 export type ShareType =
-  | "profile"
-  | "event"
-  | "post"
-  | "brief"
-  | "app"
-  | "community-event"
-  | "webinar";
+  "profile" | "event" | "post" | "brief" | "app" | "community-event" | "webinar";
 
 export interface DeepLinkTarget {
   type: ShareType;

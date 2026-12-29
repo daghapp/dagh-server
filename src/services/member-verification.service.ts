@@ -58,15 +58,18 @@ function isCardExpired(card: { expiryDate: Date | null }, now: Date): boolean {
 function pickRelevantCard(
   cards: MemberVerificationCard[],
   now: Date,
-): { approved: MemberVerificationCard | null; fraud: MemberVerificationCard | null; latest: MemberVerificationCard | null } {
+): {
+  approved: MemberVerificationCard | null;
+  fraud: MemberVerificationCard | null;
+  latest: MemberVerificationCard | null;
+} {
   const latest = cards[0] ?? null;
 
   // Fraud signals override everything. Prefer the most recently linked fraud card.
   const fraud =
     cards.find((c) => c.status === "REVOKED" || c.status === "FLAGGED_DUPLICATE") ?? null;
 
-  const approved =
-    cards.find((c) => c.status === "APPROVED" && !isCardExpired(c, now)) ?? null;
+  const approved = cards.find((c) => c.status === "APPROVED" && !isCardExpired(c, now)) ?? null;
 
   return { approved, fraud, latest };
 }
