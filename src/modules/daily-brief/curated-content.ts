@@ -244,8 +244,41 @@ const TRAVEL_TIPS: Array<Omit<CuratedBriefItem, "id"> & { id: string }> = [
   },
 ];
 
-function travelTip(now: Date): CuratedBriefItem {
+export function travelTip(now: Date): CuratedBriefItem {
   return TRAVEL_TIPS[positiveMod(dayNumber(now), TRAVEL_TIPS.length)];
+}
+
+/**
+ * Evergreen fillers used only when a member's brief needs more eligible cards
+ * than the shared brief provides (for example after muting the shared topics).
+ * They are appended after the shared items, so a member with no signals still
+ * sees the shared order first.
+ */
+export function generalBriefCandidates(now: Date): CuratedBriefItem[] {
+  return [
+    travelTip(now),
+    {
+      id: "general:events",
+      title: "See upcoming community events and live webinars",
+      body: "Browse what's happening next and reserve a spot.",
+      route: "/events",
+      topic: "EVENTS",
+    },
+    {
+      id: "general:property",
+      title: "Browse verified homes and land listed by the diaspora",
+      body: "Compare verified listings before you move.",
+      route: "/listings",
+      topic: "PROPERTY",
+    },
+    {
+      id: "general:community",
+      title: "Catch up with the community feed",
+      body: "Read posts, watch videos and join discussions.",
+      route: "/community",
+      topic: "COMMUNITY",
+    },
+  ];
 }
 
 const SYNTHETIC_PREFIXES = [
@@ -262,7 +295,7 @@ export function isSyntheticSourceId(id: string): boolean {
   return SYNTHETIC_PREFIXES.some((prefix) => id.startsWith(prefix));
 }
 
-function isCuratedItem(value: unknown): value is CuratedBriefItem {
+export function isCuratedBriefItem(value: unknown): value is CuratedBriefItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (
@@ -351,7 +384,7 @@ export function curatedItemsFromBrief(
   stored?: unknown,
 ): CuratedBriefItem[] {
   const validStored =
-    Array.isArray(stored) && stored.length > 0 && stored.every(isCuratedItem) ? stored : null;
+    Array.isArray(stored) && stored.length > 0 && stored.every(isCuratedBriefItem) ? stored : null;
 
   const syntheticOnly = sourceIds.length === 0 || sourceIds.every((id) => isSyntheticSourceId(id));
 

@@ -280,6 +280,8 @@ Full payloads and tree-building rules are in
 
 - `GET /guides`, `GET /guides/:id` — published educational/legal guides.
 - `GET /briefs`, `GET /briefs/latest`, `GET /briefs/:date` (`YYYY-MM-DD`).
+- `GET /briefs/pending` (Bearer) returns every unseen brief after offline time;
+  `POST /briefs/:id/seen` marks one seen.
 - A brief has `title`, `summary`, `items` and `publishedAt`. Treat the summary as
   editorial, not as verified legal advice; do not label it "fact-checked".
 - Push notifications for a new brief arrive through the normal notification

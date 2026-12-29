@@ -8,7 +8,10 @@
 // an approved legacy IdentityVerification, or an approved unexpired vault card.
 // Fraud signals (revoked / flagged-duplicate card) override everything.
 
-import { getMemberVerification, type MemberVerificationCard } from "./member-verification.service.js";
+import {
+  getMemberVerification,
+  type MemberVerificationCard,
+} from "./member-verification.service.js";
 
 export interface MembershipCardSummary {
   id: string;

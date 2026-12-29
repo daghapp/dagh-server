@@ -62,8 +62,14 @@ export async function getVerificationStatus(req: Request, res: Response) {
       const legacyVerified = memberVerification.verified;
       const steps = legacyVerified
         ? (Object.fromEntries(
-            VERIFICATION_STEPS.map((s) => [s, { status: "VERIFIED" as const, verificationMessage: null }]),
-          ) as Record<string, { status: VerificationStepStatus; verificationMessage: string | null }>)
+            VERIFICATION_STEPS.map((s) => [
+              s,
+              { status: "VERIFIED" as const, verificationMessage: null },
+            ]),
+          ) as Record<
+            string,
+            { status: VerificationStepStatus; verificationMessage: string | null }
+          >)
         : buildVerificationSteps(null);
 
       return ok(
@@ -73,7 +79,9 @@ export async function getVerificationStatus(req: Request, res: Response) {
           verificationProfileExists: false,
           datingProfileExists: !!datingProfile,
           isVerified: legacyVerified,
-          currentStep: legacyVerified ? STEP_PHONE_NUMBER_VERIFICATION : STEP_PHONE_NUMBER_VERIFICATION,
+          currentStep: legacyVerified
+            ? STEP_PHONE_NUMBER_VERIFICATION
+            : STEP_PHONE_NUMBER_VERIFICATION,
           verificationMessage: null,
           steps,
           completedSteps: legacyVerified ? [...VERIFICATION_STEPS] : [],
@@ -84,14 +92,18 @@ export async function getVerificationStatus(req: Request, res: Response) {
     }
 
     const verification = memberVerification.kyc?.record ?? null;
-    const kycFullyVerified = memberVerification.kyc?.isFullyVerified ?? isFullyVerified(verification);
+    const kycFullyVerified =
+      memberVerification.kyc?.isFullyVerified ?? isFullyVerified(verification);
     const verifiedByLegacySource = memberVerification.verified && !kycFullyVerified;
 
     // When a legacy source verifies the member, present all KYC steps as VERIFIED so
     // the app doesn't show a stale incomplete state alongside isVerified=true.
     const steps = verifiedByLegacySource
       ? (Object.fromEntries(
-          VERIFICATION_STEPS.map((s) => [s, { status: "VERIFIED" as const, verificationMessage: null }]),
+          VERIFICATION_STEPS.map((s) => [
+            s,
+            { status: "VERIFIED" as const, verificationMessage: null },
+          ]),
         ) as Record<string, { status: VerificationStepStatus; verificationMessage: string | null }>)
       : buildVerificationSteps(verification);
 

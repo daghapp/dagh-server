@@ -137,6 +137,7 @@ model User {
   notificationPreferences UserNotificationPreference?
   briefPreference         BriefPreference?
   briefInteractions       BriefInteraction[]
+  dailyBriefs             UserDailyBrief[]
   contactSyncConsent      ContactSyncConsent?
   contactMatches          ContactMatch[]                @relation("ContactMatchOwner")
   matchedByContacts       ContactMatch[]                @relation("ContactMatchMatched")
@@ -2585,12 +2586,40 @@ model DailyBrief {
   summary     String   @db.Text
   sourceIds   String[]
   items       Json?
+  /// Ranked candidate pool used to assemble each member's personalized brief.
+  candidates  Json?
   status      String   @default("DRAFT")
   publishedAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   interactions BriefInteraction[]
+  userBriefs   UserDailyBrief[]
   @@map("daily_briefs")
+}
+
+/// One member's materialized copy of a published Daily Brief. Materialized at
+/// push fan-out time and lazily on read, so the brief is available in-app even
+/// when a push was dropped, expired, or the device was offline.
+model UserDailyBrief {
+  id          String    @id @default(uuid())
+  userId      String
+  briefId     String
+  date        DateTime  @db.Date
+  title       String
+  summary     String    @db.Text
+  items       Json
+  generatedAt DateTime  @default(now())
+  seenAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brief DailyBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, briefId])
+  @@index([userId, date])
+  @@index([userId, seenAt])
+  @@map("user_daily_briefs")
 }
 
 enum PaymentStatus {

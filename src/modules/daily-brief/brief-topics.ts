@@ -155,17 +155,17 @@ export function recencyWeight(ageMs: number, halfLifeDays = 30): number {
 }
 
 /**
- * Re-rank items for one recipient. Muted topics are dropped when anything else
- * is available; the base order is preserved as the tie-breaker, so a member
- * with no signals (all weights equal) sees exactly the original brief.
+ * Re-rank items for one recipient. Muted topics are always excluded — even when
+ * that leaves nothing — so the member's explicit choice is honoured. The base
+ * order is preserved as the tie-breaker, so a member with no signals (all
+ * weights equal) sees exactly the original brief.
  */
 export function rankBySignals<T extends { topic: BriefTopic }>(
   items: T[],
   signals: BriefSignals,
 ): T[] {
   const muted = new Set(signals.mutedTopics);
-  const eligible = items.filter((item) => !muted.has(item.topic));
-  const pool = eligible.length > 0 ? eligible : items;
+  const pool = items.filter((item) => !muted.has(item.topic));
   const weights = topicWeights(signals);
   return pool
     .map((item, index) => ({ item, index, weight: weights[item.topic] }))

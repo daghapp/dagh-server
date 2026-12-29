@@ -12,41 +12,95 @@ function briefDateString(value: unknown): string {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
 }
 
+function shareFields(date: unknown) {
+  const dateStr = briefDateString(date);
+  return dateStr
+    ? {
+        shareUrl: `${PUBLIC_BASE}/share/brief/${dateStr}`,
+        shareDeepLink: `${APP_SCHEME}://share/brief/${dateStr}`,
+      }
+    : {};
+}
+
 function withItems<
-  T extends { sourceIds: string[]; summary: string; items?: unknown; date?: unknown },
+  T extends {
+    sourceIds: string[];
+    summary: string;
+    items?: unknown;
+    date?: unknown;
+    candidates?: unknown;
+  },
 >(row: T) {
+  const { candidates: _candidates, ...rest } = row;
   const items = curatedItemsFromBrief(row.sourceIds, row.summary, row.items);
   const isLegacyEmptyBrief =
     items.length > 0 && /^no new content today\.?$/i.test(row.summary.trim());
   const summary = isLegacyEmptyBrief
     ? `Today's guide:\n${items.map((item) => `- ${item.title}`).join("\n")}`
     : row.summary;
-  const dateStr = briefDateString(row.date);
-  const share = dateStr
-    ? {
-        shareUrl: `${PUBLIC_BASE}/share/brief/${dateStr}`,
-        shareDeepLink: `${APP_SCHEME}://share/brief/${dateStr}`,
-      }
-    : {};
-  return { ...row, summary, items, ...share };
+  return { ...rest, summary, items, ...shareFields(row.date) };
+}
+
+type SnapshotLike = {
+  summary: string;
+  items: unknown;
+  seenAt: Date | null;
+  generatedAt: Date;
+};
+
+function presentPersonalized<
+  T extends {
+    sourceIds: string[];
+    summary: string;
+    items?: unknown;
+    date?: unknown;
+    candidates?: unknown;
+  },
+>(row: T, snapshot: SnapshotLike) {
+  const { candidates: _candidates, ...rest } = row;
+  return {
+    ...rest,
+    summary: snapshot.summary,
+    items: Array.isArray(snapshot.items) ? snapshot.items : [],
+    personalized: true,
+    seen: snapshot.seenAt !== null,
+    seenAt: snapshot.seenAt,
+    generatedAt: snapshot.generatedAt,
+    ...shareFields(row.date),
+  };
 }
 
 /**
- * Re-rank a brief for the signed-in member. Anonymous readers (and any failed
- * personalization) get exactly the shared brief, so the public contract never
- * changes.
+ * Serve each signed-in member their own materialized brief snapshot. Anonymous
+ * readers keep the shared brief, and any failure falls back to the shared
+ * response so public reads never break.
  */
 async function personalize<
-  T extends { sourceIds: string[]; summary: string; items?: unknown; date?: unknown },
+  T extends {
+    id: string;
+    title: string;
+    sourceIds: string[];
+    summary: string;
+    items?: unknown;
+    date?: unknown;
+    candidates?: unknown;
+    updatedAt?: Date;
+  },
 >(row: T, req: Request) {
-  const base = withItems(row);
-  if (!req.user || base.items.length === 0) return base;
+  if (!req.user) return withItems(row);
   try {
-    const { items, personalized } = await svc.personalizeBriefItems(req.user.id, base.items);
-    return { ...base, items, personalized };
+    const snapshot = await svc.getOrCreateUserBrief(req.user.id, row);
+    return presentPersonalized(row, snapshot);
   } catch (error) {
     console.error("[daily-brief] in-app personalization failed:", error);
-    return base;
+    const base = withItems(row);
+    if (base.items.length === 0) return base;
+    try {
+      const { items, personalized } = await svc.personalizeBriefItems(req.user.id, base.items);
+      return { ...base, items, personalized };
+    } catch {
+      return base;
+    }
   }
 }
 
@@ -69,6 +123,38 @@ export class DailyBriefController {
       rows: await Promise.all(rows.map((row) => personalize(row, req))),
       total,
     });
+  }
+  /**
+   * Catch-up endpoint for clients returning online: returns every published
+   * brief the member has not marked seen yet, newest first, with `unseenCount`.
+   */
+  async pending(req: Request, res: Response) {
+    try {
+      const result = await svc.getPendingBrief(req.user!.id);
+      if (!result) return fail(res, 404, "User not found");
+      return ok(res, {
+        briefs: result.briefs.map(({ brief, snapshot }) => presentPersonalized(brief, snapshot)),
+        unseenCount: result.unseenCount,
+        lastSeenAt: result.lastSeenAt,
+      });
+    } catch (error) {
+      console.error("[daily-brief] pending error:", error);
+      return fail(res, 500, "Failed to load pending briefs");
+    }
+  }
+  async markSeen(req: Request, res: Response) {
+    try {
+      const snapshot = await svc.markUserBriefSeen(req.user!.id, req.params.id as string);
+      if (!snapshot) return fail(res, 404, "Brief not found");
+      return ok(
+        res,
+        { briefId: snapshot.briefId, seenAt: snapshot.seenAt },
+        "Brief marked as seen",
+      );
+    } catch (error) {
+      console.error("[daily-brief] markSeen error:", error);
+      return fail(res, 500, "Failed to mark brief as seen");
+    }
   }
   async generate(req: Request, res: Response) {
     const date = req.body?.date;

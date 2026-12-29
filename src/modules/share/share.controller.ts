@@ -11,14 +11,7 @@ const APP_STORE_URL = deepLinkService.getAppStoreUrl();
 const APP_SCHEME = process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync";
 const API_BASE_URL = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN).replace(/\/$/, "");
 
-type ShareType =
-  | "profile"
-  | "event"
-  | "post"
-  | "brief"
-  | "app"
-  | "community-event"
-  | "webinar";
+type ShareType = "profile" | "event" | "post" | "brief" | "app" | "community-event" | "webinar";
 
 interface ShareMeta {
   type: ShareType;
@@ -502,7 +495,11 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         appStoreUrl: deepLinkService.getAppStoreUrl(),
       });
     }
-    if (!type || !id || !["profile", "event", "post", "community-event", "webinar"].includes(type)) {
+    if (
+      !type ||
+      !id ||
+      !["profile", "event", "post", "community-event", "webinar"].includes(type)
+    ) {
       return fail(res, 400, "Invalid type or id");
     }
     const meta = await fetchMeta(type, id);

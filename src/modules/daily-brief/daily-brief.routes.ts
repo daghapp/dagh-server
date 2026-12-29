@@ -10,9 +10,11 @@ const c = new DailyBriefController();
 // without making the endpoint require auth.
 router.get("/briefs", optionalAuth, c.list.bind(c));
 router.get("/briefs/latest", optionalAuth, c.latest.bind(c));
+router.get("/briefs/pending", protectedRoute, c.pending.bind(c));
 router.get("/briefs/:date", optionalAuth, c.byDate.bind(c));
 
 // Engagement feedback used to learn what each member actually reads.
 router.post("/briefs/:id/interactions", protectedRoute, c.recordInteraction.bind(c));
+router.post("/briefs/:id/seen", protectedRoute, c.markSeen.bind(c));
 
 export { router };
