@@ -2,6 +2,11 @@ import { prisma } from "../../config/index.js";
 import { ModerationStatus as MS } from "../../../generated/prisma/client.js";
 import { getRedisClient } from "../../config/redis.js";
 import { screenContent } from "../content-moderation/content-moderation.service.js";
+import {
+  resolveMediaForCreate,
+  resolveMediaForUpdate,
+  type MediaFieldsInput,
+} from "../../helpers/media-fields.js";
 
 const AUTO_APPROVE = 0.3;
 const FLAG = 0.7;
@@ -73,10 +78,11 @@ export async function listThreads(forumSlug: string, limit = 20, offset = 0) {
 export async function createThread(
   authorId: string,
   forumSlug: string,
-  data: { title: string; body: string },
+  data: { title: string; body: string } & MediaFieldsInput,
 ) {
   const forum = await prisma.forum.findUnique({ where: { slug: forumSlug } });
   if (!forum) throw new Error("Forum not found");
+  const media = resolveMediaForCreate(data);
   const res = await screenContent(data.body + " " + data.title);
   const status = (
     res.score < AUTO_APPROVE ? MS.APPROVED : res.score < FLAG ? MS.FLAGGED : MS.REJECTED
@@ -87,6 +93,7 @@ export async function createThread(
       authorId,
       title: data.title,
       body: data.body,
+      ...media,
       status,
     },
   });
@@ -141,7 +148,7 @@ export async function updateThread(
   id: string,
   userId: string,
   isAdmin: boolean,
-  data: { title?: string; body?: string },
+  data: { title?: string; body?: string } & MediaFieldsInput,
 ) {
   const thread = await prisma.forumThread.findUnique({
     where: { id },
@@ -160,6 +167,8 @@ export async function updateThread(
       res.score < AUTO_APPROVE ? MS.APPROVED : res.score < FLAG ? MS.FLAGGED : MS.REJECTED
     ) as MS;
   }
+  Object.assign(update, resolveMediaForUpdate(thread, data));
+  if (Object.keys(update).length === 0) throw new Error("Nothing to update");
   const updated = await prisma.forumThread.update({ where: { id }, data: update });
   await cacheDelPattern(`forum:threads:${thread.forum.slug}:*`);
   return updated;

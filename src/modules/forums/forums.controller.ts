@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
 import * as svc from "./forums.service.js";
 import { requireVerified } from "../../middleware/require-verified.js";
+import { parseMediaFields } from "../../helpers/media-fields.js";
 
 export class ForumsController {
   async listForums(req: Request, res: Response) {
@@ -33,7 +34,8 @@ export class ForumsController {
     const { title, body } = req.body ?? {};
     if (!title || !body) return fail(res, 400, "title and body required");
     try {
-      const row = await svc.createThread(userId, slug, { title, body });
+      const media = parseMediaFields(req.body ?? {});
+      const row = await svc.createThread(userId, slug, { title, body, ...media });
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");
@@ -60,13 +62,22 @@ export class ForumsController {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
     const { title, body } = req.body ?? {};
-    if (title === undefined && body === undefined) return fail(res, 400, "title or body required");
     try {
+      const media = parseMediaFields(req.body ?? {});
+      if (
+        title === undefined &&
+        body === undefined &&
+        media.images === undefined &&
+        media.videos === undefined &&
+        media.mediaUrls === undefined
+      ) {
+        return fail(res, 400, "title, body, images, videos or mediaUrls required");
+      }
       const row = await svc.updateThread(
         req.params.id as string,
         userId,
         req.user?.accountType === "ADMIN",
-        { title, body },
+        { title, body, ...media },
       );
       return ok(res, row);
     } catch (e: any) {

@@ -48,6 +48,9 @@ There is no user-facing appeal endpoint for forums/comments; only the content-po
 | `forumId`                 | uuid               |                                                    |
 | `authorId`                | uuid               |                                                    |
 | `title` / `body`          | string             | body is long-form text                             |
+| `images`                  | string[]           | image URLs (uploaded via `/upload`, `/upload/video`, or `/upload/signature`) |
+| `videos`                  | string[]           | video URLs (uploaded via `/upload/video` or `/upload/signature?type=video`) |
+| `mediaUrls`               | string[]           | combined ordered list of `images` + `videos` (kept for compatibility) |
 | `status`                  | `ModerationStatus` | see lifecycle                                      |
 | `pinned` / `locked`       | boolean            | locked threads reject new comments from non-admins |
 | `replyCount`              | number             | counts **approved** comments only                  |
@@ -162,7 +165,7 @@ Public. Only `APPROVED` threads are returned, pinned first, then `lastActivityAt
 
 ### 4.4 Create thread — `POST /forums/:slug/threads`
 
-Bearer + verified identity. Body: `{ "title": string, "body": string }`. Returns the created `ForumThread` row with its moderation `status`. Errors: `401`, `403` (verification), `400` unknown forum / missing fields.
+Bearer + verified identity. Body: `{ "title": string, "body": string, "images"?: string[], "videos"?: string[], "mediaUrls"?: string[] }`. `images` and `videos` hold uploaded URLs; `mediaUrls` is the combined list accepted for backward compatibility. Returns the created `ForumThread` row with its moderation `status`. Errors: `401`, `403` (verification), `400` unknown forum / missing fields / invalid media arrays.
 
 UI: after success, check `status`. `APPROVED` → navigate to thread; `FLAGGED`/`REJECTED` → show "Submitted for review" / "Not published" with the returned `status`.
 
@@ -209,7 +212,7 @@ Caveat: this endpoint currently returns the thread even when `status` is `FLAGGE
 
 ### 4.6 Update thread — `PATCH /threads/:id`
 
-Bearer; owner or admin. Body accepts `title` and/or `body`. Editing `body` re-screens the thread and can change `status`. A locked thread can only be edited by an admin. Errors: `400` nothing to update / not allowed / locked.
+Bearer; owner or admin. Body accepts `title`, `body`, `images`, `videos` and/or `mediaUrls`. Editing `body` re-screens the thread and can change `status`. A locked thread can only be edited by an admin. Errors: `400` nothing to update / not allowed / locked.
 
 ### 4.7 Delete thread — `DELETE /threads/:id`
 
@@ -282,9 +285,9 @@ Body: `{ "approve": boolean }`. Sets status to `APPROVED` or `REJECTED`. Returns
 | GET    | `/forums`                           | public             | —                              |
 | POST   | `/forums`                           | admin              | `slug`, `name`, `description?` |
 | GET    | `/forums/:slug/threads`             | public             | `limit`, `offset`              |
-| POST   | `/forums/:slug/threads`             | verified           | `title`, `body`                |
+| POST   | `/forums/:slug/threads`             | verified           | `title`, `body`, `images?`, `videos?`, `mediaUrls?` |
 | GET    | `/threads/:id`                      | public             | —                              |
-| PATCH  | `/threads/:id`                      | owner/admin        | `title?`, `body?`              |
+| PATCH  | `/threads/:id`                      | owner/admin        | `title?`, `body?`, `images?`, `videos?`, `mediaUrls?` |
 | DELETE | `/threads/:id`                      | owner/admin        | —                              |
 | POST   | `/threads/:id/comments`             | verified           | `body`, `parentId?`            |
 | PATCH  | `/comments/:id`                     | owner/admin        | `body`                         |

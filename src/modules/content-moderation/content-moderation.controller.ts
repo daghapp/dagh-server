@@ -1,15 +1,17 @@
 import { Request, Response } from "express";
 import { ok, created, fail } from "../../helpers/response.js";
 import * as svc from "./content-moderation.service.js";
+import { parseMediaFields } from "../../helpers/media-fields.js";
 
 export class ContentModerationController {
   async create(req: Request, res: Response) {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
-    const { kind, title, body, mediaUrls } = req.body ?? {};
+    const { kind, title, body } = req.body ?? {};
     if (!body) return fail(res, 400, "body required");
     try {
-      const row = await svc.createPost(userId, { kind, title, body, mediaUrls });
+      const media = parseMediaFields(req.body ?? {});
+      const row = await svc.createPost(userId, { kind, title, body, ...media });
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");

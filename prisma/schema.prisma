@@ -2095,6 +2095,8 @@ model ContentPost {
   title           String?
   body            String            @db.Text
   mediaUrls       String[]
+  images          String[]          @default([])
+  videos          String[]          @default([])
   status          ModerationStatus  @default(PENDING)
   aiScore         Float?
   aiLabels        String[]
@@ -2162,6 +2164,9 @@ model ForumThread {
   authorId      String
   title         String
   body          String          @db.Text
+  mediaUrls     String[]        @default([])
+  images        String[]        @default([])
+  videos        String[]        @default([])
   status        ModerationStatus @default(PENDING)
   pinned        Boolean         @default(false)
   locked        Boolean         @default(false)
