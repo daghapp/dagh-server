@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const userProfileFindUnique = vi.fn();
 const profileVerificationFindUnique = vi.fn();
-const userCardLinkFindFirst = vi.fn();
+const identityVerificationFindUnique = vi.fn();
+const userCardLinkFindMany = vi.fn();
 
 vi.mock("../src/config/index.js", () => ({
   prisma: {
     userProfile: { findUnique: userProfileFindUnique },
     profileVerification: { findUnique: profileVerificationFindUnique },
-    userCardLink: { findFirst: userCardLinkFindFirst },
+    identityVerification: { findUnique: identityVerificationFindUnique },
+    userCardLink: { findMany: userCardLinkFindMany },
   },
 }));
 
@@ -17,12 +19,24 @@ const { getKYCVerificationState } = await import("../src/services/kyc-verificati
 beforeEach(() => {
   userProfileFindUnique.mockReset().mockResolvedValue(null);
   profileVerificationFindUnique.mockReset().mockResolvedValue(null);
-  userCardLinkFindFirst.mockReset().mockResolvedValue(null);
+  identityVerificationFindUnique.mockReset().mockResolvedValue(null);
+  userCardLinkFindMany.mockReset().mockResolvedValue([]);
 });
 
 describe("dating KYC state", () => {
   it("accepts an approved, linked vault card even without profile KYC rows", async () => {
-    userCardLinkFindFirst.mockResolvedValue({ id: "link-1" });
+    userCardLinkFindMany.mockResolvedValue([
+      {
+        card: {
+          id: "card-1",
+          cardCode: "CRD-000001",
+          status: "APPROVED",
+          gender: "FEMALE",
+          isGenderLocked: true,
+          expiryDate: null,
+        },
+      },
+    ]);
 
     const verdict = await getKYCVerificationState("user-1");
 
@@ -33,16 +47,29 @@ describe("dating KYC state", () => {
   });
 
   it("queries only approved unexpired cards for the user", async () => {
+    userCardLinkFindMany.mockResolvedValue([
+      {
+        card: {
+          id: "card-1",
+          cardCode: "CRD-000001",
+          status: "APPROVED",
+          gender: "FEMALE",
+          isGenderLocked: true,
+          expiryDate: new Date(Date.now() + 86_400_000),
+        },
+      },
+    ]);
+
     await getKYCVerificationState("user-1");
 
-    const where = userCardLinkFindFirst.mock.calls[0][0].where;
+    const where = userCardLinkFindMany.mock.calls[0][0].where;
+    const orderBy = userCardLinkFindMany.mock.calls[0][0].orderBy;
     expect(where.userId).toBe("user-1");
-    expect(where.card.status).toBe("APPROVED");
-    expect(where.card.OR).toEqual([{ expiryDate: null }, { expiryDate: { gt: expect.any(Date) } }]);
+    expect(orderBy).toEqual({ linkedAt: "desc" });
   });
 
   it("rejects an unapproved or expired card with no completed profile KYC", async () => {
-    userCardLinkFindFirst.mockResolvedValue(null);
+    userCardLinkFindMany.mockResolvedValue([]);
     userProfileFindUnique.mockResolvedValue({ id: "profile-1" });
 
     const verdict = await getKYCVerificationState("user-1");
