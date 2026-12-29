@@ -73,7 +73,10 @@ export async function getKYCVerificationState(userId: string): Promise<KYCVerdic
     profileExists: v.profileExists,
     currentStep: verifiedByLegacySource
       ? null
-      : inferCurrentStep(kycRecord, (kycRecord as { validationStep?: string | null } | null)?.validationStep ?? null),
+      : inferCurrentStep(
+          kycRecord,
+          (kycRecord as { validationStep?: string | null } | null)?.validationStep ?? null,
+        ),
     completedSteps: verifiedByLegacySource
       ? [...VERIFICATION_STEPS]
       : getCompletedVerificationSteps(kycRecord),
