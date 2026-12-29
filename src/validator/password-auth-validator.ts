@@ -34,12 +34,39 @@ export const requestResetPasswordSchema = z.object({
   email: z.string().email({ message: "Invalid email address" }),
 });
 
-export const resetPasswordSchema = z.object({
-  email: z.string().email({ message: "Invalid email address" }),
-  otp: z.string().length(6, { message: "OTP must be 6 digits long" }).optional(),
-  token: z.string().optional(),
-  newPassword: strongPassword,
-});
+export const resetPasswordSchema = z
+  .object({
+    email: z.string().email({ message: "Invalid email address" }),
+    otp: z.string().length(6, { message: "OTP must be 6 digits long" }).optional(),
+    token: z.string().optional(),
+    newPassword: strongPassword.optional(),
+    // The admin console sends the new password as `password`; member clients
+    // use `newPassword`. Accept both spellings so either client can reset.
+    password: strongPassword.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.newPassword && !data.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["newPassword"],
+        message: "New password is required",
+      });
+    }
+    if (data.newPassword && data.password && data.newPassword !== data.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["password"],
+        message: "Passwords do not match",
+      });
+    }
+  })
+  .transform((data) => {
+    const { password, ...rest } = data;
+    return {
+      ...rest,
+      newPassword: data.newPassword ?? password!,
+    };
+  });
 
 export type LoginSchema = z.infer<typeof loginSchema>;
 export type RegistrationSchema = z.infer<typeof registrationSchema>;

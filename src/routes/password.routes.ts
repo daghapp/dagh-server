@@ -415,9 +415,8 @@ router.post(
  * /auth/reset-password:
  *   post:
  *     summary: Reset password using OTP verification
+ *     description: Verifies the password-reset OTP and sets a new password. Accepts `newPassword` (member apps) or `password` (admin console).
  *     tags: [Authentication]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -427,8 +426,6 @@ router.post(
  *             required:
  *               - email
  *               - otp
- *               - oldPassword
- *               - newPassword
  *             properties:
  *               email:
  *                 type: string
@@ -440,16 +437,17 @@ router.post(
  *                 maxLength: 6
  *                 description: 6-digit OTP code sent to email
  *                 example: "123456"
- *               oldPassword:
- *                 type: string
- *                 minLength: 6
- *                 format: password
- *                 example: OldPassword123!
  *               newPassword:
  *                 type: string
  *                 minLength: 6
  *                 format: password
- *                 description: Must contain at least one uppercase, lowercase, number, and special character
+ *                 description: New password. Must contain at least one uppercase, lowercase, number, and special character. Either `newPassword` or `password` is required.
+ *                 example: NewPassword123!
+ *               password:
+ *                 type: string
+ *                 minLength: 6
+ *                 format: password
+ *                 description: Alias for `newPassword`, used by the admin console.
  *                 example: NewPassword123!
  *     responses:
  *       200:
@@ -466,9 +464,7 @@ router.post(
  *                   type: string
  *                   example: Password reset successful
  *       400:
- *         description: Invalid OTP, OTP expired, or passwords don't match requirements
- *       401:
- *         description: Not authenticated or incorrect old password
+ *         description: Invalid OTP, OTP expired, or password fails validation
  *       404:
  *         description: User not found
  *       500:
