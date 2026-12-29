@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const findIdentity = vi.fn();
 const findLinks = vi.fn();
+const findUserProfile = vi.fn();
+const findProfileVerification = vi.fn();
 
 vi.mock("../src/config/index.js", () => ({
   prisma: {
+    userProfile: { findUnique: findUserProfile },
+    profileVerification: { findUnique: findProfileVerification },
     identityVerification: { findUnique: findIdentity },
     userCardLink: { findMany: findLinks },
   },
@@ -28,6 +32,8 @@ function card(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  findUserProfile.mockReset().mockResolvedValue(null);
+  findProfileVerification.mockReset().mockResolvedValue(null);
   findIdentity.mockReset().mockResolvedValue(null);
   findLinks.mockReset().mockResolvedValue([]);
 });
