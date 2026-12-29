@@ -64,8 +64,12 @@ describe("dating KYC state", () => {
 
     const where = userCardLinkFindMany.mock.calls[0][0].where;
     const orderBy = userCardLinkFindMany.mock.calls[0][0].orderBy;
+    const take = userCardLinkFindMany.mock.calls[0][0].take;
     expect(where.userId).toBe("user-1");
+    expect(where.card.status).toBe("APPROVED");
+    expect(where.card.OR).toEqual([{ expiryDate: null }, { expiryDate: { gt: expect.any(Date) } }]);
     expect(orderBy).toEqual({ linkedAt: "desc" });
+    expect(take).toBe(1);
   });
 
   it("rejects an unapproved or expired card with no completed profile KYC", async () => {

@@ -54,9 +54,9 @@ export interface KYCVerdict {
  */
 export async function getKYCVerificationState(userId: string): Promise<KYCVerdict> {
   const now = new Date();
-  const [userProfile, approvedCard] = await Promise.all([
+  const [userProfile, approvedCardLinks] = await Promise.all([
     prisma.userProfile.findUnique({ where: { userId } }),
-    prisma.userCardLink.findFirst({
+    prisma.userCardLink.findMany({
       where: {
         userId,
         card: {
@@ -64,9 +64,12 @@ export async function getKYCVerificationState(userId: string): Promise<KYCVerdic
           OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
         },
       },
+      orderBy: { linkedAt: "desc" },
       select: { id: true },
+      take: 1,
     }),
   ]);
+  const approvedCard = approvedCardLinks[0] ?? null;
 
   const verification = userProfile
     ? await prisma.profileVerification.findUnique({
