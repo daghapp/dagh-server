@@ -2,16 +2,13 @@
 // Membership verification gate
 // ─────────────────────────────────────────
 // Posting, hosting, fundraising and listing property require a verified member.
-// Two records can establish that:
 //
-//   IdentityVerification (the original per-user pipeline), APPROVED, or
-//   VerificationCard (the reusable vault), APPROVED and not expired.
-//
-// The card path is what lets a member verified in one module act in another
-// without re-uploading their ID. Both are checked server-side; a client flag is
-// never accepted as proof.
+// The source of truth is the shared member-verification predicate
+// (member-verification.service.ts). A member is verified by profile KYC,
+// an approved legacy IdentityVerification, or an approved unexpired vault card.
+// Fraud signals (revoked / flagged-duplicate card) override everything.
 
-import { prisma } from "../config/index.js";
+import { getMemberVerification, type MemberVerificationCard } from "./member-verification.service.js";
 
 export interface MembershipCardSummary {
   id: string;
@@ -26,71 +23,36 @@ export interface MembershipStatus {
   canPublish: boolean;
   /** The legacy identity pipeline's status, if a row exists. */
   identityStatus: string | null;
-  /** The most recently linked usable card, if any. */
+  /** The most relevant linked card (approved / fraud / latest), if any. */
   card: MembershipCardSummary | null;
   /**
-   * NO_IDENTITY | NOT_APPROVED | CARD_PENDING | CARD_EXPIRED | CARD_REVOKED |
-   * VERIFIED. The client uses this to choose between "finish verification",
-   * "wait for review" and "reconnect".
+   * VERIFIED | NO_IDENTITY | NOT_APPROVED | CARD_PENDING | CARD_EXPIRED |
+   * CARD_REVOKED | FLAGGED_DUPLICATE. The client uses this to choose the CTA.
    */
   reason: string;
+  /** Which record satisfied verification (optional, for support/debugging). */
+  source?: "PROFILE_KYC" | "IDENTITY" | "CARD" | null;
+}
+
+function toCardSummary(card: MemberVerificationCard | null): MembershipCardSummary | null {
+  if (!card) return null;
+  return {
+    id: card.id,
+    cardCode: card.cardCode,
+    status: card.status,
+    gender: card.gender,
+    isGenderLocked: card.isGenderLocked,
+    expiryDate: card.expiryDate,
+  };
 }
 
 export async function getMembershipStatus(userId: string): Promise<MembershipStatus> {
-  const [identity, links] = await Promise.all([
-    prisma.identityVerification.findUnique({
-      where: { userId },
-      select: { status: true },
-    }),
-    prisma.userCardLink.findMany({
-      where: { userId },
-      orderBy: { linkedAt: "desc" },
-      select: {
-        card: {
-          select: {
-            id: true,
-            cardCode: true,
-            status: true,
-            gender: true,
-            isGenderLocked: true,
-            expiryDate: true,
-          },
-        },
-      },
-    }),
-  ]);
-
-  const now = new Date();
-  const approvedCard =
-    links
-      .map((link) => link.card)
-      .find(
-        (card) => card.status === "APPROVED" && (card.expiryDate === null || card.expiryDate > now),
-      ) ?? null;
-
-  if (identity?.status === "APPROVED" || approvedCard) {
-    return {
-      canPublish: true,
-      identityStatus: identity?.status ?? null,
-      card: approvedCard,
-      reason: "VERIFIED",
-    };
-  }
-
-  const latest = links[0]?.card ?? null;
-  let reason = "NO_IDENTITY";
-  if (latest) {
-    if (latest.status === "REVOKED") reason = "CARD_REVOKED";
-    else if (latest.expiryDate && latest.expiryDate <= now) reason = "CARD_EXPIRED";
-    else reason = "CARD_PENDING";
-  } else if (identity) {
-    reason = "NOT_APPROVED";
-  }
-
+  const v = await getMemberVerification(userId);
   return {
-    canPublish: false,
-    identityStatus: identity?.status ?? null,
-    card: latest,
-    reason,
+    canPublish: v.verified,
+    identityStatus: v.identityStatus,
+    card: toCardSummary(v.card),
+    reason: v.reason,
+    source: v.source,
   };
 }

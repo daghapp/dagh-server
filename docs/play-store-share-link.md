@@ -8,7 +8,7 @@ https://play.google.com/store/apps/details?id=com.simplymark.diasporansync
 
 ## How it works
 
-1. A user shares a profile/event/post → server returns a share URL (`/share/{type}/{id}`).
+1. A user shares a profile/event/post/community event/webinar → server returns a share URL (`/share/{type}/{id}`).
 2. Recipient opens the URL. The page renders Open Graph metadata for rich previews.
 3. On a non-bot client, JavaScript attempts to open the app via the deep-link scheme (`diasporansync://share/{type}/{id}`).
 4. If the app is not installed (deep link fails within ~1.5s), the page redirects to the Play Store listing.
@@ -40,7 +40,7 @@ direct listing.
 
 ## How Android users share with friends
 
-- Tap **Share** on a profile/event/post in the app → copies the share URL.
+- Tap **Share** on a profile/event/post/community event/webinar in the app → copies the share URL.
 - Send via WhatsApp/SMS/any messenger.
 - Friend taps link → app opens if installed, otherwise Play Store search/listing opens for install.
 - After install, tapping the link again opens the shared content directly in the app.

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
 import { getClientPlatform } from "../../helpers/client-platform.js";
 import * as deepLinkService from "./deep-link.service.js";
+import type { ShareType } from "./deep-link.service.js";
 
 export class DeepLinksController {
   async create(req: Request, res: Response) {
@@ -9,7 +10,11 @@ export class DeepLinksController {
       const userId = req.user?.id;
       if (!userId) return fail(res, 401, "Unauthorized");
       const { type, id } = req.body || {};
-      if (!type || !id || !["profile", "event", "post", "app"].includes(type)) {
+      if (
+        !type ||
+        !id ||
+        !["profile", "event", "post", "app", "community-event", "webinar"].includes(type)
+      ) {
         return fail(res, 400, "Invalid type or id");
       }
       const link = await deepLinkService.createSmartLink({
@@ -46,12 +51,13 @@ export class DeepLinksController {
     try {
       const type = String(req.params.type);
       const id = String(req.params.id);
-      if (!["profile", "event", "post", "app"].includes(type)) return fail(res, 404, "Not found");
+      if (!["profile", "event", "post", "app", "community-event", "webinar"].includes(type))
+        return fail(res, 404, "Not found");
       const ua = req.headers["user-agent"] || "";
       const platform = deepLinkService.detectPlatform(ua);
       const token = String(req.query.token || "");
       const deepLink = deepLinkService.buildDeepLink(
-        { type: type as "profile" | "event" | "post" | "app", id },
+        { type: type as ShareType, id },
         token || undefined,
       );
       const storeUrl = token

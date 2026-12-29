@@ -618,7 +618,7 @@ holds `IDENTITY.VIEW_BIOMETRIC`. Status changes are pushed via
 `NotificationOutbox` (`IDENTITY_STATUS_CHANGED`), and a retention clock is reset
 on every review/appeal decision.
 
-Capability gating: `requireVerified` middleware (src/middleware/require-verified.ts) blocks unverified users from posting/listing/hosting/fundraising.
+Capability gating: `requireVerified` middleware (src/middleware/require-verified.ts) blocks unverified users from posting/listing/hosting/fundraising. It uses the shared member-verification predicate (`getMemberVerification()`), which accepts profile KYC (derived `isFullyVerified()`), legacy `IdentityVerification` APPROVED, or an approved unexpired vault card. Revoked/flagged-duplicate cards override other sources. The dating gate (`requireKYCVerification`) and `GET /verification/status` use the same predicate.
 
 ### Reusable card vault and gender lock
 
@@ -641,8 +641,10 @@ reason }`, the same decision the write gate makes; use it to choose between
 - `POST /verification/cards/{cardId}/gender/confirm` — confirm and permanently
   lock gender against the card.
 
-Publishing and transaction routes accept either the legacy approved identity
-verification or an approved, unexpired vault card. Once gender is confirmed it
+Publishing and transaction routes accept a fully verified profile KYC, the
+legacy approved identity verification, or an approved, unexpired vault card
+(same shared predicate as dating/`GET /verification/status`). Revoked or
+flagged-duplicate cards override other sources. Once gender is confirmed it
 cannot be changed by `PATCH /profile` or the dating profile endpoints: they
 return `409 GENDER_LOCKED` with the locked value. The database enforces the same
 rule with triggers. A mismatch found during review is handled by rejecting or

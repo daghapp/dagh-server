@@ -128,7 +128,7 @@ model VerificationAppeal {
 }
 ```
 
-**Roles/permissions:** extend `AccountType`/`VerificationLevel`. Add `canPost`, `canListProperty`, `canHostWebinar`, `canFundraise` derived from `IdentityVerification.status === APPROVED` + level. Enforce via a `requireVerified(action)` middleware (`src/middleware/`) that calls `kyc-verification.service.ts` and returns 403 `VERIFICATION_REQUIRED` with next step (reuse `KYCVerificationError` pattern).
+**Roles/permissions:** extend `AccountType`/`VerificationLevel`. Add `canPost`, `canListProperty`, `canHostWebinar`, `canFundraise` derived from the shared member-verification predicate (`getMemberVerification()` / `getMembershipStatus()`; profile KYC, legacy IdentityVerification APPROVED, or approved unexpired vault card; fraud-card signals override) + level. Enforce via a `requireVerified(action)` middleware (`src/middleware/`) backed by `getMembershipStatus()` and returning 403 `VERIFICATION_REQUIRED` with next step/reason (dating uses `requireKYCVerification()` / same predicate).
 
 **Pipeline (async, queued):**
 

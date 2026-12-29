@@ -11,7 +11,14 @@ const APP_STORE_URL = deepLinkService.getAppStoreUrl();
 const APP_SCHEME = process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync";
 const API_BASE_URL = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN).replace(/\/$/, "");
 
-type ShareType = "profile" | "event" | "post" | "brief" | "app";
+type ShareType =
+  | "profile"
+  | "event"
+  | "post"
+  | "brief"
+  | "app"
+  | "community-event"
+  | "webinar";
 
 interface ShareMeta {
   type: ShareType;
@@ -95,6 +102,45 @@ async function fetchMeta(type: ShareType, id: string): Promise<ShareMeta | null>
       title: tour.title || "Group event on Diaspora Sync",
       description: tour.shortDescription || tour.description || "Group event on Diaspora Sync",
       image: tour.coverImage || null,
+      url,
+    };
+  }
+  if (type === "community-event") {
+    const event = await prisma.event.findFirst({
+      where: { isPublished: true, OR: [{ id }, { slug: id }] },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        imageUrl: true,
+      },
+    });
+    if (!event) return null;
+    return {
+      type,
+      id: event.id,
+      title: event.title || "Community event on Diaspora Sync",
+      description: event.description || "Community event on Diaspora Sync",
+      image: event.imageUrl || null,
+      url,
+    };
+  }
+  if (type === "webinar") {
+    const webinar = await prisma.webinar.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+      },
+    });
+    if (!webinar) return null;
+    return {
+      type,
+      id: webinar.id,
+      title: webinar.title || "Webinar on Diaspora Sync",
+      description: webinar.description || "Webinar on Diaspora Sync",
+      image: null,
       url,
     };
   }
@@ -396,7 +442,7 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         return fail(res, 500, "Failed to render brief");
       }
     }
-    if (!["profile", "event", "post"].includes(type)) {
+    if (!["profile", "event", "post", "community-event", "webinar"].includes(type)) {
       return fail(res, 404, "Not found");
     }
     try {
@@ -456,7 +502,7 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         appStoreUrl: deepLinkService.getAppStoreUrl(),
       });
     }
-    if (!type || !id || !["profile", "event", "post"].includes(type)) {
+    if (!type || !id || !["profile", "event", "post", "community-event", "webinar"].includes(type)) {
       return fail(res, 400, "Invalid type or id");
     }
     const meta = await fetchMeta(type, id);

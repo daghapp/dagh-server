@@ -16,11 +16,18 @@ document maps them so a change lands in the right place.
 ## TL;DR
 
 - **Publishing/transacting** (forums, posts, listings, crowdfunding, webinar
-  hosting, provider reviews) is gated by `requireVerified`, which accepts either
-  the **identity pipeline** or the **reusable card vault**.
-- **Dating discovery** is gated by `requireKYCVerification`, which accepts either
-  the fully verified **`ProfileVerification`** record or an **APPROVED,
-  unexpired vault card** linked to the user.
+  hosting, provider reviews) is gated by `requireVerified`, which uses the
+  shared member-verification predicate (`getMemberVerification()` in
+  `src/services/member-verification.service.ts`). It accepts **profile KYC**
+  (`ProfileVerification`, derived `isFullyVerified()`), the legacy **identity
+  pipeline** (`IdentityVerification.status === "APPROVED"`), or an **APPROVED,
+  unexpired vault card**.
+- **Dating discovery** is gated by `requireKYCVerification`, which uses the same
+  shared predicate (profile KYC, legacy identity APPROVED, or approved unexpired
+  vault card). Dating and Community gates/status now agree.
+- **Fraud signals override everything:** a linked card with status `REVOKED` or
+  `FLAGGED_DUPLICATE` blocks verification in both modules, even if another
+  record is verified.
 - **Community video access** is gated by **YouTube channel-subscription
   verification** (OAuth + channel grants). It has nothing to do with identity
   verification.
@@ -135,8 +142,9 @@ the user's gender and a database trigger rejects later changes.
 | | |
 | --- | --- |
 | Middleware | `requireVerified(action)` in `src/middleware/require-verified.ts` |
-| Decision | `getMembershipStatus(userId)` in `src/services/membership-access.service.ts` |
-| Satisfied by | `IdentityVerification.status === "APPROVED"` **or** a linked `VerificationCard` with `status === "APPROVED"` and no expiry in the past |
+| Decision | `getMembershipStatus(userId)` in `src/services/membership-access.service.ts` (backed by `getMemberVerification()` in `src/services/member-verification.service.ts`) |
+| Satisfied by | Profile KYC fully verified (`ProfileVerification`, derived `isFullyVerified()`), **or** `IdentityVerification.status === "APPROVED"`, **or** a linked `VerificationCard` with `status === "APPROVED"` and no expiry in the past |
+| Fraud override | A linked card that is `REVOKED` or `FLAGGED_DUPLICATE` blocks verification (`CARD_REVOKED` / `FLAGGED_DUPLICATE`) even if another record is verified |
 | UI endpoint | `GET /verification/cards/membership` |
 | Failure | `403 { code: "VERIFICATION_REQUIRED", action, status, reason, card }` |
 
@@ -152,8 +160,9 @@ Guarded routes:
 | `POST /webinars` | `host` |
 | `POST /providers/:id/reviews` | `review` |
 
-This gate does **not** consult `ProfileVerification`, so a user can be fully KYC
-verified for dating and still be blocked from publishing (or the reverse).
+This gate uses the same shared predicate as the dating gate and
+`GET /verification/status`, so a member verified in one module is treated as
+verified everywhere (subject to fraud-signal overrides).
 
 ### 1.6 Age gate (`requireAdult`)
 
@@ -290,20 +299,22 @@ current environment before payment processing can be enabled.
 
 ## 4. Gaps and caveats
 
-1. **Two identity sources for dating are accepted.** The card vault advertises
-   a `dating` context and `requireKYCVerification` now accepts an approved,
-   unexpired linked card alongside `ProfileVerification`. Neither dating nor
-   membership filters by `context`, so linking a card in one context satisfies
-   both gates.
-2. **The membership gate ignores profile KYC.** Any approved card satisfies
-   `requireVerified`, and `ProfileVerification` is invisible to it. Conversely,
-   a fully `ProfileVerification`-verified user is still blocked from publishing
-   unless they also have `IdentityVerification` or a vault card.
+1. **Multiple identity sources, one shared predicate.** `getMemberVerification()`
+   (`src/services/member-verification.service.ts`) is the single source of truth
+   for member verification. Dating (`requireKYCVerification`), Community
+   (`requireVerified` / `getMembershipStatus()`), `GET /verification/status`, and
+   `GET /verification/cards/membership` all use it. It accepts profile KYC
+   (derived `isFullyVerified()`), legacy `IdentityVerification` APPROVED, or an
+   approved unexpired vault card. Card fraud signals (`REVOKED`,
+   `FLAGGED_DUPLICATE`) override all sources.
+2. **Context is not enforced by gates.** The card vault stores a `UserCardLink`
+   `context` (`dating`, `profile`, `membership`), but the shared predicate does
+   not filter by context: any approved, unexpired linked card counts.
 3. **Stored vs derived verification.** `ProfileVerification.isVerified` is a
-   stored admin-settable flag, while dating gating uses the derived
-   `isFullyVerified()`. They can disagree if flags and statuses drift; the
-   backfill script `scripts/backfill-dating-verification-sync.ts` exists to
-   reconcile completed KYC with dating applications.
+   stored admin-settable flag, while gating uses the derived `isFullyVerified()`.
+   They can disagree if flags and statuses drift; the backfill script
+   `scripts/backfill-dating-verification-sync.ts` exists to reconcile completed
+   KYC with dating applications.
 4. **Legacy model.** `UserVerification` + `VerificationLevel` are still read by
    admin user lists but are not written by the current verification flows.
 5. **Duplicate helpers.** `src/helpers/profileVerification.ts` and
@@ -313,8 +324,9 @@ current environment before payment processing can be enabled.
    face match with fixed values until a provider is wired.
 7. **Three admin queues, three models.** `/admin/profile-verifications`
    (`ProfileVerification`), `/admin/verifications` (`IdentityVerification`) and
-   `/admin/verification-cards` (`VerificationCard`) are distinct; approving in
-   one does not update another.
+   `/admin/verification-cards` (`VerificationCard`) are distinct. Profile KYC
+   admin approval is enough to unlock both modules via the shared predicate, but
+   approving in one queue does not update the other records.
 8. **Dating application approval is separate.** `DatingApplication` is an admin
    screening queue and is not the same as KYC; the swipe gate checks KYC only.
 9. **`ip_address_verification` is dead.** The column and enum value exist but no
@@ -327,9 +339,10 @@ current environment before payment processing can be enabled.
 | Goal | Change |
 | --- | --- |
 | Gate a new publishing/transacting route | Add `requireVerified("action")` (`src/middleware/require-verified.ts`) |
-| Gate a feature on full profile KYC | Call `requireKYCVerification()` (`src/services/kyc-verification.service.ts`) |
-| Change what counts as fully KYC verified | `src/helpers/verification-status.ts` (`isFullyVerified`) for the profile-KYC path; `getKYCVerificationState` in `src/services/kyc-verification.service.ts` for the vault-card path |
-| Change which vault cards unlock dating | `getKYCVerificationState` (`src/services/kyc-verification.service.ts`) and the candidate filter in `src/services/matching.service.ts` |
+| Gate a feature on member verification (dating/community) | Call `requireKYCVerification()` or `requireVerified()` as appropriate; both use the shared predicate |
+| Change what counts as verified (all gates/status) | `getMemberVerification()` (`src/services/member-verification.service.ts`) |
+| Change what counts as fully KYC verified (KYC step derivation) | `src/helpers/verification-status.ts` (`isFullyVerified`) |
+| Change card fraud precedence / reasons | `getMemberVerification()` (`src/services/member-verification.service.ts`) |
 | Gate an adult surface | Add `requireAdult("action")` |
 | Change card-vault review or gender lock | `src/modules/verification-vault/` |
 | Change identity-pipeline review | `src/modules/identity-verification/` |

@@ -67,13 +67,17 @@ Mounted at `/verification/cards`, Bearer auth.
 | `GET` | `/me` | — | The caller's linked cards and contexts. |
 | `POST` | `/:cardId/link` | `context` | Reuses a card the caller already owns in another module. |
 | `POST` | `/:cardId/gender/confirm` | `gender` | Confirms and locks. Idempotent for the same value; `409` for a different one. |
-| `GET` | `/membership` | — | `{ canPublish, identityStatus, card, reason }` — the same decision `requireVerified` makes. |
+| `GET` | `/membership` | — | `{ canPublish, identityStatus, card, reason, source? }` — the same decision `requireVerified` makes. |
 
 ## Membership gate
 
-Publishing and transaction routes use `requireVerified`, which now accepts
-either an `APPROVED` identity verification or an `APPROVED`, unexpired vault
-card. The failure body carries the reason so the app can choose the next screen:
+Publishing and transaction routes use `requireVerified`, backed by the shared
+member-verification predicate (`getMemberVerification()`). It accepts a fully
+verified profile KYC (`ProfileVerification`, derived `isFullyVerified()`), an
+`APPROVED` legacy identity verification, or an `APPROVED`, unexpired vault
+card. A `REVOKED` or `FLAGGED_DUPLICATE` card overrides other verification
+sources. The failure body carries the reason so the app can choose the next
+screen:
 
 ```json
 {

@@ -5,6 +5,7 @@ import {
   inferCurrentStep,
   isFullyVerified,
 } from "../helpers/verification-status.js";
+import { getMemberVerification } from "./member-verification.service.js";
 
 // ─────────────────────────────────────────
 // KYC verification gate for tour-to-dating.
@@ -49,52 +50,39 @@ export interface KYCVerdict {
 }
 
 /**
- * Resolve the authenticated user's KYC verification state. Returns a verdict
- * without throwing so callers can branch (proceed vs. block).
+ * Resolve the authenticated user's verification state for dating.
+ *
+ * Uses the shared member-verification predicate so Dating and Community agree:
+ * profile KYC (derived isFullyVerified), an approved legacy IdentityVerification,
+ * or an approved unexpired vault card all satisfy verification. Revoked/flagged
+ * cards override everything.
  */
 export async function getKYCVerificationState(userId: string): Promise<KYCVerdict> {
-  const now = new Date();
-  const [userProfile, approvedCard] = await Promise.all([
-    prisma.userProfile.findUnique({ where: { userId } }),
-    prisma.userCardLink.findFirst({
-      where: {
-        userId,
-        card: {
-          status: "APPROVED",
-          OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
-        },
-      },
-      select: { id: true },
-    }),
-  ]);
+  const v = await getMemberVerification(userId);
 
-  const verification = userProfile
-    ? await prisma.profileVerification.findUnique({
-        where: { userProfileId: userProfile.id },
-      })
-    : null;
+  const kycRecord = v.kyc?.record ?? null;
+  const profileKycVerified = v.kyc?.isFullyVerified ?? false;
 
-  const profileVerified = isFullyVerified(verification);
-  const cardVerified = Boolean(approvedCard);
-  const verified = profileVerified || cardVerified;
+  // When verification is satisfied by a legacy source (identity/card) rather than
+  // profile KYC, report all KYC steps as complete so the app doesn't show a stale
+  // "incomplete" step state alongside an isVerified=true verdict.
+  const verifiedByLegacySource = v.verified && !profileKycVerified;
 
   return {
-    verified,
-    profileExists: userProfile !== null,
-    currentStep:
-      cardVerified && !profileVerified
-        ? null
-        : inferCurrentStep(verification, verification?.validationStep ?? null),
-    completedSteps: cardVerified
+    verified: v.verified,
+    profileExists: v.profileExists,
+    currentStep: verifiedByLegacySource
+      ? null
+      : inferCurrentStep(kycRecord, (kycRecord as { validationStep?: string | null } | null)?.validationStep ?? null),
+    completedSteps: verifiedByLegacySource
       ? [...VERIFICATION_STEPS]
-      : getCompletedVerificationSteps(verification),
+      : getCompletedVerificationSteps(kycRecord),
   };
 }
 
 /**
- * Verify the user is KYC-clean for dating. Throws KYCVerificationError (HTTP 403)
- * when any verification step is incomplete or rejected, which the controller
- * converts into a block response prompting the user to finish verification.
+ * Verify the user is verified for dating. Throws KYCVerificationError (HTTP 403)
+ * when not verified, which the controller converts into a block response.
  */
 export async function requireKYCVerification(userId: string): Promise<KYCVerdict> {
   const verdict = await getKYCVerificationState(userId);

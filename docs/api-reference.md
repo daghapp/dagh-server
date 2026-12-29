@@ -10,13 +10,13 @@ what each one does, its request payload, and key response/error details.
 
 **Auth column legend**
 
-| Value    | Meaning                                                            |
-| -------- | ------------------------------------------------------------------ |
-| Public   | No authentication required                                         |
-| Bearer   | Requires `Authorization: Bearer <accessToken>`                     |
-| Admin    | Bearer token **plus** an `ADMIN` (or `MODERATOR`) account type     |
-| Verified | Bearer token **plus** `IdentityVerification.status === "APPROVED"` |
-| Hubtel   | Called by Hubtel's payment server (validated signature)            |
+| Value    | Meaning                                                                                                                    |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Public   | No authentication required                                                                                                 |
+| Bearer   | Requires `Authorization: Bearer <accessToken>`                                                                             |
+| Admin    | Bearer token **plus** an `ADMIN` (or `MODERATOR`) account type                                                             |
+| Verified | Bearer token **plus** member verification (shared predicate: profile KYC, legacy IdentityVerification APPROVED, or approved unexpired vault card; fraud-card signals override) |
+| Hubtel   | Called by Hubtel's payment server (validated signature)                                                                    |
 
 **Response envelope**
 
@@ -271,8 +271,12 @@ See `docs/verification-flow.md` for the full frontend integration guide.
 
 ### Trust & compliance identity pipeline
 
-Separate from the legacy step-by-step flow above. A verified identity here means
-`IdentityVerification.status === "APPROVED"`; it gates posting, listings, hosting, and fundraising.
+Separate from the legacy profile-KYC step flow above. This pipeline writes
+`IdentityVerification` records. Member verification for posting/listing/hosting/
+fundraising (and dating) is decided by the shared predicate
+(`getMemberVerification()`): profile KYC (`ProfileVerification`, derived
+`isFullyVerified()`), legacy `IdentityVerification.status === "APPROVED"`, or an
+approved unexpired vault card. Revoked/flagged-duplicate cards override.
 
 | Method | Endpoint                            | Auth   | What it does                                                                              |
 | ------ | ----------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
@@ -2010,34 +2014,37 @@ and real-activity announcements deep-link to `/briefs/latest`.
 
 ## Shareable Preview Links
 
-Public, unauthenticated HTML preview pages for sharing a profile, a group event,
-or a community post via WhatsApp, Facebook, SMS, etc. Each page carries Open
-Graph / Twitter metadata for rich previews and attempts to open the app via the
-configured deep-link scheme, falling back to the Play Store / App Store URLs
-configured in the environment.
+Public, unauthenticated HTML preview pages for sharing a profile, group event
+(tour package), community event, webinar, or a community post via WhatsApp,
+Facebook, SMS, etc. Each page carries Open Graph / Twitter metadata for rich
+previews and attempts to open the app via the configured deep-link scheme,
+falling back to the Play Store / App Store URLs configured in the environment.
 
-| Method   | Endpoint                | Auth   | What it does                                                                                                                                                                                                                                                                                                   |
-| -------- | ----------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET      | `/share/profile/:id`    | Public | Preview page for a user profile.                                                                                                                                                                                                                                                                               |
-| GET      | `/share/event/:id`      | Public | Preview page for a group event (tour package).                                                                                                                                                                                                                                                                 |
-| GET      | `/share/post/:id`       | Public | Preview page for a community post (video card).                                                                                                                                                                                                                                                                |
-| GET      | `/share/app`            | Public | Legacy preview page for an app invite; `?inviter=Name` sets the inviter. New invites use direct Play Store / App Store links.                                                                                                                                                                                  |
-| GET      | `/download`             | Public | Legacy device-aware app download redirect (Android → Play Store, iOS → App Store). Preserves an invite `?token=` for attribution. Also available at `/share/download`.                                                                                                                                         |
-| POST     | `/share/links`          | Bearer | Generate a share URL + title + image for a given `{ type, id }` (`type` may be `profile`, `event`, `post`, or `app`). For `type: "app"` `shareUrl` is the direct store listing for the caller's platform. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `playStoreUrl`, and `appStoreUrl`. |
-| POST     | `/share/smart-links`    | Bearer | Alias of `/share/links`.                                                                                                                                                                                                                                                                                       |
-| GET/POST | `/share/resolve`        | Public | Resolve a deferred deep-link token (`?token=` or `{ token }`) to its `{ type, id }` target.                                                                                                                                                                                                                    |
-| GET      | `/share/resolve/:token` | Public | Resolve a deferred deep-link token to its target.                                                                                                                                                                                                                                                              |
+| Method   | Endpoint                    | Auth   | What it does                                                                                                                                                                                                                                                                                                                                 |
+| -------- | --------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET      | `/share/profile/:id`        | Public | Preview page for a user profile.                                                                                                                                                                                                                                                                                                             |
+| GET      | `/share/event/:id`          | Public | Preview page for a group event (tour package).                                                                                                                                                                                                                                                                                               |
+| GET      | `/share/community-event/:id`| Public | Preview page for a community event (published `Event`, by id or slug). Redirects into the app (Events tab landing; no single-event screen yet).                                                                                                                                                                                                |
+| GET      | `/share/webinar/:id`        | Public | Preview page for a webinar. Redirects into the app (Events tab landing; no single-webinar screen yet).                                                                                                                                                                                                                                       |
+| GET      | `/share/post/:id`           | Public | Preview page for a community post (video card).                                                                                                                                                                                                                                                                                              |
+| GET      | `/share/brief/:id`          | Public | Public readable page for a published daily brief (by date `YYYY-MM-DD` or id).                                                                                                                                                                                                                                                               |
+| GET      | `/share/app`                | Public | Legacy preview page for an app invite; `?inviter=Name` sets the inviter. New invites use direct Play Store / App Store links.                                                                                                                                                                                                                |
+| GET      | `/download`                 | Public | Legacy device-aware app download redirect (Android → Play Store, iOS → App Store). Preserves an invite `?token=` for attribution. Also available at `/share/download`.                                                                                                                                                                       |
+| POST     | `/share/links`              | Bearer | Generate a share URL + title + image for a given `{ type, id }` (`type`: `profile`, `event`, `post`, `community-event`, `webinar`, `brief`, or `app`). For `type: "app"` `shareUrl` is the direct store listing for the caller's platform. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `playStoreUrl`, and `appStoreUrl`. |
+| POST     | `/share/smart-links`        | Bearer | Alias of `/share/links`.                                                                                                                                                                                                                                                                                                                     |
+| GET/POST | `/share/resolve`            | Public | Resolve a deferred deep-link token (`?token=` or `{ token }`) to its `{ type, id }` target.                                                                                                                                                                                                                                                  |
+| GET      | `/share/resolve/:token`     | Public | Resolve a deferred deep-link token to its target.                                                                                                                                                                                                                                                                                            |
 
 ### Smart Deep Links
 
 Device-aware smart link creation and resolution for contextual onboarding.
 
-| Method   | Endpoint                     | Auth   | What it does                                                                                                                                                                                                                                               |
-| -------- | ---------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST     | `/deep-links/links`          | Bearer | Create a smart link (`{ type, id }`); for `type: "app"` `shareUrl` is the direct Play Store / App Store link for the caller's platform; other types return their preview page. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `target`. |
-| GET/POST | `/deep-links/resolve`        | Public | Resolve a token (`?token=` or `{ token }`) to its target.                                                                                                                                                                                                  |
-| GET      | `/deep-links/resolve/:token` | Public | Resolve a token to its target.                                                                                                                                                                                                                             |
-| POST     | `/deep-links/claim`          | Public | Alias of resolve (install-lifecycle claim).                                                                                                                                                                                                                |
+| Method   | Endpoint                     | Auth   | What it does                                                                                                                                                                                                                                                                                         |
+| -------- | ---------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST     | `/deep-links/links`          | Bearer | Create a smart link (`{ type, id }`; type: `profile`, `event`, `post`, `app`, `community-event`, `webinar`). For `type: "app"` `shareUrl` is the direct Play Store / App Store link for the caller's platform; other types return their preview page. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `target`. |
+| GET/POST | `/deep-links/resolve`        | Public | Resolve a token (`?token=` or `{ token }`) to its target.                                                                                                                                                                                                                                            |
+| GET      | `/deep-links/resolve/:token` | Public | Resolve a token to its target.                                                                                                                                                                                                                                                                       |
+| POST     | `/deep-links/claim`          | Public | Alias of resolve (install-lifecycle claim).                                                                                                                                                                                                                                                          |
 | GET      | `/deep-links/go/:type/:id`   | Public | Device-aware redirect page that tries the deep link then falls back to the store.                                                                                                                                                                          |
 
 ### Contact Book & Social Graph Matching
