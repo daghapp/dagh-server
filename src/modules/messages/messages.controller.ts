@@ -530,7 +530,9 @@ export const getConversations = async (req: Request, res: Response) => {
         unreadCount: unreadMap.get(conv.id) ?? 0,
         otherUser: isGroup ? null : (userMap.get(otherParticipantId) ?? null),
         profile: isGroup ? null : (profileMap.get(otherParticipantId) ?? null),
-        memberCount: isGroup ? ((conv as any).participantsRows?.length ?? conv.participants.length) : 2,
+        memberCount: isGroup
+          ? ((conv as any).participantsRows?.length ?? conv.participants.length)
+          : 2,
       };
     });
 

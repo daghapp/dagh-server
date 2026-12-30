@@ -100,7 +100,10 @@ async function personalize<
     const base = withItems(row);
     if (base.items.length === 0) return base;
     try {
-      const { items, personalized, topPickId, headline } = await svc.personalizeBriefItems(req.user.id, base.items);
+      const { items, personalized, topPickId, headline } = await svc.personalizeBriefItems(
+        req.user.id,
+        base.items,
+      );
       return { ...base, items, personalized, topPickId, headline, isCaughtUp: false };
     } catch {
       return base;

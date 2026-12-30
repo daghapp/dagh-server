@@ -585,13 +585,19 @@ function buildGoalCandidates(signals: BriefSignals): CuratedBriefItem[] {
   if (signals.relocationInterest) {
     items.push({
       id: "goal:move-plan",
-      title: signals.locationName ? `Keep planning your move around ${signals.locationName}` : "Keep planning your move",
+      title: signals.locationName
+        ? `Keep planning your move around ${signals.locationName}`
+        : "Keep planning your move",
       body: "Pick up where you left off and review the next steps for your relocation plan.",
       route: "/tours",
       topic: "TRAVEL",
     });
   }
-  if (signals.casualDatingInterest || signals.companionInterest || (signals.behavior.DATING ?? 0) >= 1) {
+  if (
+    signals.casualDatingInterest ||
+    signals.companionInterest ||
+    (signals.behavior.DATING ?? 0) >= 1
+  ) {
     items.push({
       id: "goal:dating-next",
       title: "Your dating picks are waiting",
@@ -633,9 +639,12 @@ function buildGoalCandidates(signals: BriefSignals): CuratedBriefItem[] {
 function personalizedHeadline(profile: BriefProfile): string {
   const name = profile.userName;
   const { signals } = profile;
-  if (name && signals.locationName) return `Good morning, ${name} — your brief for ${signals.locationName}`;
-  if (name && signals.relocationInterest) return `Good morning, ${name} — your move plan, made for you`;
-  if (name && (signals.casualDatingInterest || signals.companionInterest)) return `Good morning, ${name} — your daily picks are ready`;
+  if (name && signals.locationName)
+    return `Good morning, ${name} — your brief for ${signals.locationName}`;
+  if (name && signals.relocationInterest)
+    return `Good morning, ${name} — your move plan, made for you`;
+  if (name && (signals.casualDatingInterest || signals.companionInterest))
+    return `Good morning, ${name} — your daily picks are ready`;
   if (name) return `Good morning, ${name} — your Daily Brief`;
   if (signals.locationName) return `Your Daily Brief for ${signals.locationName}`;
   return "Your Daily Brief";
@@ -649,7 +658,9 @@ function personalizedSummary(items: PersonalizedBriefItem[], profile: BriefProfi
     const prefix = index === 0 ? "Top pick: " : "";
     return item.reason ? `- ${prefix}${item.title} (${item.reason})` : `- ${prefix}${item.title}`;
   });
-  const topLine = top?.reason ? `Today’s focus: ${top.title}. ${top.reason}.` : `Today’s focus: ${top?.title ?? "your top picks"}.`;
+  const topLine = top?.reason
+    ? `Today’s focus: ${top.title}. ${top.reason}.`
+    : `Today’s focus: ${top?.title ?? "your top picks"}.`;
   return `${headline}\n${topLine}\n${lines.join("\n")}`;
 }
 
@@ -687,7 +698,8 @@ async function buildAndSaveUserBrief(
   profileOverride?: BriefProfile,
 ): Promise<{ snapshot: UserBriefSnapshot; profile: BriefProfile }> {
   const basePool = candidatePoolForBrief(brief, baseItems);
-  const profile = profileOverride ?? (await loadBriefProfile(userId, new Set(basePool.map(itemTopic))));
+  const profile =
+    profileOverride ?? (await loadBriefProfile(userId, new Set(basePool.map(itemTopic))));
   const goalCandidates = buildGoalCandidates(profile.signals);
   const pool = candidatePoolForBrief(brief, [...baseItems, ...goalCandidates]);
   const limit = Math.max(baseItems.length, 3);
@@ -846,7 +858,10 @@ function buildPersonalizedPayload(
   });
   const name = profile.userName;
   const greeting = name ? `Good morning, ${name}.` : "Good morning.";
-  const body = lines.length > 0 ? `${greeting}\nToday's picks for you:\n${lines.join("\n")}` : EMPTY_BRIEF_BODY;
+  const body =
+    lines.length > 0
+      ? `${greeting}\nToday's picks for you:\n${lines.join("\n")}`
+      : EMPTY_BRIEF_BODY;
 
   return {
     payload: buildAnnouncementPayload({
@@ -1003,8 +1018,14 @@ export type PersonalizedBriefItem = CuratedBriefItem & { reason?: string; isTopP
 export async function personalizeBriefItems(
   userId: string,
   items: CuratedBriefItem[],
-): Promise<{ items: PersonalizedBriefItem[]; personalized: boolean; topPickId: string | null; headline: string }> {
-  if (items.length === 0) return { items, personalized: false, topPickId: null, headline: "Your Daily Brief" };
+): Promise<{
+  items: PersonalizedBriefItem[];
+  personalized: boolean;
+  topPickId: string | null;
+  headline: string;
+}> {
+  if (items.length === 0)
+    return { items, personalized: false, topPickId: null, headline: "Your Daily Brief" };
 
   const profile = await loadBriefProfile(userId, new Set(items.map(itemTopic)));
   const pool = [...items, ...buildGoalCandidates(profile.signals)];
@@ -1107,12 +1128,14 @@ export async function getBriefPreferences(userId: string) {
 
 export async function updateBriefPreferences(userId: string, input: BriefPreferencesInput) {
   const topics = input.topics === undefined ? undefined : normalizeTopics(input.topics);
-  const mutedTopics = input.mutedTopics === undefined ? undefined : normalizeTopics(input.mutedTopics);
+  const mutedTopics =
+    input.mutedTopics === undefined ? undefined : normalizeTopics(input.mutedTopics);
 
   let maxPushItems: number | undefined;
   if (input.maxPushItems !== undefined) {
     const n = Number(input.maxPushItems);
-    if (!Number.isFinite(n) || n < 1 || n > 5) throw new Error("maxPushItems must be between 1 and 5");
+    if (!Number.isFinite(n) || n < 1 || n > 5)
+      throw new Error("maxPushItems must be between 1 and 5");
     maxPushItems = Math.round(n);
   }
 
@@ -1149,7 +1172,9 @@ export async function updateBriefPreferences(userId: string, input: BriefPrefere
   };
 }
 
-export async function getBriefStreak(userId: string): Promise<{ streakDays: number; lastSeenDate: string | null }> {
+export async function getBriefStreak(
+  userId: string,
+): Promise<{ streakDays: number; lastSeenDate: string | null }> {
   const seen = await prisma.userDailyBrief.findMany({
     where: { userId, seenAt: { not: null } },
     orderBy: { date: "desc" },
@@ -1158,9 +1183,9 @@ export async function getBriefStreak(userId: string): Promise<{ streakDays: numb
   });
   if (seen.length === 0) return { streakDays: 0, lastSeenDate: null };
 
-  const dates = Array.from(
-    new Set(seen.map((row) => row.date.toISOString().slice(0, 10))),
-  ).sort((a, b) => (a > b ? -1 : 1));
+  const dates = Array.from(new Set(seen.map((row) => row.date.toISOString().slice(0, 10)))).sort(
+    (a, b) => (a > b ? -1 : 1),
+  );
   const lastSeenDate = dates[0] ?? null;
 
   // Streak counts consecutive calendar days ending at the most recent seen day.
@@ -1210,7 +1235,9 @@ export async function listSavedBriefItems(userId: string, limit = 20) {
     where: { userId, action: "SAVE" },
     orderBy: { createdAt: "desc" },
     take: Math.min(Math.max(limit, 1), 100),
-    include: { brief: { select: { id: true, date: true, title: true, items: true, candidates: true } } },
+    include: {
+      brief: { select: { id: true, date: true, title: true, items: true, candidates: true } },
+    },
   });
 
   const items = saves.map((row) => {

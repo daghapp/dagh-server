@@ -407,7 +407,9 @@ export const getCallState = async (req: Request, res: Response) => {
             id: call.receiver.id,
             fullName: call.receiver.fullName,
             profileImageUrl:
-              call.receiver.profile?.bio_profile_image_url || call.receiver.profile?.profileUrl || null,
+              call.receiver.profile?.bio_profile_image_url ||
+              call.receiver.profile?.profileUrl ||
+              null,
           }
         : null,
     });

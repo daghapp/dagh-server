@@ -192,7 +192,8 @@ async function viewById(id: string, userId: string): Promise<ConnectionView> {
       addressee: { select: connectionUserSelect },
     },
   });
-  const streakMap = row.status === "ACCEPTED" ? await getStreaksForConnections(userId, [row.id]) : new Map();
+  const streakMap =
+    row.status === "ACCEPTED" ? await getStreaksForConnections(userId, [row.id]) : new Map();
   return toView(row, userId, streakMap.get(row.id) ?? null);
 }
 

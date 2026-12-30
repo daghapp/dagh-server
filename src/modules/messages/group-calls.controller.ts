@@ -68,7 +68,8 @@ export const initiateGroupCall = async (req: Request, res: Response) => {
         status: "RINGING",
         createdAt: call.createdAt.toISOString(),
       };
-      for (const recipientId of recipients) io.to(`user:${recipientId}`).emit("call.incoming", payload);
+      for (const recipientId of recipients)
+        io.to(`user:${recipientId}`).emit("call.incoming", payload);
       io.to(`user:${callerId}`).emit("call.ringing", payload);
     }
 
@@ -83,25 +84,39 @@ export const joinGroupCall = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const callId = String(req.params.callId);
-    const call = await prisma.call.findUnique({ where: { id: callId }, include: { participants: true } });
+    const call = await prisma.call.findUnique({
+      where: { id: callId },
+      include: { participants: true },
+    });
     if (!call || !call.isGroup) return fail(res, 404, "Group call not found");
     const participant = call.participants.find((p) => p.userId === userId);
     if (!participant) return fail(res, 403, "Not a call participant");
-    if (["ENDED", "FAILED", "MISSED", "CANCELLED", "DECLINED"].includes(call.status)) return fail(res, 409, "Call is not active");
+    if (["ENDED", "FAILED", "MISSED", "CANCELLED", "DECLINED"].includes(call.status))
+      return fail(res, 409, "Call is not active");
 
     const now = new Date();
     await prisma.$transaction(async (tx) => {
-      await tx.callParticipant.update({ where: { callId_userId: { callId, userId } }, data: { status: "JOINED", joinedAt: participant.joinedAt ?? now } });
+      await tx.callParticipant.update({
+        where: { callId_userId: { callId, userId } },
+        data: { status: "JOINED", joinedAt: participant.joinedAt ?? now },
+      });
       if (call.status !== "ANSWERED") {
-        await tx.call.update({ where: { id: callId }, data: { status: "ANSWERED", answeredAt: call.answeredAt ?? now } });
+        await tx.call.update({
+          where: { id: callId },
+          data: { status: "ANSWERED", answeredAt: call.answeredAt ?? now },
+        });
       }
     });
 
-    const updated = await prisma.call.findUnique({ where: { id: callId }, include: { participants: true } });
+    const updated = await prisma.call.findUnique({
+      where: { id: callId },
+      include: { participants: true },
+    });
     const io = getIoInstance();
     if (io) {
       const payload = { callId, userId, status: "JOINED" };
-      for (const p of updated?.participants ?? []) io.to(`user:${p.userId}`).emit("call.participant_joined", payload);
+      for (const p of updated?.participants ?? [])
+        io.to(`user:${p.userId}`).emit("call.participant_joined", payload);
     }
     return ok(res, updated);
   } catch (error) {
@@ -114,21 +129,37 @@ export const leaveGroupCall = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const callId = String(req.params.callId);
-    const call = await prisma.call.findUnique({ where: { id: callId }, include: { participants: true } });
+    const call = await prisma.call.findUnique({
+      where: { id: callId },
+      include: { participants: true },
+    });
     if (!call || !call.isGroup) return fail(res, 404, "Group call not found");
     const participant = call.participants.find((p) => p.userId === userId);
     if (!participant) return fail(res, 403, "Not a call participant");
 
     const now = new Date();
-    await prisma.callParticipant.update({ where: { callId_userId: { callId, userId } }, data: { status: "LEFT", leftAt: now } });
-    const updated = await prisma.call.findUnique({ where: { id: callId }, include: { participants: true } });
+    await prisma.callParticipant.update({
+      where: { callId_userId: { callId, userId } },
+      data: { status: "LEFT", leftAt: now },
+    });
+    const updated = await prisma.call.findUnique({
+      where: { id: callId },
+      include: { participants: true },
+    });
 
-    const active = (updated?.participants ?? []).filter((p) => p.status === "JOINED" || p.status === "RINGING");
+    const active = (updated?.participants ?? []).filter(
+      (p) => p.status === "JOINED" || p.status === "RINGING",
+    );
     const anyoneJoined = (updated?.participants ?? []).some((p) => p.joinedAt);
 
     if (active.length === 0) {
-      const durationSec = updated?.answeredAt ? Math.max(0, Math.floor((now.getTime() - updated.answeredAt.getTime()) / 1000)) : 0;
-      await prisma.call.update({ where: { id: callId }, data: { status: "ENDED", endedAt: now, endedBy: userId, durationSec } });
+      const durationSec = updated?.answeredAt
+        ? Math.max(0, Math.floor((now.getTime() - updated.answeredAt.getTime()) / 1000))
+        : 0;
+      await prisma.call.update({
+        where: { id: callId },
+        data: { status: "ENDED", endedAt: now, endedBy: userId, durationSec },
+      });
       // engagement for pairs who joined
       if (anyoneJoined) {
         const joined = (updated?.participants ?? []).filter((p) => p.joinedAt).map((p) => p.userId);
@@ -144,7 +175,8 @@ export const leaveGroupCall = async (req: Request, res: Response) => {
     const io = getIoInstance();
     if (io) {
       const payload = { callId, userId, status: "LEFT" };
-      for (const p of updated?.participants ?? []) io.to(`user:${p.userId}`).emit("call.participant_left", payload);
+      for (const p of updated?.participants ?? [])
+        io.to(`user:${p.userId}`).emit("call.participant_left", payload);
     }
     return ok(res, { ok: true });
   } catch (error) {
@@ -159,10 +191,15 @@ export const getGroupCallParticipants = async (req: Request, res: Response) => {
     const callId = String(req.params.callId);
     const call = await prisma.call.findUnique({
       where: { id: callId },
-      include: { participants: { include: { user: { select: { id: true, fullName: true, profileImageUrl: true } } } } },
+      include: {
+        participants: {
+          include: { user: { select: { id: true, fullName: true, profileImageUrl: true } } },
+        },
+      },
     });
     if (!call || !call.isGroup) return fail(res, 404, "Group call not found");
-    if (!call.participants.some((p) => p.userId === userId)) return fail(res, 403, "Not a call participant");
+    if (!call.participants.some((p) => p.userId === userId))
+      return fail(res, 403, "Not a call participant");
     return ok(res, call);
   } catch (error) {
     console.error("[group-calls] participants error:", error);

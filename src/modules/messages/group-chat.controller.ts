@@ -35,12 +35,17 @@ export const createGroupConversation = async (req: Request, res: Response) => {
     const name = asString(req.body?.name);
     const memberIdsRaw: unknown[] = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
     const memberIds: string[] = Array.from(
-      new Set(memberIdsRaw.filter((x): x is string => typeof x === "string" && x.length > 0 && x !== userId)),
+      new Set(
+        memberIdsRaw.filter(
+          (x): x is string => typeof x === "string" && x.length > 0 && x !== userId,
+        ),
+      ),
     );
 
     if (!name) return fail(res, 400, "name is required");
     if (memberIds.length < 1) return fail(res, 400, "At least one other member is required");
-    if (memberIds.length + 1 > MAX_GROUP_MEMBERS) return fail(res, 400, `Max ${MAX_GROUP_MEMBERS} members`);
+    if (memberIds.length + 1 > MAX_GROUP_MEMBERS)
+      return fail(res, 400, `Max ${MAX_GROUP_MEMBERS} members`);
 
     // only allow people the user can communicate with / accepted connections
     for (const memberId of memberIds) {
@@ -81,9 +86,15 @@ export const getGroupConversation = async (req: Request, res: Response) => {
     if (!member) return fail(res, 404, "Group not found");
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
-      include: { participantsRows: { where: { leftAt: null }, include: { user: { select: { id: true, fullName: true, profileImageUrl: true } } } } },
+      include: {
+        participantsRows: {
+          where: { leftAt: null },
+          include: { user: { select: { id: true, fullName: true, profileImageUrl: true } } },
+        },
+      },
     });
-    if (!conversation || (conversation as any).type !== "GROUP") return fail(res, 404, "Group not found");
+    if (!conversation || (conversation as any).type !== "GROUP")
+      return fail(res, 404, "Group not found");
     return ok(res, conversation);
   } catch (error) {
     console.error("[group-chat] get error:", error);
@@ -96,15 +107,22 @@ export const addGroupMembers = async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const conversationId = String(req.params.conversationId);
     const member = await ensureGroupMember(conversationId, userId);
-    if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) return fail(res, 403, "Not allowed");
+    if (!member || (member.role !== "OWNER" && member.role !== "ADMIN"))
+      return fail(res, 403, "Not allowed");
 
     const memberIdsRaw: unknown[] = Array.isArray(req.body?.memberIds) ? req.body.memberIds : [];
-    const memberIds: string[] = Array.from(new Set(memberIdsRaw.filter((x): x is string => typeof x === "string" && x.length > 0)));
+    const memberIds: string[] = Array.from(
+      new Set(memberIdsRaw.filter((x): x is string => typeof x === "string" && x.length > 0)),
+    );
     if (memberIds.length === 0) return fail(res, 400, "memberIds required");
 
-    const conv = await prisma.conversation.findUnique({ where: { id: conversationId }, include: { participantsRows: { where: { leftAt: null } } } });
+    const conv = await prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: { participantsRows: { where: { leftAt: null } } },
+    });
     if (!conv || conv.type !== "GROUP") return fail(res, 404, "Group not found");
-    if (conv.participantsRows.length + memberIds.length > MAX_GROUP_MEMBERS) return fail(res, 400, `Max ${MAX_GROUP_MEMBERS} members`);
+    if (conv.participantsRows.length + memberIds.length > MAX_GROUP_MEMBERS)
+      return fail(res, 400, `Max ${MAX_GROUP_MEMBERS} members`);
 
     for (const memberId of memberIds) {
       if (await isUserBlocked(userId, memberId)) return fail(res, 403, "Cannot add a blocked user");
@@ -120,8 +138,14 @@ export const addGroupMembers = async (req: Request, res: Response) => {
           create: { conversationId, userId: memberId, role: "MEMBER" },
         });
       }
-      const active = await tx.conversationParticipant.findMany({ where: { conversationId, leftAt: null }, select: { userId: true } });
-      await tx.conversation.update({ where: { id: conversationId }, data: { participants: active.map((p) => p.userId) } });
+      const active = await tx.conversationParticipant.findMany({
+        where: { conversationId, leftAt: null },
+        select: { userId: true },
+      });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { participants: active.map((p) => p.userId) },
+      });
     });
 
     return ok(res, await activeGroupMembers(conversationId));
@@ -138,12 +162,22 @@ export const removeGroupMember = async (req: Request, res: Response) => {
     const targetId = String(req.params.userId);
     const me = await ensureGroupMember(conversationId, userId);
     if (!me) return fail(res, 404, "Group not found");
-    if (me.role !== "OWNER" && me.role !== "ADMIN" && userId !== targetId) return fail(res, 403, "Not allowed");
+    if (me.role !== "OWNER" && me.role !== "ADMIN" && userId !== targetId)
+      return fail(res, 403, "Not allowed");
 
     await prisma.$transaction(async (tx) => {
-      await tx.conversationParticipant.updateMany({ where: { conversationId, userId: targetId, leftAt: null }, data: { leftAt: new Date() } });
-      const active = await tx.conversationParticipant.findMany({ where: { conversationId, leftAt: null }, select: { userId: true } });
-      await tx.conversation.update({ where: { id: conversationId }, data: { participants: active.map((p) => p.userId) } });
+      await tx.conversationParticipant.updateMany({
+        where: { conversationId, userId: targetId, leftAt: null },
+        data: { leftAt: new Date() },
+      });
+      const active = await tx.conversationParticipant.findMany({
+        where: { conversationId, leftAt: null },
+        select: { userId: true },
+      });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { participants: active.map((p) => p.userId) },
+      });
     });
     return ok(res, { removed: true });
   } catch (error) {
@@ -162,18 +196,33 @@ export const sendGroupMessage = async (req: Request, res: Response) => {
     const content = typeof req.body?.content === "string" ? req.body.content : null;
     const type = (req.body?.type as MessageType) ?? MessageType.TEXT;
     const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl : null;
-    const clientId = typeof req.body?.clientId === "string" && req.body.clientId.trim() ? req.body.clientId.trim() : null;
+    const clientId =
+      typeof req.body?.clientId === "string" && req.body.clientId.trim()
+        ? req.body.clientId.trim()
+        : null;
 
     if (clientId) {
-      const existing = await prisma.message.findUnique({ where: { senderId_clientId: { senderId, clientId } } });
+      const existing = await prisma.message.findUnique({
+        where: { senderId_clientId: { senderId, clientId } },
+      });
       if (existing) return ok(res, { ...existing, status: "DUPLICATE" });
     }
 
-    const members = await prisma.conversationParticipant.findMany({ where: { conversationId, leftAt: null }, select: { userId: true } });
+    const members = await prisma.conversationParticipant.findMany({
+      where: { conversationId, leftAt: null },
+      select: { userId: true },
+    });
     const recipients = members.map((m) => m.userId).filter((id) => id !== senderId);
     if (recipients.length === 0) return fail(res, 400, "No recipients in group");
 
-    const previewContent = type === MessageType.VOICE_NOTE ? "🎵 Voice message" : type === MessageType.IMAGE ? "📷 Photo" : type === MessageType.VIDEO ? "🎥 Video" : content || "Media message";
+    const previewContent =
+      type === MessageType.VOICE_NOTE
+        ? "🎵 Voice message"
+        : type === MessageType.IMAGE
+          ? "📷 Photo"
+          : type === MessageType.VIDEO
+            ? "🎥 Video"
+            : content || "Media message";
 
     const message = await prisma.$transaction(async (tx) => {
       const msg = await tx.message.create({
@@ -186,9 +235,21 @@ export const sendGroupMessage = async (req: Request, res: Response) => {
           mediaUrl,
           clientId,
         },
-        include: { sender: { select: { id: true, fullName: true, email: true, profile: { select: { bio_profile_image_url: true, profileUrl: true } } } } },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              profile: { select: { bio_profile_image_url: true, profileUrl: true } },
+            },
+          },
+        },
       });
-      await tx.conversation.update({ where: { id: conversationId }, data: { lastMessage: previewContent, lastMessageAt: new Date() } });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessage: previewContent, lastMessageAt: new Date() },
+      });
       for (const recipientUserId of recipients) {
         await tx.notificationOutbox.create({
           data: {
@@ -204,7 +265,8 @@ export const sendGroupMessage = async (req: Request, res: Response) => {
 
     const io = getIoInstance();
     if (io) {
-      for (const recipientId of recipients) io.to(`user:${recipientId}`).emit("new_message", message);
+      for (const recipientId of recipients)
+        io.to(`user:${recipientId}`).emit("new_message", message);
       io.to(`user:${senderId}`).emit("message_sent", message);
     }
 

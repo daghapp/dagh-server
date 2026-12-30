@@ -68,7 +68,7 @@ function summarizeStreak(
     !sameDay(lastMutual, today) &&
     // streak is still alive (yesterday was mutual) but today not completed yet
     sameDay(lastMutual, previousDay(today)) &&
-    (myActionToday !== otherActionToday);
+    myActionToday !== otherActionToday;
 
   return {
     connectionId: row.connectionId,
@@ -190,7 +190,8 @@ export async function getConnectionStreak(
     };
   }
   // Ensure normalized pair in response context (row has it).
-  void userAId; void userBId;
+  void userAId;
+  void userBId;
   return summarizeStreak(row, userId);
 }
 

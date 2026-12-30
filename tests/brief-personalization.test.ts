@@ -17,7 +17,13 @@ const prismaMock = {
   webinarRegistration: { count: vi.fn() },
   listingSearchRequest: { count: vi.fn(), findFirst: vi.fn() },
   dailyBrief: { findUnique: vi.fn(), findMany: vi.fn() },
-  userDailyBrief: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
+  userDailyBrief: {
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    upsert: vi.fn(),
+    update: vi.fn(),
+    findFirst: vi.fn(),
+  },
 };
 
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
@@ -46,7 +52,11 @@ const ITEMS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
-  prismaMock.user.findUnique.mockResolvedValue({ id: "user-1", fullName: "Ama Mensah", firstName: "Ama" });
+  prismaMock.user.findUnique.mockResolvedValue({
+    id: "user-1",
+    fullName: "Ama Mensah",
+    firstName: "Ama",
+  });
   prismaMock.briefPreference.findUnique.mockResolvedValue({
     topics: [],
     mutedTopics: [],
