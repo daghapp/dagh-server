@@ -11,6 +11,12 @@ const prismaMock = {
     update: vi.fn(),
     deleteMany: vi.fn(),
   },
+  communityEngagementStreak: {
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+  },
 };
 
 const getContactMatchesMock = vi.fn();
@@ -56,6 +62,8 @@ beforeEach(() => {
     isDeleted: false,
     accountStatus: "ACTIVE",
   });
+  prismaMock.communityEngagementStreak.findMany.mockResolvedValue([]);
+  prismaMock.communityEngagementStreak.findUnique.mockResolvedValue(null);
 });
 
 describe("discoverContacts", () => {

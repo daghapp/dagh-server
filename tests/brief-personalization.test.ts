@@ -97,7 +97,12 @@ describe("personalizeBriefItems", () => {
   it("returns an empty brief untouched without loading signals", async () => {
     const result = await personalizeBriefItems("user-1", []);
 
-    expect(result).toEqual({ items: [], personalized: false });
+    expect(result).toEqual({
+      items: [],
+      personalized: false,
+      topPickId: null,
+      headline: "Your Daily Brief",
+    });
     expect(prismaMock.briefPreference.findUnique).not.toHaveBeenCalled();
   });
 });
