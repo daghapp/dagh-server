@@ -649,8 +649,13 @@ generated itinerary as `socialBlocks` on each touring day, plus a flat `datingSe
 | POST   | `/messages/batch`                         | Bearer | Flush up to 50 queued messages in one request; returns per-item `CREATED`/`DUPLICATE`/`SKIPPED`/`FAILED` results and counts |
 | GET    | `/messages/sync`                          | Bearer | Pull sent and received messages after `since` (cursor), for reconnecting after being offline |
 | GET    | `/messages/matches`                       | Bearer | Get active user matches ("New Matches" carousel)                                                 |
-| GET    | `/messages/conversations`                 | Bearer | List conversations with unread counts, partner profiles, and `lastActiveAt`                      |
+| GET    | `/messages/conversations`                 | Bearer | List conversations with unread counts, partner profiles, and `lastActiveAt` (includes group conversations with `isGroup`/`memberCount`) |
 | GET    | `/messages/conversations/:conversationId` | Bearer | Get messages in a conversation (marks unread as read)                                            |
+| POST   | `/messages/groups`                        | Bearer | Create a group chat (`name`, `memberIds[]`; creator becomes OWNER; members must be communicable/not blocked) |
+| GET    | `/messages/groups/:conversationId`        | Bearer | Get group details and active members |
+| POST   | `/messages/groups/:conversationId/members` | Bearer | Add members to a group (`memberIds[]`; OWNER/ADMIN) |
+| DELETE | `/messages/groups/:conversationId/members/:userId` | Bearer | Remove a member (OWNER/ADMIN) or leave group (self) |
+| POST   | `/messages/groups/:conversationId/messages` | Bearer | Send a group message (`content`, `type`, `mediaUrl`, optional `clientId`) |
 | PATCH  | `/messages/:messageId/read`               | Bearer | Mark a specific message as read                                                                  |
 | PATCH  | `/messages/:messageId/delivered`          | Bearer | Mark a received message as delivered (device receipt; read state is separate)                    |
 
@@ -658,6 +663,8 @@ Text messages, voice notes, and calls are allowed when the pair has a mutual
 dating match **or** an accepted community connection. A denied send returns
 `403` with `{ "code": "NOT_MATCHED" }` (the code is kept for compatibility and
 means "no chat access"); blocking is checked separately and always wins.
+
+Group chat MVP: group messages are stored with `receiverId=null` and fan out to active group members (socket + push outbox). Group E2EE and per-user group read receipts are not fully implemented yet.
 
 ### Safety (Block & Report)
 
@@ -837,15 +844,21 @@ Dating discovery and profile selection are gated behind full KYC verification (s
 
 | Method | Endpoint                 | Auth   | Description                                                                   |
 | ------ | ------------------------ | ------ | ----------------------------------------------------------------------------- |
-| POST   | `/calls`                 | Bearer | Initiate a voice/video call (rate-limited: 5/recipient/10min, 20/caller/hour) |
+| POST   | `/calls`                 | Bearer | Initiate a 1:1 voice/video call (rate-limited: 5/recipient/10min, 20/caller/hour) |
+| POST   | `/calls/group`           | Bearer | Start a group call for a group conversation (`conversationId`, `callType`) (MVP signaling/data) |
 | GET    | `/calls/history`         | Bearer | Get call history (cursor-paginated, last 50)                                  |
 | GET    | `/calls/:callId`         | Bearer | Get current call state                                                        |
-| POST   | `/calls/:callId/answer`  | Bearer | Answer an incoming call (returns LiveKit token) — receiver only               |
-| POST   | `/calls/:callId/decline` | Bearer | Decline an incoming call — receiver only                                      |
-| POST   | `/calls/:callId/cancel`  | Bearer | Cancel an outgoing call — caller only                                         |
+| POST   | `/calls/:callId/answer`  | Bearer | Answer an incoming 1:1 call (returns LiveKit token) — receiver only           |
+| POST   | `/calls/:callId/decline` | Bearer | Decline an incoming 1:1 call — receiver only                                 |
+| POST   | `/calls/:callId/cancel`  | Bearer | Cancel an outgoing 1:1 call — caller only                                    |
 | POST   | `/calls/:callId/end`     | Bearer | End an active call — either participant                                       |
+| POST   | `/calls/:callId/join`    | Bearer | Join a group call (participant) |
+| POST   | `/calls/:callId/leave`   | Bearer | Leave a group call (ends when no active participants remain) |
+| GET    | `/calls/:callId/participants` | Bearer | Get group call participants/state |
 | POST   | `/calls/:callId/token`   | Bearer | Generate a short-lived LiveKit token (120s TTL)                               |
 | POST   | `/calls/token`           | Bearer | **[DEPRECATED]** Legacy token generation                                      |
+
+Group calls are a backend MVP (signaling/data + participant state). Real multi-party media requires an SFU/media provider and client integration.
 
 **Call state machine:**
 
@@ -1068,13 +1081,16 @@ for funnel conversion.
 | Method | Endpoint | Auth | Description |
 | ------ | -------- | ---- | ----------- |
 | GET | `/community/connections/discover` | Bearer | Phonebook contacts on the app, with connection state and `canChat`. No dating fields. |
-| GET | `/community/connections` | Bearer | List your connections (`?status=PENDING\|ACCEPTED\|DECLINED\|BLOCKED`). |
+| GET | `/community/connections` | Bearer | List your connections (`?status=PENDING\|ACCEPTED\|DECLINED\|BLOCKED`). Includes `streak` for accepted connections. |
+| GET | `/community/connections/:id/streak` | Bearer | Get mutual engagement streak for an accepted connection. |
 | POST | `/community/connections/request` | Bearer | Request a connection (`targetId`, optional `relationship`). Auto-accepts mutual intent. |
 | POST | `/community/connections/:id/respond` | Bearer | Accept or decline (`action: ACCEPT\|DECLINE`, optional `relationship`). |
 | DELETE | `/community/connections/:id` | Bearer | Remove a connection (either side). |
 
 Relationship labels are `FRIEND`, `FAMILY`, `BUSINESS`, and `OTHER`; they carry
 no dating meaning. An accepted connection unlocks chat and calls.
+
+Connection streaks (MVP): a UTC day counts when both users have a qualifying engagement (1:1 message or answered call). Streak payload includes `currentStreakDays`, `longestStreakDays`, `lastMutualDate`, `isAtRisk`, `myActionToday`, `otherActionToday`.
 
 #### Community property (rent & land)
 
@@ -1085,6 +1101,37 @@ no dating meaning. An accepted connection unlocks chat and calls.
 
 `type` is the transaction and `kind` is the asset (`LAND`, `RESIDENTIAL`,
 `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER`).
+
+### Daily Brief
+
+Personalized daily brief (per-user snapshot when bearer token is provided). See `docs/frontend-daily-brief-personalized-experience.md`.
+
+| Method | Endpoint | Auth | Description |
+| ------ | -------- | ---- | ----------- |
+| GET | `/briefs/latest` | Optional Bearer | Latest brief (personalized when authenticated) |
+| GET | `/briefs/:date` | Optional Bearer | Brief by date (`YYYY-MM-DD`) |
+| GET | `/briefs` | Optional Bearer | List briefs (`limit`, `offset`) |
+| GET | `/briefs/pending` | Bearer | Unseen briefs for catch-up (`unseenCount`, `lastSeenAt`) |
+| GET | `/briefs/preferences` | Bearer | Get brief preferences |
+| PUT | `/briefs/preferences` | Bearer | Update brief preferences (`topics`, `mutedTopics`, `maxPushItems`, `deliveryTime`) |
+| GET | `/briefs/state` | Bearer | Personalization state (streak, setup needed, saved count) |
+| GET | `/briefs/saved` | Bearer | Saved brief items |
+| POST | `/briefs/:id/seen` | Bearer | Mark brief as seen |
+| POST | `/briefs/:id/interactions` | Bearer | Record `VIEW`/`OPEN`/`SAVE`/`DISMISS` feedback (returns `effect`) |
+
+### Content Posts
+
+| Method | Endpoint | Auth | Description |
+| ------ | -------- | ---- | ----------- |
+| POST | `/content/posts` | Bearer | Create post (`body` required; supports `images`, `videos`, `mediaUrls`) |
+| GET | `/content/posts` | Bearer | List approved posts |
+| GET | `/content/posts/:id` | Bearer | Get post |
+| DELETE | `/content/posts/:id` | Bearer | Delete own post (admin can delete any) |
+| POST | `/content/posts/:id/appeal` | Bearer | Appeal moderation decision |
+| GET | `/content/posts/:id/comments` | Bearer | List approved comments |
+| POST | `/content/posts/:id/comments` | Bearer | Create comment |
+| PATCH | `/content/comments/:id` | Bearer | Update own comment (admin allowed) |
+| DELETE | `/content/comments/:id` | Bearer | Delete own comment (admin allowed) |
 
 ### Admin — Dashboard
 

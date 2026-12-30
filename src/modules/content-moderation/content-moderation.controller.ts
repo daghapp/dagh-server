@@ -24,6 +24,23 @@ export class ContentModerationController {
     return ok(res, row);
   }
 
+  async deletePost(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const row = await svc.deletePost(
+        req.params.id as string,
+        userId,
+        req.user?.accountType === "ADMIN",
+      );
+      return ok(res, row);
+    } catch (e: any) {
+      if (e?.message === "Post not found") return fail(res, 404, e.message);
+      if (e?.message === "Not allowed") return fail(res, 403, e.message);
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
   async listApproved(req: Request, res: Response) {
     const limit = Number(req.query.limit ?? 50);
     const offset = Number(req.query.offset ?? 0);

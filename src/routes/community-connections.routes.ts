@@ -145,6 +145,28 @@ router.post("/:id/respond", controller.respond.bind(controller));
 
 /**
  * @swagger
+ * /community/connections/{id}/streak:
+ *   get:
+ *     summary: Get engagement streak for a connection
+ *     description: Returns the mutual daily engagement streak for an accepted connection.
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string, format: uuid }
+ *     responses:
+ *       200:
+ *         description: Streak summary
+ *       404:
+ *         description: Connection not found
+ */
+router.get("/:id/streak", controller.streak.bind(controller));
+
+/**
+ * @swagger
  * /community/connections/{id}:
  *   delete:
  *     summary: Remove a connection (either side)

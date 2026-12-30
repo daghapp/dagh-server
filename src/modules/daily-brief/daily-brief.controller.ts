@@ -58,13 +58,17 @@ function presentPersonalized<
   },
 >(row: T, snapshot: SnapshotLike) {
   const { candidates: _candidates, ...rest } = row;
+  const items = Array.isArray(snapshot.items) ? snapshot.items : [];
+  const topPick = (items.find((item: any) => item?.isTopPick) ?? items[0] ?? null) as any;
   return {
     ...rest,
     summary: snapshot.summary,
-    items: Array.isArray(snapshot.items) ? snapshot.items : [],
+    items,
+    topPickId: topPick?.id ?? null,
     personalized: true,
     seen: snapshot.seenAt !== null,
     seenAt: snapshot.seenAt,
+    isCaughtUp: snapshot.seenAt !== null,
     generatedAt: snapshot.generatedAt,
     ...shareFields(row.date),
   };
@@ -96,8 +100,8 @@ async function personalize<
     const base = withItems(row);
     if (base.items.length === 0) return base;
     try {
-      const { items, personalized } = await svc.personalizeBriefItems(req.user.id, base.items);
-      return { ...base, items, personalized };
+      const { items, personalized, topPickId, headline } = await svc.personalizeBriefItems(req.user.id, base.items);
+      return { ...base, items, personalized, topPickId, headline, isCaughtUp: false };
     } catch {
       return base;
     }
@@ -169,6 +173,49 @@ export class DailyBriefController {
       return fail(res, 400, (e as Error)?.message ?? "Failed");
     }
   }
+  async getPreferences(req: Request, res: Response) {
+    try {
+      const prefs = await svc.getBriefPreferences(req.user!.id);
+      return ok(res, prefs);
+    } catch (error) {
+      console.error("[daily-brief] getPreferences error:", error);
+      return fail(res, 500, "Failed to load brief preferences");
+    }
+  }
+
+  async updatePreferences(req: Request, res: Response) {
+    try {
+      const prefs = await svc.updateBriefPreferences(req.user!.id, req.body ?? {});
+      return ok(res, prefs, "Brief preferences updated");
+    } catch (error) {
+      const message = (error as Error)?.message ?? "Failed to update brief preferences";
+      const status = /must be|invalid/i.test(message) ? 400 : 500;
+      if (status === 500) console.error("[daily-brief] updatePreferences error:", error);
+      return fail(res, status, message);
+    }
+  }
+
+  async state(req: Request, res: Response) {
+    try {
+      const state = await svc.getBriefState(req.user!.id);
+      return ok(res, state);
+    } catch (error) {
+      console.error("[daily-brief] state error:", error);
+      return fail(res, 500, "Failed to load brief state");
+    }
+  }
+
+  async saved(req: Request, res: Response) {
+    try {
+      const limit = Number(req.query.limit ?? 20);
+      const data = await svc.listSavedBriefItems(req.user!.id, limit);
+      return ok(res, data);
+    } catch (error) {
+      console.error("[daily-brief] saved error:", error);
+      return fail(res, 500, "Failed to load saved brief items");
+    }
+  }
+
   /** Record a member's engagement with one brief card (view/open/save/dismiss). */
   async recordInteraction(req: Request, res: Response) {
     try {
@@ -185,7 +232,17 @@ export class DailyBriefController {
         action,
       );
       if (!row) return fail(res, 404, "Brief item not found");
-      return ok(res, row, "Interaction recorded");
+
+      const effect =
+        action === "SAVE"
+          ? "Saved. We'll show you more like this."
+          : action === "DISMISS"
+            ? "Got it. We'll show less like this."
+            : action === "OPEN"
+              ? "Thanks. We'll use this to personalize your brief."
+              : "Interaction recorded.";
+
+      return ok(res, { ...row, effect }, "Interaction recorded");
     } catch (error) {
       console.error("[daily-brief] recordInteraction error:", error);
       return fail(res, 500, "Failed to record interaction");

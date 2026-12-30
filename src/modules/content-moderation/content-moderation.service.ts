@@ -305,6 +305,30 @@ export async function getPost(id: string) {
   });
 }
 
+export async function deletePost(id: string, userId: string, isAdmin: boolean) {
+  const post = await prisma.contentPost.findUnique({ where: { id } });
+  if (!post) throw new Error("Post not found");
+  if (!isAdmin && post.authorId !== userId) throw new Error("Not allowed");
+
+  const comments = await prisma.comment.findMany({
+    where: { postId: id },
+    select: { id: true },
+  });
+  const commentIds = comments.map((c) => c.id);
+
+  await prisma.$transaction(async (tx) => {
+    if (commentIds.length > 0) {
+      // Remove replies first to satisfy the self-referential parent FK.
+      await tx.comment.deleteMany({ where: { parentId: { in: commentIds } } });
+      await tx.comment.deleteMany({ where: { postId: id } });
+    }
+    // ContentAppeal rows cascade via FK; the post itself is deleted last.
+    await tx.contentPost.delete({ where: { id } });
+  });
+
+  return { id };
+}
+
 // ── Member comments on published posts ──────────────────────────────────────
 // Reuses the Comment model (postId, parentId) and the same screening pipeline as
 // forum comments. Only approved comments are returned; pending ones wait in the

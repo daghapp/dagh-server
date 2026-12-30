@@ -257,7 +257,14 @@ type BriefProfile = {
   signals: BriefSignals;
   maxPushItems: number;
   deliveryTime: string | null;
+  userName: string | null;
 };
+
+function firstNameFrom(value: string | null | undefined): string | null {
+  const name = (value ?? "").trim();
+  if (!name) return null;
+  return name.split(/\s+/)[0] ?? null;
+}
 
 /**
  * Load everything used to curate one member's brief.
@@ -276,7 +283,7 @@ async function loadBriefProfile(
   const interactionSince = new Date(now - INTERACTION_WINDOW_MS);
   const wants = (topic: BriefTopic) => itemTopics.has(topic);
 
-  const [preference, dating, discovery, tour, interactions] = await Promise.all([
+  const [preference, dating, discovery, tour, interactions, user] = await Promise.all([
     prisma.briefPreference.findUnique({
       where: { userId },
       select: { topics: true, mutedTopics: true, maxPushItems: true, deliveryTime: true },
@@ -301,6 +308,10 @@ async function loadBriefProfile(
       select: { topic: true, action: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: 200,
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { fullName: true },
     }),
   ]);
 
@@ -415,6 +426,7 @@ async function loadBriefProfile(
     },
     maxPushItems: preference?.maxPushItems ?? 3,
     deliveryTime: preference?.deliveryTime ?? null,
+    userName: firstNameFrom(user?.fullName),
   };
 }
 
@@ -561,18 +573,84 @@ function assemblePersonalizedItems(
   limit?: number,
 ): PersonalizedBriefItem[] {
   const entries = pool.map((item) => ({ item, topic: itemTopic(item) }));
-  return rankItems(entries, signals, limit).map(({ item }) => ({
+  return rankItems(entries, signals, limit).map(({ item }, index) => ({
     ...item,
     reason: reasonForItem(itemTopic(item), signals) ?? undefined,
+    isTopPick: index === 0,
   }));
 }
 
-function personalizedSummary(items: PersonalizedBriefItem[]): string {
+function buildGoalCandidates(signals: BriefSignals): CuratedBriefItem[] {
+  const items: CuratedBriefItem[] = [];
+  if (signals.relocationInterest) {
+    items.push({
+      id: "goal:move-plan",
+      title: signals.locationName ? `Keep planning your move around ${signals.locationName}` : "Keep planning your move",
+      body: "Pick up where you left off and review the next steps for your relocation plan.",
+      route: "/tours",
+      topic: "TRAVEL",
+    });
+  }
+  if (signals.casualDatingInterest || signals.companionInterest || (signals.behavior.DATING ?? 0) >= 1) {
+    items.push({
+      id: "goal:dating-next",
+      title: "Your dating picks are waiting",
+      body: "A few new connections could be a good match for you today.",
+      route: "/dating/discovery",
+      topic: "DATING",
+    });
+  }
+  if ((signals.behavior.PROPERTY ?? 0) >= 1) {
+    items.push({
+      id: "goal:property-search",
+      title: "Continue your property search",
+      body: "New listings and saved searches may be worth another look.",
+      route: "/listings",
+      topic: "PROPERTY",
+    });
+  }
+  if ((signals.behavior.EVENTS ?? 0) >= 1) {
+    items.push({
+      id: "goal:events",
+      title: "See what’s happening next",
+      body: "Check upcoming events and webinars that match your interests.",
+      route: "/events",
+      topic: "EVENTS",
+    });
+  }
+  if (signals.locationName) {
+    items.push({
+      id: `goal:nearby:${signals.locationName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      title: `Explore experiences near ${signals.locationName}`,
+      body: `Find travel and community picks around ${signals.locationName}.`,
+      route: "/tours",
+      topic: "TRAVEL",
+    });
+  }
+  return items;
+}
+
+function personalizedHeadline(profile: BriefProfile): string {
+  const name = profile.userName;
+  const { signals } = profile;
+  if (name && signals.locationName) return `Good morning, ${name} — your brief for ${signals.locationName}`;
+  if (name && signals.relocationInterest) return `Good morning, ${name} — your move plan, made for you`;
+  if (name && (signals.casualDatingInterest || signals.companionInterest)) return `Good morning, ${name} — your daily picks are ready`;
+  if (name) return `Good morning, ${name} — your Daily Brief`;
+  if (signals.locationName) return `Your Daily Brief for ${signals.locationName}`;
+  return "Your Daily Brief";
+}
+
+function personalizedSummary(items: PersonalizedBriefItem[], profile: BriefProfile): string {
   if (items.length === 0) return EMPTY_BRIEF_BODY;
-  const lines = items.map((item) =>
-    item.reason ? `- ${item.title} (${item.reason})` : `- ${item.title}`,
-  );
-  return `Your Daily Brief:\n${lines.join("\n")}`;
+  const headline = personalizedHeadline(profile);
+  const top = items[0];
+  const lines = items.map((item, index) => {
+    const prefix = index === 0 ? "Top pick: " : "";
+    return item.reason ? `- ${prefix}${item.title} (${item.reason})` : `- ${prefix}${item.title}`;
+  });
+  const topLine = top?.reason ? `Today’s focus: ${top.title}. ${top.reason}.` : `Today’s focus: ${top?.title ?? "your top picks"}.`;
+  return `${headline}\n${topLine}\n${lines.join("\n")}`;
 }
 
 type BriefAnnouncementSource = {
@@ -608,11 +686,13 @@ async function buildAndSaveUserBrief(
   baseItems: CuratedBriefItem[],
   profileOverride?: BriefProfile,
 ): Promise<{ snapshot: UserBriefSnapshot; profile: BriefProfile }> {
-  const pool = candidatePoolForBrief(brief, baseItems);
-  const profile = profileOverride ?? (await loadBriefProfile(userId, new Set(pool.map(itemTopic))));
+  const basePool = candidatePoolForBrief(brief, baseItems);
+  const profile = profileOverride ?? (await loadBriefProfile(userId, new Set(basePool.map(itemTopic))));
+  const goalCandidates = buildGoalCandidates(profile.signals);
+  const pool = candidatePoolForBrief(brief, [...baseItems, ...goalCandidates]);
   const limit = Math.max(baseItems.length, 3);
   const items = assemblePersonalizedItems(pool, profile.signals, limit);
-  const summary = personalizedSummary(items);
+  const summary = personalizedSummary(items, profile);
   const parsedDate = brief.date instanceof Date ? brief.date : new Date(String(brief.date ?? ""));
   const date = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
@@ -759,16 +839,19 @@ function buildPersonalizedPayload(
   const { signals, maxPushItems, deliveryTime } = profile;
   const ranked = items.slice(0, Math.min(Math.max(maxPushItems, 1), 5));
 
-  const lines = ranked.map((item) => {
+  const lines = ranked.map((item, index) => {
     const reason = item.reason ?? reasonForItem(itemTopic(item), signals) ?? undefined;
-    return reason ? `- ${item.title} (${reason})` : `- ${item.title}`;
+    const prefix = index === 0 ? "Top pick: " : "";
+    return reason ? `- ${prefix}${item.title} (${reason})` : `- ${prefix}${item.title}`;
   });
-  const body = lines.length > 0 ? `Today's highlights:\n${lines.join("\n")}` : EMPTY_BRIEF_BODY;
+  const name = profile.userName;
+  const greeting = name ? `Good morning, ${name}.` : "Good morning.";
+  const body = lines.length > 0 ? `${greeting}\nToday's picks for you:\n${lines.join("\n")}` : EMPTY_BRIEF_BODY;
 
   return {
     payload: buildAnnouncementPayload({
       id: announcement.id,
-      title: "Your Daily Brief",
+      title: name ? `${name}, your Daily Brief is ready` : "Your Daily Brief is ready",
       body,
       category: announcement.category,
       route: announcement.route,
@@ -910,7 +993,7 @@ export async function listBriefs(limit = 20, offset = 0) {
   return { rows, total };
 }
 
-export type PersonalizedBriefItem = CuratedBriefItem & { reason?: string };
+export type PersonalizedBriefItem = CuratedBriefItem & { reason?: string; isTopPick?: boolean };
 
 /**
  * Re-rank a brief's cards for one member and explain each pick. Used by the
@@ -920,12 +1003,18 @@ export type PersonalizedBriefItem = CuratedBriefItem & { reason?: string };
 export async function personalizeBriefItems(
   userId: string,
   items: CuratedBriefItem[],
-): Promise<{ items: PersonalizedBriefItem[]; personalized: boolean }> {
-  if (items.length === 0) return { items, personalized: false };
+): Promise<{ items: PersonalizedBriefItem[]; personalized: boolean; topPickId: string | null; headline: string }> {
+  if (items.length === 0) return { items, personalized: false, topPickId: null, headline: "Your Daily Brief" };
 
   const profile = await loadBriefProfile(userId, new Set(items.map(itemTopic)));
-  const ranked = assemblePersonalizedItems(items, profile.signals);
-  return { items: ranked, personalized: hasPersonalizationSignals(profile.signals) };
+  const pool = [...items, ...buildGoalCandidates(profile.signals)];
+  const ranked = assemblePersonalizedItems(pool, profile.signals, Math.max(items.length, 3));
+  return {
+    items: ranked,
+    personalized: hasPersonalizationSignals(profile.signals),
+    topPickId: ranked[0]?.id ?? null,
+    headline: personalizedHeadline(profile),
+  };
 }
 
 export const BRIEF_INTERACTION_ACTIONS = ["VIEW", "OPEN", "SAVE", "DISMISS"] as const;
@@ -979,4 +1068,177 @@ export async function recordBriefInteraction(
   });
 
   return { id: row.id, briefId, itemId, action, topic };
+}
+
+export type BriefPreferencesInput = {
+  topics?: unknown;
+  mutedTopics?: unknown;
+  maxPushItems?: unknown;
+  deliveryTime?: unknown;
+};
+
+function normalizeTopics(value: unknown): BriefTopic[] {
+  if (!Array.isArray(value)) return [];
+  const out: BriefTopic[] = [];
+  for (const item of value) {
+    if (isBriefTopic(item) && !out.includes(item)) out.push(item);
+  }
+  return out;
+}
+
+function normalizeDeliveryTime(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const match = value.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  return match ? `${match[1]}:${match[2]}` : undefined;
+}
+
+export async function getBriefPreferences(userId: string) {
+  const pref = await prisma.briefPreference.findUnique({ where: { userId } });
+  return {
+    topics: (pref?.topics ?? []).filter(isBriefTopic),
+    mutedTopics: (pref?.mutedTopics ?? []).filter(isBriefTopic),
+    maxPushItems: pref?.maxPushItems ?? 3,
+    deliveryTime: pref?.deliveryTime ?? null,
+    hasDeliveryTime: Boolean(pref?.deliveryTime),
+  };
+}
+
+export async function updateBriefPreferences(userId: string, input: BriefPreferencesInput) {
+  const topics = input.topics === undefined ? undefined : normalizeTopics(input.topics);
+  const mutedTopics = input.mutedTopics === undefined ? undefined : normalizeTopics(input.mutedTopics);
+
+  let maxPushItems: number | undefined;
+  if (input.maxPushItems !== undefined) {
+    const n = Number(input.maxPushItems);
+    if (!Number.isFinite(n) || n < 1 || n > 5) throw new Error("maxPushItems must be between 1 and 5");
+    maxPushItems = Math.round(n);
+  }
+
+  const deliveryTime = normalizeDeliveryTime(input.deliveryTime);
+  if (input.deliveryTime !== undefined && deliveryTime === undefined) {
+    throw new Error("deliveryTime must be HH:mm or null");
+  }
+
+  const data = {
+    ...(topics !== undefined ? { topics } : {}),
+    ...(mutedTopics !== undefined ? { mutedTopics } : {}),
+    ...(maxPushItems !== undefined ? { maxPushItems } : {}),
+    ...(deliveryTime !== undefined ? { deliveryTime } : {}),
+  };
+
+  const pref = await prisma.briefPreference.upsert({
+    where: { userId },
+    update: data,
+    create: {
+      userId,
+      topics: topics ?? [],
+      mutedTopics: mutedTopics ?? [],
+      maxPushItems: maxPushItems ?? 3,
+      deliveryTime: deliveryTime ?? null,
+    },
+  });
+
+  return {
+    topics: (pref.topics ?? []).filter(isBriefTopic),
+    mutedTopics: (pref.mutedTopics ?? []).filter(isBriefTopic),
+    maxPushItems: pref.maxPushItems,
+    deliveryTime: pref.deliveryTime ?? null,
+    hasDeliveryTime: Boolean(pref.deliveryTime),
+  };
+}
+
+export async function getBriefStreak(userId: string): Promise<{ streakDays: number; lastSeenDate: string | null }> {
+  const seen = await prisma.userDailyBrief.findMany({
+    where: { userId, seenAt: { not: null } },
+    orderBy: { date: "desc" },
+    select: { date: true },
+    take: 60,
+  });
+  if (seen.length === 0) return { streakDays: 0, lastSeenDate: null };
+
+  const dates = Array.from(
+    new Set(seen.map((row) => row.date.toISOString().slice(0, 10))),
+  ).sort((a, b) => (a > b ? -1 : 1));
+  const lastSeenDate = dates[0] ?? null;
+
+  // Streak counts consecutive calendar days ending at the most recent seen day.
+  let streakDays = 0;
+  let cursor = lastSeenDate ? new Date(`${lastSeenDate}T00:00:00.000Z`) : null;
+  for (const dateStr of dates) {
+    if (!cursor) break;
+    const expected = cursor.toISOString().slice(0, 10);
+    if (dateStr !== expected) break;
+    streakDays += 1;
+    cursor = new Date(cursor.getTime() - DAY_MS);
+  }
+  return { streakDays, lastSeenDate };
+}
+
+export async function getBriefState(userId: string) {
+  const [preferences, streak, savedCount, lastSeen, interactionCount] = await Promise.all([
+    getBriefPreferences(userId),
+    getBriefStreak(userId),
+    prisma.briefInteraction.count({ where: { userId, action: "SAVE" } }),
+    prisma.userDailyBrief.findFirst({
+      where: { userId, seenAt: { not: null } },
+      orderBy: { date: "desc" },
+      select: { seenAt: true, date: true },
+    }),
+    prisma.briefInteraction.count({ where: { userId } }),
+  ]);
+
+  const needsPersonalizationSetup =
+    preferences.topics.length === 0 &&
+    preferences.mutedTopics.length === 0 &&
+    !preferences.hasDeliveryTime &&
+    interactionCount === 0;
+
+  return {
+    preferences,
+    streakDays: streak.streakDays,
+    lastSeenDate: streak.lastSeenDate,
+    lastSeenAt: lastSeen?.seenAt ?? null,
+    savedCount,
+    needsPersonalizationSetup,
+  };
+}
+
+export async function listSavedBriefItems(userId: string, limit = 20) {
+  const saves = await prisma.briefInteraction.findMany({
+    where: { userId, action: "SAVE" },
+    orderBy: { createdAt: "desc" },
+    take: Math.min(Math.max(limit, 1), 100),
+    include: { brief: { select: { id: true, date: true, title: true, items: true, candidates: true } } },
+  });
+
+  const items = saves.map((row) => {
+    const briefItems = [
+      ...(Array.isArray(row.brief.items) ? (row.brief.items as CuratedBriefItem[]) : []),
+      ...(Array.isArray(row.brief.candidates) ? (row.brief.candidates as CuratedBriefItem[]) : []),
+    ];
+    const match = briefItems.find((entry) => (entry as any)?.id === row.itemId) as any;
+    return {
+      interactionId: row.id,
+      briefId: row.briefId,
+      briefDate: row.brief.date.toISOString().slice(0, 10),
+      briefTitle: row.brief.title,
+      itemId: row.itemId,
+      topic: row.topic,
+      savedAt: row.createdAt,
+      item: match
+        ? {
+            id: match.id,
+            title: match.title,
+            body: match.body,
+            route: match.route,
+            imageUrl: match.imageUrl ?? null,
+            topic: match.topic ?? row.topic ?? null,
+          }
+        : null,
+    };
+  });
+
+  return { items, total: items.length };
 }

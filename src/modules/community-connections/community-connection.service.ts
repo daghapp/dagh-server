@@ -7,6 +7,10 @@ import type {
 import { prisma } from "../../config/index.js";
 import { isUserBlocked } from "../../helpers/safety.js";
 import { getContactMatches } from "../contacts/contacts.service.js";
+import {
+  getStreaksForConnections,
+  type CommunityStreakSummary,
+} from "./community-engagement-streak.service.js";
 
 // ─────────────────────────────────────────
 // COMMUNITY CONNECTIONS
@@ -76,11 +80,13 @@ export type ConnectionView = {
   requestedAt: Date;
   respondedAt: Date | null;
   user: ReturnType<typeof toPublicUser>;
+  streak: CommunityStreakSummary | null;
 };
 
 function toView(
   row: CommunityConnection & { requester: ConnectionUser; addressee: ConnectionUser },
   userId: string,
+  streak: CommunityStreakSummary | null = null,
 ): ConnectionView {
   const outgoing = row.requesterId === userId;
   return {
@@ -91,6 +97,7 @@ function toView(
     requestedAt: row.requestedAt,
     respondedAt: row.respondedAt,
     user: toPublicUser(outgoing ? row.addressee : row.requester),
+    streak,
   };
 }
 
@@ -185,7 +192,8 @@ async function viewById(id: string, userId: string): Promise<ConnectionView> {
       addressee: { select: connectionUserSelect },
     },
   });
-  return toView(row, userId);
+  const streakMap = row.status === "ACCEPTED" ? await getStreaksForConnections(userId, [row.id]) : new Map();
+  return toView(row, userId, streakMap.get(row.id) ?? null);
 }
 
 /** Accept or decline a pending request addressed to this member. */
@@ -226,7 +234,9 @@ export async function listConnections(
       addressee: { select: connectionUserSelect },
     },
   });
-  return rows.map((row) => toView(row, userId));
+  const acceptedIds = rows.filter((row) => row.status === "ACCEPTED").map((row) => row.id);
+  const streaks = await getStreaksForConnections(userId, acceptedIds);
+  return rows.map((row) => toView(row, userId, streaks.get(row.id) ?? null));
 }
 
 /** Remove a connection (either side may). Returns false when it isn't theirs. */

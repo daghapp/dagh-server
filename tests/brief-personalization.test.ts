@@ -1,20 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = {
-  briefPreference: { findUnique: vi.fn() },
+  user: { findUnique: vi.fn() },
+  briefPreference: { findUnique: vi.fn(), upsert: vi.fn() },
   datingProfile: { findUnique: vi.fn() },
   discoveryPreference: { findUnique: vi.fn() },
   tourRequest: { findFirst: vi.fn() },
-  briefInteraction: { findMany: vi.fn(), upsert: vi.fn() },
+  tourBooking: { findFirst: vi.fn() },
+  briefInteraction: { findMany: vi.fn(), upsert: vi.fn(), count: vi.fn() },
   userSwipe: { count: vi.fn() },
   userMatch: { count: vi.fn() },
   videoInteraction: { groupBy: vi.fn() },
   comment: { count: vi.fn() },
   contentPost: { count: vi.fn() },
-  eventRegistration: { count: vi.fn() },
+  eventRegistration: { count: vi.fn(), findFirst: vi.fn() },
   webinarRegistration: { count: vi.fn() },
-  listingSearchRequest: { count: vi.fn() },
-  dailyBrief: { findUnique: vi.fn() },
+  listingSearchRequest: { count: vi.fn(), findFirst: vi.fn() },
+  dailyBrief: { findUnique: vi.fn(), findMany: vi.fn() },
+  userDailyBrief: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
 };
 
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
@@ -43,6 +46,7 @@ const ITEMS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  prismaMock.user.findUnique.mockResolvedValue({ id: "user-1", fullName: "Ama Mensah", firstName: "Ama" });
   prismaMock.briefPreference.findUnique.mockResolvedValue({
     topics: [],
     mutedTopics: [],
@@ -52,9 +56,18 @@ beforeEach(() => {
   prismaMock.datingProfile.findUnique.mockResolvedValue(null);
   prismaMock.discoveryPreference.findUnique.mockResolvedValue(null);
   prismaMock.tourRequest.findFirst.mockResolvedValue(null);
+  prismaMock.tourBooking.findFirst.mockResolvedValue(null);
   prismaMock.briefInteraction.findMany.mockResolvedValue([]);
   prismaMock.userSwipe.count.mockResolvedValue(0);
   prismaMock.userMatch.count.mockResolvedValue(0);
+  prismaMock.videoInteraction.groupBy.mockResolvedValue([]);
+  prismaMock.comment.count.mockResolvedValue(0);
+  prismaMock.contentPost.count.mockResolvedValue(0);
+  prismaMock.eventRegistration.count.mockResolvedValue(0);
+  prismaMock.eventRegistration.findFirst.mockResolvedValue(null);
+  prismaMock.webinarRegistration.count.mockResolvedValue(0);
+  prismaMock.listingSearchRequest.count.mockResolvedValue(0);
+  prismaMock.listingSearchRequest.findFirst.mockResolvedValue(null);
 });
 
 describe("personalizeBriefItems", () => {

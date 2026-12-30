@@ -24,6 +24,13 @@ import {
   unblockUser,
   reportUser,
 } from "../modules/messages/messages.controller.js";
+import {
+  addGroupMembers,
+  createGroupConversation,
+  getGroupConversation,
+  removeGroupMember,
+  sendGroupMessage,
+} from "../modules/messages/group-chat.controller.js";
 
 const router = express.Router();
 
@@ -391,5 +398,12 @@ router.delete("/block/:blockedId", unblockUser);
  *         description: Internal server error
  */
 router.post("/report", validate(reportUserSchema), reportUser);
+
+// Group chats (community)
+router.post("/groups", createGroupConversation);
+router.get("/groups/:conversationId", getGroupConversation);
+router.post("/groups/:conversationId/members", addGroupMembers);
+router.delete("/groups/:conversationId/members/:userId", removeGroupMember);
+router.post("/groups/:conversationId/messages", sendGroupMessage);
 
 export { router };

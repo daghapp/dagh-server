@@ -13,6 +13,7 @@ import {
 } from "../../helpers/callLogger.js";
 import { canUsersCommunicate, isUserBlocked } from "../../helpers/safety.js";
 import { dispatchNotificationOutbox } from "../../helpers/pushNotifications.js";
+import { recordCommunityEngagement } from "../community-connections/community-engagement-streak.service.js";
 import { getRedisClient } from "../../config/redis.js";
 import crypto from "crypto";
 import type { Server } from "socket.io";
@@ -171,7 +172,7 @@ export const initiateCall = async (req: Request, res: Response) => {
           data: {
             eventType: "INCOMING_CALL",
             aggregateId: created.id,
-            recipientUserId: created.receiverId,
+            recipientUserId: receiverId,
             payload: { callId: created.id, sequence: created.version },
           },
         });
@@ -313,21 +314,19 @@ export const getCallHistory = async (req: Request, res: Response) => {
     const hasMore = calls.length > limit;
     const data = hasMore ? calls.slice(0, limit) : calls;
 
-    const historyEntries = data.map((call) => ({
-      id: call.id,
-      direction: call.callerId === userId ? "OUTGOING" : "INCOMING",
-      callType: call.callType,
-      status: call.status,
-      otherUser:
+    const historyEntries = data.map((call) => {
+      const other =
         call.callerId === userId
-          ? {
-              id: call.receiver.id,
-              fullName: call.receiver.fullName,
-              profileImageUrl:
-                call.receiver.profile?.bio_profile_image_url ||
-                call.receiver.profile?.profileUrl ||
-                null,
-            }
+          ? call.receiver
+            ? {
+                id: call.receiver.id,
+                fullName: call.receiver.fullName,
+                profileImageUrl:
+                  call.receiver.profile?.bio_profile_image_url ||
+                  call.receiver.profile?.profileUrl ||
+                  null,
+              }
+            : null
           : {
               id: call.caller.id,
               fullName: call.caller.fullName,
@@ -335,12 +334,20 @@ export const getCallHistory = async (req: Request, res: Response) => {
                 call.caller.profile?.bio_profile_image_url ||
                 call.caller.profile?.profileUrl ||
                 null,
-            },
-      startedAt: call.ringingAt?.toISOString() ?? call.createdAt.toISOString(),
-      answeredAt: call.answeredAt?.toISOString() ?? null,
-      endedAt: call.endedAt?.toISOString() ?? null,
-      durationSec: call.durationSec ?? 0,
-    }));
+            };
+      return {
+        id: call.id,
+        direction: call.callerId === userId ? "OUTGOING" : "INCOMING",
+        callType: call.callType,
+        status: call.status,
+        isGroup: call.isGroup ?? false,
+        otherUser: other,
+        startedAt: call.ringingAt?.toISOString() ?? call.createdAt.toISOString(),
+        answeredAt: call.answeredAt?.toISOString() ?? null,
+        endedAt: call.endedAt?.toISOString() ?? null,
+        durationSec: call.durationSec ?? 0,
+      };
+    });
 
     return ok(res, {
       calls: historyEntries,
@@ -395,12 +402,14 @@ export const getCallState = async (req: Request, res: Response) => {
         profileImageUrl:
           call.caller.profile?.bio_profile_image_url || call.caller.profile?.profileUrl || null,
       },
-      receiver: {
-        id: call.receiver.id,
-        fullName: call.receiver.fullName,
-        profileImageUrl:
-          call.receiver.profile?.bio_profile_image_url || call.receiver.profile?.profileUrl || null,
-      },
+      receiver: call.receiver
+        ? {
+            id: call.receiver.id,
+            fullName: call.receiver.fullName,
+            profileImageUrl:
+              call.receiver.profile?.bio_profile_image_url || call.receiver.profile?.profileUrl || null,
+          }
+        : null,
     });
   } catch (error) {
     console.error("[Calls] getCallState error:", error);
@@ -706,7 +715,19 @@ export const endCall = async (req: Request, res: Response) => {
     };
 
     io.to(`user:${ended.callerId}`).emit("call.ended", payload);
-    io.to(`user:${ended.receiverId}`).emit("call.ended", payload);
+    if (ended.receiverId) {
+      io.to(`user:${ended.receiverId}`).emit("call.ended", payload);
+    }
+
+    // A completed/answered call counts as community engagement for both sides.
+    if (existing.status === "ANSWERED" && ended.receiverId) {
+      void Promise.all([
+        recordCommunityEngagement(ended.callerId, ended.receiverId),
+        recordCommunityEngagement(ended.receiverId, ended.callerId),
+      ]).catch((error) => {
+        console.error("[streak] call engagement record failed:", error);
+      });
+    }
 
     // Create a CALL_LOG message in the conversation
     if (existing.conversationId) {

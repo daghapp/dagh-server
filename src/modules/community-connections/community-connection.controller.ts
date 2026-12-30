@@ -11,6 +11,7 @@ import {
   COMMUNITY_RELATIONSHIPS,
   CONNECTION_STATUSES,
 } from "./community-connection.service.js";
+import { getConnectionStreak } from "./community-engagement-streak.service.js";
 
 const ERROR_STATUS: Record<string, number> = {
   CANNOT_CONNECT_TO_SELF: 400,
@@ -94,6 +95,17 @@ export class CommunityConnectionController {
       return ok(res, connection, "Connection updated");
     } catch (error) {
       return mapError(res, error, "respond");
+    }
+  }
+
+  /** GET /community/connections/:id/streak */
+  async streak(req: Request, res: Response) {
+    try {
+      const streak = await getConnectionStreak(req.user!.id, req.params.id as string);
+      if (!streak) return fail(res, 404, "Connection not found");
+      return ok(res, streak);
+    } catch (error) {
+      return mapError(res, error, "streak");
     }
   }
 

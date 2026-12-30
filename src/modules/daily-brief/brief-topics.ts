@@ -224,7 +224,11 @@ export function rankItems<T extends { topic: BriefTopic }>(
 export function reasonForItem(topic: BriefTopic, signals: BriefSignals): string | null {
   const label = TOPIC_LABELS[topic];
   if (signals.topics.includes(topic)) return `Because you follow ${label}`;
-  if ((signals.behavior[topic] ?? 0) >= 1) return `Based on your ${label} activity`;
+
+  const behavior = signals.behavior[topic] ?? 0;
+  if (behavior >= 3) return `Because you've been active in ${label.toLowerCase()} lately`;
+  if (behavior >= 1) return `Based on your recent ${label.toLowerCase()} activity`;
+
   if (signals.interests.some((interest) => topicForInterest(interest) === topic)) {
     return `Matches your interest in ${label.toLowerCase()}`;
   }
@@ -232,10 +236,12 @@ export function reasonForItem(topic: BriefTopic, signals: BriefSignals): string 
     return "Because you're exploring dating";
   }
   if (signals.relocationInterest && (topic === "TRAVEL" || topic === "PROPERTY")) {
-    return "Because you're planning a move";
+    return signals.locationName
+      ? `Because you're planning a move${signals.locationName ? ` around ${signals.locationName}` : ""}`
+      : "Because you're planning a move";
   }
   if (signals.locationName && (topic === "TRAVEL" || topic === "EVENTS")) {
-    return `Popular near ${signals.locationName}`;
+    return `Picked for you near ${signals.locationName}`;
   }
   return null;
 }
