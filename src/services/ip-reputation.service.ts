@@ -63,7 +63,10 @@ async function lookupProxyCheck(ip: string): Promise<ReputationResult | null> {
   const timeout = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
   try {
     const url = `https://proxycheck.io/v2/${encodeURIComponent(ip)}?key=${encodeURIComponent(key)}&vpn=1&asn=1&risk=1&short=0`;
-    const res = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
     if (!res.ok) return null;
 
     const data = (await res.json()) as Record<string, unknown>;
@@ -81,7 +84,11 @@ async function lookupProxyCheck(ip: string): Promise<ReputationResult | null> {
 
     // ProxyCheck returns proxy: "yes" for VPN/proxy/TOR/hosting etc. when vpn=1.
     if (proxy === "yes") {
-      return { blocked: true, reason: `vpn_or_proxy:${type || "detected"}`, country: countryCode || null };
+      return {
+        blocked: true,
+        reason: `vpn_or_proxy:${type || "detected"}`,
+        country: countryCode || null,
+      };
     }
 
     return { blocked: false, country: countryCode || null };
@@ -100,7 +107,10 @@ async function lookupIpQualityScore(ip: string): Promise<ReputationResult | null
   const timeout = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
   try {
     const url = `https://ipqualityscore.com/api/json/ip/${encodeURIComponent(key)}/${encodeURIComponent(ip)}?strictness=1&allow_public_access_points=true`;
-    const res = await fetch(url, { signal: controller.signal, headers: { accept: "application/json" } });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { accept: "application/json" },
+    });
     if (!res.ok) return null;
 
     const data = (await res.json()) as Record<string, unknown>;
