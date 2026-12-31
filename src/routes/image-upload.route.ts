@@ -2,6 +2,7 @@ import expres from "express";
 import multer from "multer";
 import { ImageUploadController } from "../modules/common/image-upload.controller.js";
 import upload from "../middleware/cloudinary-upload.js";
+import videoUpload from "../middleware/video-upload.js";
 import protectedRoute from "../middleware/protected.js";
 import { fail } from "../helpers/response.js";
 
@@ -88,6 +89,58 @@ router.post(
   upload.single("image"),
   handleUploadError,
   imageUploadController.uploadImage.bind(imageUploadController),
+);
+
+const handleVideoUploadError: expres.ErrorRequestHandler = (err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof multer.MulterError) {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return fail(res, 413, "File too large. Maximum size is 100MB.");
+    }
+    return fail(res, 400, `Upload error: ${err.message}`);
+  }
+  const message = err instanceof Error ? err.message : "";
+  if (message.includes("Only video files")) return fail(res, 400, message);
+  if (/cloudinary|invalid video|not allowed|unsupported/i.test(message)) {
+    return fail(res, 400, "Upload failed. Please provide a valid video file.");
+  }
+  next(err);
+};
+
+/**
+ * @swagger
+ * /upload/video:
+ *   post:
+ *     summary: Upload a video for a community post or discussion thread
+ *     description: Accepts MP4, MOV, M4V, WEBM, MKV, AVI or 3GP up to 100MB.
+ *     tags: [Image Upload]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [video]
+ *             properties:
+ *               video:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       201:
+ *         description: Video uploaded; returns `{ url, publicId, format, size, mediaType }`
+ *       400:
+ *         description: Invalid file or missing video
+ *       413:
+ *         description: File exceeds 100MB
+ */
+router.post(
+  "/video",
+  protectedRoute,
+  videoUpload.single("video"),
+  handleVideoUploadError,
+  imageUploadController.uploadVideo.bind(imageUploadController),
 );
 
 /**

@@ -11,6 +11,7 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import { connectRedis, getRedisPubClient, getRedisSubClient } from "./config/redis.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import requestId from "./middleware/request-id.js";
+import { blockedCountryGate } from "./middleware/blocked-country.js";
 import { router as PasswordRoutes } from "./routes/password.routes.js";
 import passport from "./config/passport.js";
 import { router as OauthRoutes } from "./routes/google-auth.routes.js";
@@ -233,6 +234,8 @@ app.use(
   }),
 );
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+// Block requests originating from disallowed countries (e.g. NG).
+app.use(blockedCountryGate);
 app.use(sessionConfig);
 app.use(passport.initialize());
 app.use(passport.session());

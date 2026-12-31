@@ -1,15 +1,17 @@
 import { Request, Response } from "express";
 import { ok, created, fail } from "../../helpers/response.js";
 import * as svc from "./content-moderation.service.js";
+import { parseMediaFields } from "../../helpers/media-fields.js";
 
 export class ContentModerationController {
   async create(req: Request, res: Response) {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
-    const { kind, title, body, mediaUrls } = req.body ?? {};
+    const { kind, title, body } = req.body ?? {};
     if (!body) return fail(res, 400, "body required");
     try {
-      const row = await svc.createPost(userId, { kind, title, body, mediaUrls });
+      const media = parseMediaFields(req.body ?? {});
+      const row = await svc.createPost(userId, { kind, title, body, ...media });
       return ok(res, row);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");
@@ -20,6 +22,23 @@ export class ContentModerationController {
     const row = await svc.getPost(req.params.id as string);
     if (!row) return fail(res, 404, "Not found");
     return ok(res, row);
+  }
+
+  async deletePost(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const row = await svc.deletePost(
+        req.params.id as string,
+        userId,
+        req.user?.accountType === "ADMIN",
+      );
+      return ok(res, row);
+    } catch (e: any) {
+      if (e?.message === "Post not found") return fail(res, 404, e.message);
+      if (e?.message === "Not allowed") return fail(res, 403, e.message);
+      return fail(res, 400, e?.message ?? "Failed");
+    }
   }
 
   async listApproved(req: Request, res: Response) {

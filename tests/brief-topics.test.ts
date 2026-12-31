@@ -145,7 +145,10 @@ describe("reasonForItem", () => {
       "Because you follow Events",
     );
     expect(reasonForItem("TRAVEL", signals({ behavior: { TRAVEL: 3 } }))).toBe(
-      "Based on your Travel activity",
+      "Because you've been active in travel lately",
+    );
+    expect(reasonForItem("TRAVEL", signals({ behavior: { TRAVEL: 1 } }))).toBe(
+      "Based on your recent travel activity",
     );
     expect(reasonForItem("PROPERTY", signals({ interests: ["real estate"] }))).toBe(
       "Matches your interest in property",
@@ -153,7 +156,9 @@ describe("reasonForItem", () => {
     expect(reasonForItem("DATING", signals({ casualDatingInterest: true }))).toBe(
       "Because you're exploring dating",
     );
-    expect(reasonForItem("TRAVEL", signals({ locationName: "Accra" }))).toBe("Popular near Accra");
+    expect(reasonForItem("TRAVEL", signals({ locationName: "Accra" }))).toBe(
+      "Picked for you near Accra",
+    );
     expect(reasonForItem("COMMUNITY", signals())).toBeNull();
   });
 });

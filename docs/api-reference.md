@@ -125,8 +125,9 @@ device store; `403` if the account is no longer active; `404` if the user is gon
 
 | Method | Endpoint  | Auth   | What it does                                                  |
 | ------ | --------- | ------ | ------------------------------------------------------------- |
-| POST   | `/upload` | Bearer | Upload one file to Cloudinary; returns its URL and public ID. |
-| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload (see below). |
+| POST   | `/upload` | Bearer | Upload one image/PDF to Cloudinary; returns its URL and public ID. |
+| POST   | `/upload/video` | Bearer | Upload one video (MP4/MOV/M4V/WEBM/MKV/AVI/3GP, max 100 MB) to Cloudinary; field name **`video`**. |
+| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload (pass `type: "video"` for videos) (see below). |
 
 `/upload` is `multipart/form-data`, field name **`image`**. Limits: **10 MB**;
 JPEG/JPG/PNG/WEBP/HEIC/HEIF/GIF/BMP/TIFF/PDF.
@@ -1852,9 +1853,9 @@ For a complete frontend integration guide, see
 | GET    | `/forums`               | Public               | List forums.                                          |
 | POST   | `/forums`               | Admin                | Create a forum (`slug`, `name`, `description?`).      |
 | GET    | `/forums/:slug/threads` | Public               | Approved threads (`?limit=&offset=`).                 |
-| POST   | `/forums/:slug/threads` | Verified             | Create a thread (`title`, `body`); enters moderation. |
+| POST   | `/forums/:slug/threads` | Verified             | Create a thread (`title`, `body`, optional `images`, `videos`, `mediaUrls`); enters moderation. |
 | GET    | `/threads/:id`          | Public               | Thread detail with approved comments only.            |
-| PATCH  | `/threads/:id`          | Bearer (owner/Admin) | Edit title/body; resets to pending review.            |
+| PATCH  | `/threads/:id`          | Bearer (owner/Admin) | Edit title/body/media; resets to pending review.      |
 | DELETE | `/threads/:id`          | Bearer (owner/Admin) | Delete thread and its comments.                       |
 | POST   | `/threads/:id/comments` | Verified             | Comment or reply (`body`, `parentId?`).               |
 | PATCH  | `/comments/:id`         | Bearer (owner/Admin) | Edit body; resets to pending review.                  |

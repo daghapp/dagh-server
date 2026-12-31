@@ -15,6 +15,12 @@ import {
   generateCallToken,
   generateRtcToken,
 } from "../modules/messages/calls.controller.js";
+import {
+  getGroupCallParticipants,
+  initiateGroupCall,
+  joinGroupCall,
+  leaveGroupCall,
+} from "../modules/messages/group-calls.controller.js";
 
 const router = express.Router();
 
@@ -92,6 +98,9 @@ router.post(
   validate(initiateCallSchema),
   initiateCall,
 );
+
+// Group calls (signaling/data MVP)
+router.post("/group", initiateGroupCall);
 
 /**
  * @swagger
@@ -287,5 +296,10 @@ router.post("/:callId/token", generateCallToken);
  *         description: RTC token
  */
 router.post("/token", generateRtcToken);
+
+// Group call participants
+router.post("/:callId/join", joinGroupCall);
+router.post("/:callId/leave", leaveGroupCall);
+router.get("/:callId/participants", getGroupCallParticipants);
 
 export { router };

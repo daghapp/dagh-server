@@ -9,6 +9,7 @@ const c = new ContentModerationController();
 router.post("/posts", protectedRoute, requireVerified("post"), c.create.bind(c));
 router.get("/posts", protectedRoute, c.listApproved.bind(c));
 router.get("/posts/:id", protectedRoute, c.get.bind(c));
+router.delete("/posts/:id", protectedRoute, c.deletePost.bind(c));
 router.post("/posts/:id/appeal", protectedRoute, c.appeal.bind(c));
 router.get("/posts/:id/comments", protectedRoute, c.listPostComments.bind(c));
 router.post(

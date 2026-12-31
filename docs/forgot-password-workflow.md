@@ -119,7 +119,10 @@ Resets the user's password. The OTP is re-verified server-side as part of this s
 |---------------|--------|----------|-------------|
 | `email`       | string | ✅       | Must match the email used in steps 1 & 2 |
 | `otp`         | string | ✅       | The same 6-digit code from step 2 |
-| `newPassword` | string | ✅       | Min 8 chars, must contain uppercase, lowercase, number, and special character |
+| `newPassword` | string | ✅*      | Min 8 chars, must contain uppercase, lowercase, number, and special character |
+| `password`    | string | ✅*      | Alias for `newPassword` used by the admin console; provide either one, not both |
+
+*Provide either `newPassword` (member apps) or `password` (admin console).
 
 **Password rules:**
 - Minimum 8 characters

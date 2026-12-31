@@ -2,6 +2,7 @@ import { prisma } from "../../config/index.js";
 import { ContentKind as CK, ModerationStatus as MS } from "../../../generated/prisma/client.js";
 import axios from "axios";
 import { classifyLegalContext } from "./legal-context.js";
+import { resolveMediaForCreate, type MediaFieldsInput } from "../../helpers/media-fields.js";
 
 export const AUTO_APPROVE_THRESHOLD = 0.3;
 export const FLAG_THRESHOLD = 0.7;
@@ -126,15 +127,16 @@ async function notifyContentStatus(post: {
 
 export async function createPost(
   authorId: string,
-  data: { kind?: string; title?: string; body: string; mediaUrls?: string[] },
+  data: { kind?: string; title?: string; body: string } & MediaFieldsInput,
 ) {
+  const media = resolveMediaForCreate(data);
   const post = await prisma.contentPost.create({
     data: {
       authorId,
       kind: (data.kind as CK) ?? CK.POST,
       title: data.title ?? null,
       body: data.body,
-      mediaUrls: data.mediaUrls ?? [],
+      ...media,
       status: "PENDING",
     },
   });
@@ -301,6 +303,30 @@ export async function getPost(id: string) {
     where: { id },
     include: { author: { select: { id: true, email: true, fullName: true } } },
   });
+}
+
+export async function deletePost(id: string, userId: string, isAdmin: boolean) {
+  const post = await prisma.contentPost.findUnique({ where: { id } });
+  if (!post) throw new Error("Post not found");
+  if (!isAdmin && post.authorId !== userId) throw new Error("Not allowed");
+
+  const comments = await prisma.comment.findMany({
+    where: { postId: id },
+    select: { id: true },
+  });
+  const commentIds = comments.map((c) => c.id);
+
+  await prisma.$transaction(async (tx) => {
+    if (commentIds.length > 0) {
+      // Remove replies first to satisfy the self-referential parent FK.
+      await tx.comment.deleteMany({ where: { parentId: { in: commentIds } } });
+      await tx.comment.deleteMany({ where: { postId: id } });
+    }
+    // ContentAppeal rows cascade via FK; the post itself is deleted last.
+    await tx.contentPost.delete({ where: { id } });
+  });
+
+  return { id };
 }
 
 // ── Member comments on published posts ──────────────────────────────────────

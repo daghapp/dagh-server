@@ -92,6 +92,8 @@ model User {
   tourBookings            tour_bookings[]
   sentMessages            Message[]                @relation("SentMessages")
   receivedMessages        Message[]                @relation("ReceivedMessages")
+  createdConversations    Conversation[]           @relation("CreatedConversations")
+  conversationParticipants ConversationParticipant[] @relation("ConversationParticipants")
   userMatches             UserMatch[]              @relation("UserMatches")
   targetMatches           UserMatch[]              @relation("TargetMatches")
   communityConnectionsSent     CommunityConnection[] @relation("CommunityConnectionsSent")
@@ -102,6 +104,7 @@ model User {
   receivedReports         UserReport[]             @relation("ReportedUser")
   outgoingCalls           Call[]                   @relation("OutgoingCalls")
   incomingCalls           Call[]                   @relation("IncomingCalls")
+  callParticipants        CallParticipant[]        @relation("CallParticipants")
   devices                 UserDevice[]
   userTourItineraries     user_tour_itineraries[]
   visaRequests            VisaOnArrivalRequest[]
@@ -670,7 +673,7 @@ model Message {
   id                String      @id @default(uuid())
   conversationId    String?
   senderId          String
-  receiverId        String
+  receiverId        String?
   type              MessageType @default(TEXT)
   // Legacy plaintext content (null for end-to-end encrypted messages).
   content           String?
@@ -691,7 +694,7 @@ model Message {
 
   conversation   Conversation?         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User                  @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
-  receiver       User                  @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  receiver       User?                 @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
   pushDeliveries MessagePushDelivery[]
 
   @@unique([senderId, clientId])
@@ -704,17 +707,54 @@ model Message {
   @@map("messages")
 }
 
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum ConversationParticipantRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
 model Conversation {
-  id            String    @id @default(uuid())
-  participants  String[]
+  id            String           @id @default(uuid())
+  type          ConversationType @default(DIRECT)
+  name          String?
+  avatarUrl     String?
+  createdById   String?
+  participants  String[]         // legacy/direct convenience; source of truth for groups is ConversationParticipant
   lastMessage   String?
   lastMessageAt DateTime?
   messages      Message[]
   calls         Call[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
+  participantsRows ConversationParticipant[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @default(now()) @updatedAt
 
+  createdBy User? @relation("CreatedConversations", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([type, updatedAt])
   @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String                      @id @default(uuid())
+  conversationId String
+  userId         String
+  role           ConversationParticipantRole @default(MEMBER)
+  joinedAt       DateTime                    @default(now())
+  leftAt         DateTime?
+  lastReadAt     DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation("ConversationParticipants", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId, leftAt])
+  @@index([conversationId, leftAt])
+  @@map("conversation_participants")
 }
 
 model UserMatch {
@@ -761,11 +801,36 @@ model CommunityConnection {
 
   requester User @relation("CommunityConnectionsSent", fields: [requesterId], references: [id], onDelete: Cascade)
   addressee User @relation("CommunityConnectionsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+  engagementStreak CommunityEngagementStreak?
 
   @@unique([requesterId, addresseeId])
   @@index([addresseeId, status])
   @@index([requesterId, status])
   @@map("community_connections")
+}
+
+/// Daily engagement streak between two accepted community connections.
+/// A day counts when both users performed a qualifying action (message/call)
+/// on that UTC day. Updated atomically by message/call hooks.
+model CommunityEngagementStreak {
+  id                String    @id @default(uuid())
+  connectionId      String    @unique
+  userAId           String
+  userBId           String
+  currentStreakDays Int       @default(0)
+  longestStreakDays Int       @default(0)
+  lastMutualDate    DateTime? @db.Date
+  lastActionDateByA DateTime? @db.Date
+  lastActionDateByB DateTime? @db.Date
+  startedAt         DateTime?
+  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+
+  connection CommunityConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([userAId])
+  @@index([userBId])
+  @@map("community_engagement_streaks")
 }
 
 // ─────────────────────────────────────────
@@ -1042,8 +1107,9 @@ model Call {
   id             String     @id @default(uuid())
   roomId         String     @unique
   callerId       String
-  receiverId     String
+  receiverId     String?
   conversationId String?
+  isGroup        Boolean    @default(false)
   callType       CallType
   status         CallStatus @default(INITIATING)
   createdAt      DateTime   @default(now())
@@ -1057,16 +1123,45 @@ model Call {
   durationSec    Int?
 
   caller         User               @relation("OutgoingCalls", fields: [callerId], references: [id], onDelete: Cascade)
-  receiver       User               @relation("IncomingCalls", fields: [receiverId], references: [id], onDelete: Cascade)
+  receiver       User?              @relation("IncomingCalls", fields: [receiverId], references: [id], onDelete: Cascade)
   conversation   Conversation?      @relation(fields: [conversationId], references: [id], onDelete: SetNull)
   auditLogs      CallAuditLog[]
   pushDeliveries CallPushDelivery[]
+  participants   CallParticipant[]
 
   @@index([receiverId, status])
   @@index([callerId, status])
   @@index([conversationId, createdAt])
   @@index([status, expiresAt])
   @@map("calls")
+}
+
+enum CallParticipantStatus {
+  INVITED
+  RINGING
+  JOINED
+  LEFT
+  DECLINED
+  MISSED
+}
+
+model CallParticipant {
+  id        String                @id @default(uuid())
+  callId    String
+  userId    String
+  status    CallParticipantStatus @default(INVITED)
+  joinedAt  DateTime?
+  leftAt    DateTime?
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User @relation("CallParticipants", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([callId, userId])
+  @@index([userId, status])
+  @@index([callId, status])
+  @@map("call_participants")
 }
 
 enum PushProvider {
@@ -2095,6 +2190,8 @@ model ContentPost {
   title           String?
   body            String            @db.Text
   mediaUrls       String[]
+  images          String[]          @default([])
+  videos          String[]          @default([])
   status          ModerationStatus  @default(PENDING)
   aiScore         Float?
   aiLabels        String[]
@@ -2162,6 +2259,9 @@ model ForumThread {
   authorId      String
   title         String
   body          String          @db.Text
+  mediaUrls     String[]        @default([])
+  images        String[]        @default([])
+  videos        String[]        @default([])
   status        ModerationStatus @default(PENDING)
   pinned        Boolean         @default(false)
   locked        Boolean         @default(false)

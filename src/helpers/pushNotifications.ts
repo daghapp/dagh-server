@@ -145,6 +145,7 @@ async function enqueueForUser(call: Call, userId: string, payload: PushPayload):
  * provider is contacted — the durable outbox worker owns delivery.
  */
 export async function enqueueIncomingCallPush(call: Call, caller: CallerProfile): Promise<void> {
+  if (!call.receiverId) return; // group calls use participant fanout
   const payload = buildIncomingCallPayload(call, caller);
   logPushEventCreated({
     eventType: "INCOMING_CALL",
@@ -190,7 +191,9 @@ async function enqueueCallStatePushForUser(
  */
 export async function enqueueCallStatePush(call: Call): Promise<void> {
   await enqueueCallStatePushForUser(call, call.callerId);
-  await enqueueCallStatePushForUser(call, call.receiverId);
+  if (call.receiverId) {
+    await enqueueCallStatePushForUser(call, call.receiverId);
+  }
   void dispatchCallDeliveries(call.id).catch((error) => {
     console.error("[push] dispatchCallDeliveries error:", error);
   });

@@ -5,6 +5,7 @@ import { ok, created, fail } from "../../helpers/response.js";
 import { canUsersCommunicate, isUserBlocked } from "../../helpers/safety.js";
 import { MessageType, type Prisma } from "../../../generated/prisma/client.js";
 import { dispatchNotificationOutbox } from "../../helpers/pushNotifications.js";
+import { recordCommunityEngagement } from "../community-connections/community-engagement-streak.service.js";
 
 let io: Server;
 
@@ -174,6 +175,10 @@ export async function deliverMessage(input: DeliverMessageInput): Promise<Delive
       io.to(`user:${receiverId}`).emit("new_message", message);
       io.to(`user:${senderId}`).emit("message_sent", message);
     }
+    // Community engagement streak (accepted connections only). Best-effort.
+    void recordCommunityEngagement(senderId, receiverId).catch((error) => {
+      console.error("[streak] message engagement record failed:", error);
+    });
     return { status: "CREATED", message };
   } catch (error) {
     // A concurrent retry lost the unique race; return the winner.
@@ -474,14 +479,17 @@ export const getConversations = async (req: Request, res: Response) => {
       where: { participants: { has: userId } },
       orderBy: { lastMessageAt: "desc" },
       take: 100,
+      include: { participantsRows: { where: { leftAt: null }, select: { userId: true } } },
     });
 
     const filteredConversations = conversations.filter((conv) => {
+      if ((conv as any).type === "GROUP") return true;
       const otherId = conv.participants.find((p) => p !== userId) ?? "";
       return !blockedUserIds.has(otherId);
     });
 
     const otherParticipantIds = filteredConversations
+      .filter((conv) => (conv as any).type !== "GROUP")
       .map((conv) => conv.participants.find((p) => p !== userId) ?? "")
       .filter(Boolean);
 
@@ -514,12 +522,17 @@ export const getConversations = async (req: Request, res: Response) => {
     const profileMap = new Map(profiles.map((p) => [p.userId, p]));
 
     const conversationsWithDetails = filteredConversations.map((conv) => {
-      const otherParticipantId = conv.participants.find((p) => p !== userId) ?? "";
+      const isGroup = (conv as any).type === "GROUP";
+      const otherParticipantId = isGroup ? "" : (conv.participants.find((p) => p !== userId) ?? "");
       return {
         ...conv,
+        isGroup,
         unreadCount: unreadMap.get(conv.id) ?? 0,
-        otherUser: userMap.get(otherParticipantId) ?? null,
-        profile: profileMap.get(otherParticipantId) ?? null,
+        otherUser: isGroup ? null : (userMap.get(otherParticipantId) ?? null),
+        profile: isGroup ? null : (profileMap.get(otherParticipantId) ?? null),
+        memberCount: isGroup
+          ? ((conv as any).participantsRows?.length ?? conv.participants.length)
+          : 2,
       };
     });
 

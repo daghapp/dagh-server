@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { genderSchema } from "./genderValidation.js";
 import { isAdult } from "../helpers/age.js";
+import { isBlockedPhoneNumber } from "../middleware/blocked-country.js";
 
 /** Shared strong-password rule: 8+ chars with upper, lower, number, special. */
 export const strongPassword = z
@@ -20,7 +21,12 @@ export const loginSchema = z.object({
 
 export const registrationSchema = z.object({
   fullName: z.string().min(2, { message: "Full name must be at least 2 characters long" }),
-  phoneNumber: z.string().e164("Phone number must be in E.164 format"),
+  phoneNumber: z
+    .string()
+    .e164("Phone number must be in E.164 format")
+    .refine((value) => !isBlockedPhoneNumber(value), {
+      message: "Phone numbers from this country are not allowed",
+    }),
   gender: genderSchema,
   dateOfBirth: z.iso
     .date({ message: "Invalid date of birth" })
@@ -34,12 +40,39 @@ export const requestResetPasswordSchema = z.object({
   email: z.string().email({ message: "Invalid email address" }),
 });
 
-export const resetPasswordSchema = z.object({
-  email: z.string().email({ message: "Invalid email address" }),
-  otp: z.string().length(6, { message: "OTP must be 6 digits long" }).optional(),
-  token: z.string().optional(),
-  newPassword: strongPassword,
-});
+export const resetPasswordSchema = z
+  .object({
+    email: z.string().email({ message: "Invalid email address" }),
+    otp: z.string().length(6, { message: "OTP must be 6 digits long" }).optional(),
+    token: z.string().optional(),
+    newPassword: strongPassword.optional(),
+    // The admin console sends the new password as `password`; member clients
+    // use `newPassword`. Accept both spellings so either client can reset.
+    password: strongPassword.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.newPassword && !data.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["newPassword"],
+        message: "New password is required",
+      });
+    }
+    if (data.newPassword && data.password && data.newPassword !== data.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["password"],
+        message: "Passwords do not match",
+      });
+    }
+  })
+  .transform((data) => {
+    const { password, ...rest } = data;
+    return {
+      ...rest,
+      newPassword: data.newPassword ?? password!,
+    };
+  });
 
 export type LoginSchema = z.infer<typeof loginSchema>;
 export type RegistrationSchema = z.infer<typeof registrationSchema>;

@@ -235,7 +235,7 @@ endpoints. Render the gender field disabled with a Locked badge once
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/content/posts` | Verified | Create `{ kind?, title?, body, mediaUrls? }`. |
+| `POST` | `/content/posts` | Verified | Create `{ kind?, title?, body, images?, videos?, mediaUrls? }`. |
 | `GET` | `/content/posts` | Bearer | Approved posts. |
 | `GET` | `/content/posts/:id` | Bearer | One post. |
 | `POST` | `/content/posts/:id/appeal` | Bearer | Appeal a rejected/flagged post. |
@@ -268,8 +268,8 @@ Full payloads and tree-building rules are in
 [`frontend-forums-comments-guide.md`](./frontend-forums-comments-guide.md).
 
 - Reads: `GET /forums`, `GET /forums/:slug/threads`, `GET /threads/:id`.
-- Writes (verified): `POST /forums/:slug/threads`, `POST /threads/:id/comments`.
-- Owner/admin: `PATCH/DELETE /threads/:id`, `PATCH/DELETE /comments/:id`.
+- Writes (verified): `POST /forums/:slug/threads` (accepts `images` and `videos` URL arrays), `POST /threads/:id/comments`.
+- Owner/admin: `PATCH/DELETE /threads/:id` (including `images`/`videos`), `PATCH/DELETE /comments/:id`.
 - Comments are returned flat and ordered; build the reply tree from `parentId`.
 - Thread detail returns approved comments only; `replyCount` counts approved
   replies.

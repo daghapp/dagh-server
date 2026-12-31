@@ -110,6 +110,10 @@ Success is `201` with `{ success:true, data: <created user plus adminProfile>, m
 
 Errors: `400` invalid registration, existing email (`User already exists`), or duplicate phone (`Phone number already in use`); `403` configured official-email-domain restriction; `500` `Admin registration failed`.
 
+### Forgot password
+
+Admins reset a forgotten password through the shared public endpoints. `POST /auth/request-reset-password` with `{ "email":"admin@dagh.app" }` sends a 6-digit `PASSWORD_RESET` OTP. `POST /auth/reset-password` with `{ "email":"admin@dagh.app", "otp":"123456", "password":"NewPassword123!" }` verifies the code and updates the password. The reset endpoint accepts `password` (admin console) or `newPassword` (member apps).
+
 ### MFA sign-in endpoints
 
 - `POST /admin/auth/2fa/verify` — Body: `{ "mfaToken":"…", "code":"123456", "method":"SMS|TOTP", "useBackupCode":false }`. Verifies the factor and returns `data` with user identity (including `ethnicity`), `adminRole`, `department`, `permissions`, `accessToken`, and `refreshToken`. `method` may be omitted to use the configured method. To use a backup code, set `useBackupCode:true` or use `/admin/auth/2fa/backup-codes/verify`. Errors: `400` missing required values or TOTP not configured; `401` invalid/expired MFA token or invalid code; `403` not an admin; `500` verification failure.
