@@ -1,15 +1,20 @@
 import { z } from "zod";
+import { isBlockedPhoneNumber } from "../middleware/blocked-country.js";
+
+const blockedPhoneNumber = z.string().refine((value) => !isBlockedPhoneNumber(value), {
+  message: "Phone numbers from this country are not allowed",
+});
 
 export const sendPhoneOtpSchema = z
   .object({
-    phoneNumber: z.string().optional(),
+    phoneNumber: blockedPhoneNumber.optional(),
   })
   .default({});
 
 export const verifyPhoneOtpSchema = z
   .object({
     challengeId: z.string().uuid({ message: "Invalid challenge ID" }).optional(),
-    phoneNumber: z.string().optional(),
+    phoneNumber: blockedPhoneNumber.optional(),
     code: z
       .string()
       .length(6, { message: "OTP must be 6 digits" })

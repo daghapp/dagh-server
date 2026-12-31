@@ -278,10 +278,18 @@ provider self-onboarding or admin curation endpoint.
 - Socket connections verify the access JWT
   (`src/sockets/socketHandlers.ts`).
 
-### 3.6 Geo jurisdiction
+### 3.6 Geo jurisdiction / country access blocking
 
-`POST /geo/verify-jurisdiction` checks an address against supported
-jurisdictions (`src/modules/geo/`). It is a location check, not identity.
+`POST /geo/verify-jurisdiction` checks a client IP against the `allowed_countries`
+allow-list (`src/modules/geo/`, `geoip-lite`). It is a location check, not identity.
+
+Country access is also enforced globally:
+- `src/middleware/blocked-country.ts` applies to all API requests (except `/health`, `/`, `/api-docs`, `/webhooks/*`) and blocks blocked countries (`NG`, `BD`, `IN`) plus GeoIP anonymous-proxy codes (`A1`/`A2`).
+- `src/services/ip-reputation.service.ts` optionally blocks VPN/proxy/Tor/hosting IPs via ProxyCheck (`PROXYCHECK_API_KEY`) or IPQualityScore (`IPQS_API_KEY`), with Redis caching; lookups fail open on provider errors/timeouts.
+- `src/seed-data/allowed-countries.ts` + `scripts/sync-allowed-countries.ts` keep the `allowed_countries` table in sync (blocked codes removed). Run `npm run db:sync-allowed-countries` after policy changes.
+- Registration/phone verification rejects blocked-country E.164 numbers (`+234`, `+880`, `+91`) in the auth/profile validators.
+
+Edge/WAF country and bot/proxy blocking is still recommended in front of the API for stronger VPN resistance.
 
 ### 3.7 Content moderation
 

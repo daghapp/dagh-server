@@ -3,6 +3,8 @@ import { prisma } from "../src/config/index.js";
 import { allowedCountries } from "../src/seed-data/allowed-countries.js";
 
 export async function syncAllowedCountries() {
+  const allowedCodes = allowedCountries.map((country) => country.code);
+
   for (const country of allowedCountries) {
     await prisma.allowedCountry.upsert({
       where: { code: country.code },
@@ -10,7 +12,14 @@ export async function syncAllowedCountries() {
       update: { name: country.name },
     });
   }
-  console.log(`Allowed countries: ${allowedCountries.length} synced.`);
+
+  const removed = await prisma.allowedCountry.deleteMany({
+    where: { code: { notIn: allowedCodes } },
+  });
+
+  console.log(
+    `Allowed countries: ${allowedCountries.length} synced${removed.count ? `, ${removed.count} removed` : ""}.`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
