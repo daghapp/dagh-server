@@ -2,11 +2,7 @@ import { prisma } from "../config/index.js";
 import { resolveAvatarUrl, avatarInitials } from "../helpers/avatar.js";
 
 export type ConnectionStatus =
-  | "NONE"
-  | "PENDING_SENT"
-  | "PENDING_RECEIVED"
-  | "CONNECTED"
-  | "BLOCKED";
+  "NONE" | "PENDING_SENT" | "PENDING_RECEIVED" | "CONNECTED" | "BLOCKED";
 
 export type AuthorConnection = {
   status: ConnectionStatus;
@@ -94,7 +90,10 @@ export function recordAvatarRender() {
 
 export function recordConnectionRequestFailure(reason: string) {
   metrics.connectionRequestFailures[reason] = (metrics.connectionRequestFailures[reason] ?? 0) + 1;
-  console.warn("[connections] request_failed", { reason, count: metrics.connectionRequestFailures[reason] });
+  console.warn("[connections] request_failed", {
+    reason,
+    count: metrics.connectionRequestFailures[reason],
+  });
 }
 
 function truncate(text: string | null | undefined, max = 140): string | null {
@@ -110,11 +109,7 @@ function displayName(row: AuthorRow): string {
 }
 
 function headline(row: AuthorRow): string | null {
-  return (
-    row.datingProfile?.headline?.trim() ||
-    row.businessProfile?.businessName?.trim() ||
-    null
-  );
+  return row.datingProfile?.headline?.trim() || row.businessProfile?.businessName?.trim() || null;
 }
 
 function bioExcerpt(row: AuthorRow): string | null {

@@ -35,7 +35,9 @@ export async function postBioProfileUrl(req: Request, res: Response) {
       where: { id: userId },
       data: {
         avatarUpdatedAt: new Date(),
-        ...(existingUser?.avatarKey ? {} : { avatarKey: updated.bio_profile_image_url ?? undefined }),
+        ...(existingUser?.avatarKey
+          ? {}
+          : { avatarKey: updated.bio_profile_image_url ?? undefined }),
       },
     });
 

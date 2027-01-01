@@ -1,6 +1,10 @@
 import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
-import { getAuthorSummary, getAuthorMetrics, recordAvatarLoadError } from "../../services/author-summary.service.js";
+import {
+  getAuthorSummary,
+  getAuthorMetrics,
+  recordAvatarLoadError,
+} from "../../services/author-summary.service.js";
 import { prisma } from "../../config/index.js";
 
 export class UsersController {
@@ -70,7 +74,8 @@ async function countMutualConnections(
   ]);
 
   const viewerSet = new Set<string>();
-  for (const r of viewerRows) viewerSet.add(r.requesterId === viewerId ? r.addresseeId : r.requesterId);
+  for (const r of viewerRows)
+    viewerSet.add(r.requesterId === viewerId ? r.addresseeId : r.requesterId);
   viewerSet.delete(targetUserId);
 
   let mutuals = 0;

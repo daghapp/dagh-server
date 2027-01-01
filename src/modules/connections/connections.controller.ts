@@ -75,7 +75,11 @@ export class ConnectionsController {
         });
       }
 
-      return created(res, { ...toConnectionPayload(result.connection), outcome: result.outcome }, "Connection request handled");
+      return created(
+        res,
+        { ...toConnectionPayload(result.connection), outcome: result.outcome },
+        "Connection request handled",
+      );
     } catch (error) {
       return mapError(res, error, "request");
     }
@@ -130,7 +134,8 @@ export class ConnectionsController {
         },
         select: { id: true },
       });
-      if (!existing) return fail(res, 404, { code: "CONNECTION_NOT_FOUND", message: "Connection not found" });
+      if (!existing)
+        return fail(res, 404, { code: "CONNECTION_NOT_FOUND", message: "Connection not found" });
 
       await prisma.communityConnection.delete({ where: { id: existing.id } });
       return ok(res, { userId: otherUserId, removed: true }, "Connection removed");
