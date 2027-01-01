@@ -18,7 +18,7 @@ export function extractLinks(text: string | null | undefined): string[] {
   const links: string[] = [];
   for (const match of String(text).match(URL_PATTERN) ?? []) {
     // Strip punctuation that commonly follows a link in prose.
-    const cleaned = match.replace(/[),.;!?\]}]+$/g, "").replace(/^[\[(]+/g, "");
+    const cleaned = match.replace(/[),.;!?\]}]+$/g, "").replace(/^[([]+/g, "");
     let normalized: string;
     try {
       const parsed = new URL(cleaned);
