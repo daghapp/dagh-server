@@ -17,6 +17,11 @@ const prismaMock = {
     create: vi.fn(),
     update: vi.fn(),
   },
+  $executeRaw: vi.fn().mockResolvedValue(0),
+  $transaction: vi.fn(async (arg: unknown) => {
+    if (typeof arg === "function") return (arg as (tx: typeof prismaMock) => unknown)(prismaMock);
+    return Promise.all(arg as Promise<unknown>[]);
+  }),
 };
 
 const getContactMatchesMock = vi.fn();
