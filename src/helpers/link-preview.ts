@@ -38,7 +38,8 @@ export function extractLinks(text: string | null | undefined): string[] {
 
 function isPrivateIPv4(ip: string): boolean {
   const parts = ip.split(".").map((part) => Number(part));
-  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) return true;
+  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255))
+    return true;
   const [a, b] = parts;
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
@@ -83,7 +84,8 @@ export function isBlockedHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (!host) return true;
   if (BLOCKED_HOSTNAMES.has(host)) return true;
-  if (host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  if (host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal"))
+    return true;
   return false;
 }
 
@@ -99,7 +101,8 @@ export async function assertSafeRemoteUrl(rawUrl: string): Promise<URL> {
   } catch {
     throw new Error("INVALID_URL");
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("UNSUPPORTED_PROTOCOL");
+  if (url.protocol !== "http:" && url.protocol !== "https:")
+    throw new Error("UNSUPPORTED_PROTOCOL");
   if (url.username || url.password) throw new Error("URL_CREDENTIALS_NOT_ALLOWED");
   const hostname = url.hostname;
   if (isBlockedHostname(hostname)) throw new Error("BLOCKED_HOST");
@@ -144,10 +147,7 @@ function parseAttributes(tag: string): Record<string, string> {
   return attrs;
 }
 
-export function parseHtmlMetadata(
-  html: string,
-  baseUrl: string,
-): Omit<LinkPreview, "url"> {
+export function parseHtmlMetadata(html: string, baseUrl: string): Omit<LinkPreview, "url"> {
   const metas = new Map<string, string>();
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
     const attrs = parseAttributes(tag);
@@ -167,7 +167,8 @@ export function parseHtmlMetadata(
   if (rawImage) {
     try {
       const resolved = new URL(rawImage, baseUrl);
-      if (resolved.protocol === "http:" || resolved.protocol === "https:") image = resolved.toString();
+      if (resolved.protocol === "http:" || resolved.protocol === "https:")
+        image = resolved.toString();
     } catch {
       image = null;
     }
@@ -216,7 +217,11 @@ export async function fetchLinkPreview(
     const finalResponse = res as AxiosResponse | null;
     if (!finalResponse || typeof finalResponse.data !== "string") return null;
     const contentType = String(finalResponse.headers?.["content-type"] ?? "").toLowerCase();
-    if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
+    if (
+      contentType &&
+      !contentType.includes("text/html") &&
+      !contentType.includes("application/xhtml")
+    ) {
       return null;
     }
     const meta = parseHtmlMetadata(finalResponse.data, current.toString());

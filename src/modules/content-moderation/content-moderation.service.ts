@@ -125,7 +125,10 @@ function heuristicScreen(text: string): { score: number; labels: string[]; provi
 export async function screenContent(
   text: string,
 ): Promise<{ score: number; labels: string[]; provider: string }> {
-  const [ai, local] = await Promise.all([openAiScreen(text), Promise.resolve(heuristicScreen(text))]);
+  const [ai, local] = await Promise.all([
+    openAiScreen(text),
+    Promise.resolve(heuristicScreen(text)),
+  ]);
   if (!ai) return local;
   if (local.labels.length === 0 && local.score <= 0.05) {
     return ai;

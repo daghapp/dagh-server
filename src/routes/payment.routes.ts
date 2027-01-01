@@ -398,17 +398,8 @@ router.get("/p.js", (_req, res) => {
 
 // Crowdfunding provider webhooks (signature-verified). Kept under /payment so
 // they remain behind the payment rate limiter and match documented paths.
-router.post(
-  "/webhooks/stripe",
-  crowdfundingController.stripeWebhook.bind(crowdfundingController),
-);
-router.post(
-  "/webhooks/paypal",
-  crowdfundingController.paypalWebhook.bind(crowdfundingController),
-);
-router.post(
-  "/webhooks/crowdfunding",
-  crowdfundingController.webhook.bind(crowdfundingController),
-);
+router.post("/webhooks/stripe", crowdfundingController.stripeWebhook.bind(crowdfundingController));
+router.post("/webhooks/paypal", crowdfundingController.paypalWebhook.bind(crowdfundingController));
+router.post("/webhooks/crowdfunding", crowdfundingController.webhook.bind(crowdfundingController));
 
 export { router };

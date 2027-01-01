@@ -550,7 +550,6 @@ export function buildVoipMessage(to: string, payload: PushPayload, topic: string
   };
 }
 
-
 /**
  * Build a direct APNs alert push. `topic` must be the app's bundle ID — alert
  * pushes use the bundle ID without the `.voip` suffix required by PushKit.

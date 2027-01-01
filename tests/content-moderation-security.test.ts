@@ -20,13 +20,8 @@ const previewMocks = vi.hoisted(() => ({
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 vi.mock("../src/helpers/link-preview.js", () => previewMocks);
 
-const {
-  screenContent,
-  mergeScreening,
-  createPost,
-  screenPendingPosts,
-  moderationFeedback,
-} = await import("../src/modules/content-moderation/content-moderation.service.js");
+const { screenContent, mergeScreening, createPost, screenPendingPosts, moderationFeedback } =
+  await import("../src/modules/content-moderation/content-moderation.service.js");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -36,9 +31,10 @@ beforeEach(() => {
     id: "post-1",
     ...data,
   }));
-  prismaMock.contentPost.update.mockImplementation(
-    async ({ data }: { data: object }) => ({ id: "post-1", ...data }),
-  );
+  prismaMock.contentPost.update.mockImplementation(async ({ data }: { data: object }) => ({
+    id: "post-1",
+    ...data,
+  }));
   prismaMock.notificationOutbox.upsert.mockResolvedValue({});
 });
 
@@ -51,7 +47,9 @@ describe("content moderation heuristics", () => {
   });
 
   it("flags promotional spam", async () => {
-    const result = await screenContent("Buy now! Click here for a limited time offer. DM me on WhatsApp.");
+    const result = await screenContent(
+      "Buy now! Click here for a limited time offer. DM me on WhatsApp.",
+    );
     expect(result.labels).toContain("spam");
     expect(result.score).toBeGreaterThanOrEqual(0.7);
     expect(mergeScreening("spam", result).status).toBe("REJECTED");

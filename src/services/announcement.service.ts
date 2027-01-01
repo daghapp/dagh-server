@@ -738,9 +738,7 @@ export async function dispatchAnnouncements(): Promise<{
   const expoRows = typedRows.filter((row) => row.provider === "EXPO");
   const fcmRows = typedRows.filter((row) => row.provider === "FCM");
   const apnsRows = typedRows.filter((row) => row.provider === "APNS");
-  const otherRows = typedRows.filter(
-    (row) => !["EXPO", "FCM", "APNS"].includes(row.provider),
-  );
+  const otherRows = typedRows.filter((row) => !["EXPO", "FCM", "APNS"].includes(row.provider));
 
   if (expoRows.length > 0) {
     await sendExpoRows(expoRows, devicesById, payload);

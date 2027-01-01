@@ -14,13 +14,8 @@ const prismaMock = {
 
 vi.mock("../src/config/index.js", () => ({ prisma: prismaMock }));
 
-const {
-  createDiaryEntry,
-  listDiaryEntries,
-  getDiaryEntry,
-  updateDiaryEntry,
-  deleteDiaryEntry,
-} = await import("../src/modules/member-diary/member-diary.service.js");
+const { createDiaryEntry, listDiaryEntries, getDiaryEntry, updateDiaryEntry, deleteDiaryEntry } =
+  await import("../src/modules/member-diary/member-diary.service.js");
 
 const ENTRY = {
   id: "diary-1",
@@ -43,9 +38,10 @@ beforeEach(() => {
     id: "diary-1",
     ...data,
   }));
-  prismaMock.memberDiaryEntry.update.mockImplementation(
-    async ({ data }: { data: object }) => ({ ...ENTRY, ...data }),
-  );
+  prismaMock.memberDiaryEntry.update.mockImplementation(async ({ data }: { data: object }) => ({
+    ...ENTRY,
+    ...data,
+  }));
   prismaMock.memberDiaryEntry.findMany.mockResolvedValue([ENTRY]);
   prismaMock.memberDiaryEntry.count.mockResolvedValue(1);
 });
@@ -75,9 +71,9 @@ describe("member diary service", () => {
 
   it("rejects an empty body and invalid visibility", async () => {
     await expect(createDiaryEntry("u1", { body: "   " })).rejects.toThrow("body is required");
-    await expect(
-      createDiaryEntry("u1", { body: "Hello", visibility: "FRIENDS" }),
-    ).rejects.toThrow(/visibility must be one of/);
+    await expect(createDiaryEntry("u1", { body: "Hello", visibility: "FRIENDS" })).rejects.toThrow(
+      /visibility must be one of/,
+    );
   });
 
   it("lists entries with filters and clamps bad pagination values", async () => {

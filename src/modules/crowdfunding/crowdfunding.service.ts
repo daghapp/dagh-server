@@ -57,7 +57,10 @@ const COLLECTION_MODE_ALIASES: Record<string, CollectionMode> = {
 
 export function normalizeCollectionMode(value: unknown): CollectionMode | null {
   if (typeof value !== "string") return null;
-  const key = value.trim().toUpperCase().replace(/[-\s]+/g, "_");
+  const key = value
+    .trim()
+    .toUpperCase()
+    .replace(/[-\s]+/g, "_");
   if (!key) return null;
   const direct = COLLECTION_MODE_ALIASES[key];
   if (direct) return direct;
@@ -79,7 +82,12 @@ function collectModeInput(data: Record<string, unknown>): unknown[] {
     const value = data[key];
     if (Array.isArray(value)) out.push(...value);
     else if (typeof value === "string" && value.trim()) {
-      out.push(...value.split(",").map((part) => part.trim()).filter(Boolean));
+      out.push(
+        ...value
+          .split(",")
+          .map((part) => part.trim())
+          .filter(Boolean),
+      );
     }
   }
   for (const key of [
@@ -260,7 +268,12 @@ function campaignAcceptedModes(campaign: {
     const normalized = normalizeCollectionMode(value);
     if (normalized && !modes.includes(normalized)) modes.push(normalized);
   }
-  if (modes.length === 0 && !campaign.collectionMode && !campaign.collectionModes && !campaign.acceptedProviders) {
+  if (
+    modes.length === 0 &&
+    !campaign.collectionMode &&
+    !campaign.collectionModes &&
+    !campaign.acceptedProviders
+  ) {
     modes.push("HUBTEL_MOMO");
   }
   return modes;
@@ -391,7 +404,8 @@ export async function initiateContribution(
   }
 
   const amount = Number(data.amount);
-  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Contribution amount must be positive");
+  if (!Number.isFinite(amount) || amount <= 0)
+    throw new Error("Contribution amount must be positive");
   const currency = (data.currency ?? campaign.currency ?? "GHS").toUpperCase();
 
   const fc = await fraudCheck(contributorId, amount, campaignId);
@@ -501,7 +515,8 @@ export async function confirmManualContribution(
   if (!campaign) throw new Error("Campaign not found");
   if (!isAdmin && campaign.creatorId !== actorId) throw new Error("Not allowed");
   const contribution = await prisma.contribution.findUnique({ where: { id: contributionId } });
-  if (!contribution || contribution.campaignId !== campaignId) throw new Error("Contribution not found");
+  if (!contribution || contribution.campaignId !== campaignId)
+    throw new Error("Contribution not found");
   if (contribution.provider !== PPE.BANK_TRANSFER && contribution.provider !== PPE.CASH) {
     throw new Error("Only bank transfer or cash contributions can be confirmed manually");
   }

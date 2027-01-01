@@ -84,7 +84,11 @@ async function fetchMeta(type: ShareType, id: string): Promise<ShareMeta | null>
     });
     if (contentPost) {
       if (contentPost.status !== "APPROVED") return null;
-      const firstLine = contentPost.body.split(/\r?\n/).find((line) => line.trim())?.trim() ?? "";
+      const firstLine =
+        contentPost.body
+          .split(/\r?\n/)
+          .find((line) => line.trim())
+          ?.trim() ?? "";
       const fallbackTitle = firstLine.length > 80 ? `${firstLine.slice(0, 79)}…` : firstLine;
       const rawDescription = contentPost.previewDescription || contentPost.body.trim();
       const description =
@@ -92,7 +96,8 @@ async function fetchMeta(type: ShareType, id: string): Promise<ShareMeta | null>
       return {
         type,
         id: contentPost.id,
-        title: contentPost.title || contentPost.previewTitle || fallbackTitle || "Post on Diaspora Sync",
+        title:
+          contentPost.title || contentPost.previewTitle || fallbackTitle || "Post on Diaspora Sync",
         description: description || "Post on Diaspora Sync",
         image:
           contentPost.previewImage ||

@@ -1,11 +1,17 @@
 import { prisma } from "../../config/index.js";
 import type { DiaryVisibility } from "../../../generated/prisma/client.js";
-import { resolveMediaForCreate, resolveMediaForUpdate, type MediaFieldsInput } from "../../helpers/media-fields.js";
+import {
+  resolveMediaForCreate,
+  resolveMediaForUpdate,
+  type MediaFieldsInput,
+} from "../../helpers/media-fields.js";
 
 export const DIARY_VISIBILITIES: DiaryVisibility[] = ["PRIVATE", "CONNECTIONS", "PUBLIC"];
 
 export function isDiaryVisibility(value: unknown): value is DiaryVisibility {
-  return typeof value === "string" && (DIARY_VISIBILITIES as string[]).includes(value.toUpperCase());
+  return (
+    typeof value === "string" && (DIARY_VISIBILITIES as string[]).includes(value.toUpperCase())
+  );
 }
 
 function parseDate(value: unknown, field = "entryDate"): Date | null {
@@ -99,9 +105,7 @@ export async function listDiaryEntries(
     ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 100)
     : 20;
   const requestedOffset = Number(opts.offset ?? 0);
-  const offset = Number.isFinite(requestedOffset)
-    ? Math.max(Math.trunc(requestedOffset), 0)
-    : 0;
+  const offset = Number.isFinite(requestedOffset) ? Math.max(Math.trunc(requestedOffset), 0) : 0;
   const where: Record<string, unknown> = { userId };
   const from = parseDate(opts.from, "from");
   const to = parseDate(opts.to, "to");
@@ -157,7 +161,9 @@ async function canViewConnections(userId: string, ownerId: string): Promise<bool
 export async function getDiaryEntry(id: string, viewerId?: string) {
   const entry = await prisma.memberDiaryEntry.findUnique({
     where: { id },
-    include: { user: { select: { id: true, fullName: true, username: true, profileImageUrl: true } } },
+    include: {
+      user: { select: { id: true, fullName: true, username: true, profileImageUrl: true } },
+    },
   });
   if (!entry) return null;
   if (!viewerId || entry.userId === viewerId) return entry;
@@ -193,10 +199,7 @@ export async function updateDiaryEntry(
   const visibility = visibilityFrom(data);
   if (visibility) patch.visibility = visibility;
 
-  const media = resolveMediaForUpdate(
-    { images: existing.images, videos: existing.videos },
-    data,
-  );
+  const media = resolveMediaForUpdate({ images: existing.images, videos: existing.videos }, data);
   Object.assign(patch, media);
 
   return prisma.memberDiaryEntry.update({ where: { id }, data: patch as never });

@@ -9,7 +9,8 @@ import {
 
 describe("extractLinks", () => {
   it("extracts deduplicated http(s) links and strips trailing punctuation", () => {
-    const text = "Read (https://example.com/a?x=1), and https://example.com/a?x=1#frag. Not ftp://x";
+    const text =
+      "Read (https://example.com/a?x=1), and https://example.com/a?x=1#frag. Not ftp://x";
     expect(extractLinks(text)).toEqual(["https://example.com/a?x=1"]);
   });
 

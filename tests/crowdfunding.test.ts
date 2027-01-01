@@ -127,12 +127,9 @@ beforeEach(() => {
 describe("collection mode resolution", () => {
   it("normalizes aliases and defaults to Hubtel Mobile Money", () => {
     expect(resolveCollectionModes({})).toEqual(["HUBTEL_MOMO"]);
-    expect(resolveCollectionModes({ collectionModes: ["momo", "bank-transfer", "card", "paypal"] })).toEqual([
-      "HUBTEL_MOMO",
-      "BANK_TRANSFER",
-      "STRIPE",
-      "PAYPAL",
-    ]);
+    expect(
+      resolveCollectionModes({ collectionModes: ["momo", "bank-transfer", "card", "paypal"] }),
+    ).toEqual(["HUBTEL_MOMO", "BANK_TRANSFER", "STRIPE", "PAYPAL"]);
     expect(normalizeCollectionMode("cash")).toBe("CASH");
     expect(normalizeCollectionMode("bitcoin")).toBeNull();
   });
@@ -176,7 +173,9 @@ describe("campaign creation and share links", () => {
     expect(patch.collectionDetails).toEqual({ email: "pay@example.com" });
     expect(updated.shareUrl).toContain("/share/campaign/c1");
 
-    await expect(updateCampaign("c1", "someone-else", { title: "Hijack" })).rejects.toThrow("Not found");
+    await expect(updateCampaign("c1", "someone-else", { title: "Hijack" })).rejects.toThrow(
+      "Not found",
+    );
   });
 
   it("publishes and lists campaigns with share URLs", async () => {
@@ -289,10 +288,12 @@ describe("webhooks and manual confirmation", () => {
       status: "PENDING",
     };
     prismaMock.contribution.findUnique.mockResolvedValue(pendingStripe);
-    prismaMock.contribution.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
-      ...pendingStripe,
-      ...data,
-    }));
+    prismaMock.contribution.update.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        ...pendingStripe,
+        ...data,
+      }),
+    );
 
     await handleWebhook("REF-1", true);
 

@@ -18,7 +18,13 @@ import {
   type PushPayload,
   type PushProvider,
 } from "./pushPayload.js";
-import { sendVoip, sendApnsAlert, isApnsConfigured, getApnTopic, getApnAlertTopic } from "../config/apns.js";
+import {
+  sendVoip,
+  sendApnsAlert,
+  isApnsConfigured,
+  getApnTopic,
+  getApnAlertTopic,
+} from "../config/apns.js";
 import {
   logPushEventCreated,
   logPushTargetSelected,

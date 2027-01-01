@@ -7,7 +7,11 @@ import { verifyPaypalWebhook, parsePaypalEvent } from "../../services/paypal.ser
 type RawRequest = Request & { rawBody?: string };
 
 function errorStatus(message: string): number {
-  if (message === "Not found" || message === "Campaign not found" || message === "Contribution not found") {
+  if (
+    message === "Not found" ||
+    message === "Campaign not found" ||
+    message === "Contribution not found"
+  ) {
     return 404;
   }
   if (message === "Not allowed") return 403;
