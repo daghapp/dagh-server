@@ -137,13 +137,17 @@ export async function recordCommunityEngagement(
 
     if (mutualToday && !sameDay(lastMutualDate, today)) {
       if (sameDay(lastMutualDate, yesterday)) {
+        // Consecutive mutual day: increment (or start at 1 on the second day).
         currentStreakDays = Math.max(currentStreakDays, 0) + 1;
+        if (!startedAt) startedAt = at;
+        longestStreakDays = Math.max(longestStreakDays, currentStreakDays);
       } else {
-        currentStreakDays = 1;
-        startedAt = at;
+        // First mutual day establishes the baseline; streak only starts after
+        // a consecutive mutual day, so day-1 chat doesn't create a streak.
+        currentStreakDays = 0;
+        startedAt = null;
       }
       lastMutualDate = today;
-      longestStreakDays = Math.max(longestStreakDays, currentStreakDays);
     }
 
     return tx.communityEngagementStreak.update({
