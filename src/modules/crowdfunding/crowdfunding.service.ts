@@ -9,10 +9,126 @@ import {
 } from "../../../generated/prisma/client.js";
 import { logAdminActivity, AdminEntityType } from "../../helpers/admin-activity.js";
 import { getAccountId } from "../../helpers/ledger.js";
+import { createStripeCheckout, isStripeConfigured } from "../../services/stripe.service.js";
+import { createPaypalOrder, isPaypalConfigured } from "../../services/paypal.service.js";
+import { CANONICAL_PUBLIC_ORIGIN } from "../../config/public-url.js";
+
+const API_BASE_URL = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN || "").replace(/\/$/, "");
+
+/** Public share/preview URL for a campaign (resolved by `GET /share/campaign/:id`). */
+export function campaignShareUrl(id: string): string {
+  return `${API_BASE_URL}/share/campaign/${encodeURIComponent(id)}`;
+}
+
+function withShareUrl<T extends { id: string }>(row: T): T & { shareUrl: string } {
+  return { ...row, shareUrl: campaignShareUrl(row.id) };
+}
+
+export const COLLECTION_MODES = [
+  "HUBTEL_MOMO",
+  "STRIPE",
+  "PAYPAL",
+  "BANK_TRANSFER",
+  "CASH",
+] as const;
+export type CollectionMode = (typeof COLLECTION_MODES)[number];
+
+const COLLECTION_MODE_ALIASES: Record<string, CollectionMode> = {
+  HUBTEL_MOMO: "HUBTEL_MOMO",
+  HUBTEL: "HUBTEL_MOMO",
+  MOMO: "HUBTEL_MOMO",
+  MOBILE_MONEY: "HUBTEL_MOMO",
+  MOBILEMONEY: "HUBTEL_MOMO",
+  HUBTEL_MOBILE_MONEY: "HUBTEL_MOMO",
+  STRIPE: "STRIPE",
+  CARD: "STRIPE",
+  CARDS: "STRIPE",
+  CREDIT_CARD: "STRIPE",
+  DEBIT_CARD: "STRIPE",
+  CARD_PAYMENT: "STRIPE",
+  PAYPAL: "PAYPAL",
+  BANK: "BANK_TRANSFER",
+  BANK_TRANSFER: "BANK_TRANSFER",
+  BANK_DEPOSIT: "BANK_TRANSFER",
+  MANUAL: "BANK_TRANSFER",
+  OFFLINE: "BANK_TRANSFER",
+  CASH: "CASH",
+};
+
+export function normalizeCollectionMode(value: unknown): CollectionMode | null {
+  if (typeof value !== "string") return null;
+  const key = value.trim().toUpperCase().replace(/[-\s]+/g, "_");
+  if (!key) return null;
+  const direct = COLLECTION_MODE_ALIASES[key];
+  if (direct) return direct;
+  // Accept values like "HUBTEL_MOMO" already or "bank-transfer".
+  if ((COLLECTION_MODES as readonly string[]).includes(key)) return key as CollectionMode;
+  return null;
+}
+
+function collectModeInput(data: Record<string, unknown>): unknown[] {
+  const out: unknown[] = [];
+  for (const key of [
+    "collectionModes",
+    "collectionMethods",
+    "paymentMethods",
+    "acceptedProviders",
+    "providers",
+    "acceptedPaymentMethods",
+  ]) {
+    const value = data[key];
+    if (Array.isArray(value)) out.push(...value);
+    else if (typeof value === "string" && value.trim()) {
+      out.push(...value.split(",").map((part) => part.trim()).filter(Boolean));
+    }
+  }
+  for (const key of [
+    "collectionMode",
+    "collectionMethod",
+    "paymentMethod",
+    "acceptedProvider",
+    "provider",
+  ]) {
+    const value = data[key];
+    if (value !== undefined && value !== null && value !== "") out.push(value);
+  }
+  return out;
+}
+
+export function resolveCollectionModes(data: Record<string, unknown>): CollectionMode[] {
+  const raw = collectModeInput(data);
+  if (raw.length === 0) return ["HUBTEL_MOMO"];
+  const modes: CollectionMode[] = [];
+  for (const value of raw) {
+    const normalized = normalizeCollectionMode(value);
+    if (!normalized) {
+      throw new Error(
+        `Unsupported collection mode "${String(value)}". Supported modes: ${COLLECTION_MODES.join(", ")}`,
+      );
+    }
+    if (!modes.includes(normalized)) modes.push(normalized);
+  }
+  return modes.length > 0 ? modes : ["HUBTEL_MOMO"];
+}
+
+function resolveCollectionDetails(data: Record<string, unknown>): unknown | undefined {
+  const value =
+    data.collectionDetails ??
+    data.payoutDetails ??
+    data.bankDetails ??
+    data.collectionAccountDetails;
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return value;
+}
 
 export async function createCampaign(creatorId: string, data: any) {
   const category = Object.values(CC).includes(data.category) ? (data.category as CC) : CC.GENERAL;
-  return prisma.campaign.create({
+  const collectionModes = resolveCollectionModes(data);
+  const collectionMode = collectionModes[0];
+  const acceptedProviders = collectionModes as unknown as PPE[];
+  const details = resolveCollectionDetails(data);
+  const row = await prisma.campaign.create({
     data: {
       creatorId,
       title: data.title,
@@ -23,14 +139,81 @@ export async function createCampaign(creatorId: string, data: any) {
       category,
       startDate: data.startDate ? new Date(data.startDate) : null,
       endDate: data.endDate ? new Date(data.endDate) : null,
+      collectionMode,
+      collectionModes,
+      acceptedProviders,
+      collectionInstructions:
+        typeof data.collectionInstructions === "string"
+          ? data.collectionInstructions.trim() || null
+          : typeof data.payoutInstructions === "string"
+            ? data.payoutInstructions.trim() || null
+            : null,
+      ...(details !== undefined ? { collectionDetails: details as never } : {}),
     },
   });
+  return withShareUrl(row);
+}
+
+/** Update campaign details or collection settings. Only the creator may edit. */
+export async function updateCampaign(id: string, creatorId: string, data: any) {
+  const row = await prisma.campaign.findUnique({ where: { id } });
+  if (!row || row.creatorId !== creatorId) throw new Error("Not found");
+
+  const patch: Record<string, unknown> = {};
+  if (data.title !== undefined) patch.title = String(data.title).trim();
+  if (data.description !== undefined) patch.description = String(data.description).trim();
+  if (data.goalAmount !== undefined) patch.goalAmount = data.goalAmount;
+  if (data.currency !== undefined) patch.currency = String(data.currency).toUpperCase();
+  if (data.category !== undefined) {
+    patch.category = Object.values(CC).includes(data.category) ? data.category : CC.GENERAL;
+  }
+  if (data.startDate !== undefined) {
+    patch.startDate = data.startDate ? new Date(data.startDate) : null;
+  }
+  if (data.endDate !== undefined) {
+    patch.endDate = data.endDate ? new Date(data.endDate) : null;
+  }
+  if (collectModeInput(data).length > 0) {
+    const collectionModes = resolveCollectionModes(data);
+    patch.collectionMode = collectionModes[0];
+    patch.collectionModes = collectionModes;
+    patch.acceptedProviders = collectionModes as unknown as PPE[];
+  }
+  const instruction =
+    data.collectionInstructions !== undefined
+      ? data.collectionInstructions
+      : data.payoutInstructions;
+  if (instruction !== undefined) {
+    patch.collectionInstructions =
+      typeof instruction === "string" ? instruction.trim() || null : null;
+  }
+  const hasDetails = [
+    "collectionDetails",
+    "payoutDetails",
+    "bankDetails",
+    "collectionAccountDetails",
+  ].some((key) => Object.prototype.hasOwnProperty.call(data, key));
+  if (hasDetails) {
+    patch.collectionDetails = resolveCollectionDetails(data) ?? null;
+  }
+
+  if (Object.keys(patch).length === 0) return withShareUrl(row);
+  const updated = await prisma.campaign.update({
+    where: { id },
+    data: patch as never,
+  });
+  return withShareUrl(updated);
 }
 
 export async function publishCampaign(id: string, creatorId: string) {
   const row = await prisma.campaign.findUnique({ where: { id } });
   if (!row || row.creatorId !== creatorId) throw new Error("Not found");
-  return prisma.campaign.update({ where: { id }, data: { status: CS.LIVE } });
+  if (row.status === CS.CANCELLED) throw new Error("Cancelled campaigns cannot be published");
+  const updated = await prisma.campaign.update({
+    where: { id },
+    data: { status: CS.LIVE },
+  });
+  return withShareUrl(updated);
 }
 
 export async function listCampaigns(status?: string, limit = 20, offset = 0) {
@@ -45,17 +228,42 @@ export async function listCampaigns(status?: string, limit = 20, offset = 0) {
     }),
     prisma.campaign.count({ where }),
   ]);
-  return { rows, total };
+  return { rows: rows.map((row: { id: string }) => withShareUrl(row)), total };
 }
 
 export async function getCampaign(id: string) {
-  return prisma.campaign.findUnique({
+  const row = await prisma.campaign.findUnique({
     where: { id },
     include: {
       creator: { select: { id: true, fullName: true } },
       contributions: { where: { status: PS.SUCCESS }, orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
+  return row ? withShareUrl(row) : null;
+}
+
+function campaignAcceptedModes(campaign: {
+  collectionMode?: string | null;
+  collectionModes?: string[] | null;
+  acceptedProviders?: string[] | null;
+}): CollectionMode[] {
+  const raw: unknown[] = [];
+  if (Array.isArray(campaign.acceptedProviders) && campaign.acceptedProviders.length > 0) {
+    raw.push(...campaign.acceptedProviders);
+  }
+  if (Array.isArray(campaign.collectionModes) && campaign.collectionModes.length > 0) {
+    raw.push(...campaign.collectionModes);
+  }
+  if (raw.length === 0 && campaign.collectionMode) raw.push(campaign.collectionMode);
+  const modes: CollectionMode[] = [];
+  for (const value of raw) {
+    const normalized = normalizeCollectionMode(value);
+    if (normalized && !modes.includes(normalized)) modes.push(normalized);
+  }
+  if (modes.length === 0 && !campaign.collectionMode && !campaign.collectionModes && !campaign.acceptedProviders) {
+    modes.push("HUBTEL_MOMO");
+  }
+  return modes;
 }
 
 // Fraud check: velocity + amount sanity
@@ -123,6 +331,14 @@ async function recordSuccessfulContribution(contribution: {
     [PPE.STRIPE]: PaymentProvider.STRIPE,
     [PPE.HUBTEL_MOMO]: PaymentProvider.HUBTEL,
   };
+  const method =
+    contribution.provider === PPE.HUBTEL_MOMO
+      ? "MTN_MOMO"
+      : contribution.provider === PPE.BANK_TRANSFER
+        ? "BANK_TRANSFER"
+        : contribution.provider === PPE.CASH
+          ? "CASH"
+          : "CARD";
   const payment = await prisma.payment.upsert({
     where: { reference: contribution.providerRef },
     update: { status: PS.SUCCESS, paidAt: new Date() },
@@ -135,7 +351,7 @@ async function recordSuccessfulContribution(contribution: {
       amount: Number(contribution.amount),
       currency: contribution.currency,
       status: PS.SUCCESS,
-      method: "CARD",
+      method,
       provider: providerMap[contribution.provider] ?? null,
       providerReference: contribution.providerRef,
       paidAt: new Date(),
@@ -156,38 +372,94 @@ async function recordSuccessfulContribution(contribution: {
 export async function initiateContribution(
   campaignId: string,
   contributorId: string | null,
-  data: { amount: number; currency: string; provider: string; anonymous?: boolean },
+  data: { amount: number; currency?: string; provider?: string; anonymous?: boolean },
 ) {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
   if (!campaign || campaign.status !== CS.LIVE) throw new Error("Campaign not live");
-  const fc = await fraudCheck(contributorId, data.amount, campaignId);
+
+  const allowedModes = campaignAcceptedModes(campaign as never);
+  const requestedProvider = data.provider?.trim() || allowedModes[0];
+  if (!requestedProvider) throw new Error("provider is required");
+  const provider = normalizeCollectionMode(requestedProvider) ?? (requestedProvider as PPE);
+  if (!Object.values(PPE).includes(provider as PPE)) {
+    throw new Error(`Unsupported payment provider: ${requestedProvider}`);
+  }
+  if (allowedModes.length > 0 && !allowedModes.includes(provider as CollectionMode)) {
+    throw new Error(
+      `Provider ${provider} is not enabled for this campaign. Accepted modes: ${allowedModes.join(", ")}`,
+    );
+  }
+
+  const amount = Number(data.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Contribution amount must be positive");
+  const currency = (data.currency ?? campaign.currency ?? "GHS").toUpperCase();
+
+  const fc = await fraudCheck(contributorId, amount, campaignId);
   if (!fc.ok) throw new Error("Fraud check failed: " + fc.flags.join(","));
-  const provider = data.provider as PPE;
-  if (provider !== PPE.HUBTEL_MOMO) throw new Error("Only Hubtel is supported");
+
   const providerRef = `${provider}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const contribution = await prisma.contribution.create({
     data: {
       campaignId,
       contributorId,
-      amount: data.amount,
-      currency: data.currency ?? campaign.currency,
-      provider,
+      amount,
+      currency,
+      provider: provider as PPE,
       providerRef,
       status: PS.PENDING,
       anonymous: !!data.anonymous,
     },
   });
 
-  const checkoutUrl = `/payment/processing?ref=${providerRef}`;
-  return { contribution, checkoutUrl };
+  const campaignRow = campaign as typeof campaign & {
+    collectionInstructions?: string | null;
+    collectionDetails?: unknown;
+  };
+  const instructions =
+    campaignRow.collectionInstructions ??
+    (provider === "BANK_TRANSFER"
+      ? "Transfer the amount to the campaign's bank account and keep your reference. The campaign creator will confirm your contribution."
+      : provider === "CASH"
+        ? "Pay the campaign creator in cash and keep this reference. The creator will confirm your contribution."
+        : null);
+
+  let checkoutUrl: string | null = null;
+  if (provider === "HUBTEL_MOMO") {
+    checkoutUrl = `/payment/processing?ref=${encodeURIComponent(providerRef)}`;
+  } else if (provider === "STRIPE") {
+    checkoutUrl = await createStripeCheckout({
+      reference: providerRef,
+      amount,
+      currency,
+      description: `Contribution to ${campaign.title}`,
+      successUrl: `${API_BASE_URL}/payment/verify/${encodeURIComponent(providerRef)}?provider=stripe`,
+      cancelUrl: `${API_BASE_URL}/payment/processing?ref=${encodeURIComponent(providerRef)}&cancelled=1`,
+    });
+  } else if (provider === "PAYPAL") {
+    checkoutUrl = await createPaypalOrder({ reference: providerRef, amount, currency });
+  }
+
+  return {
+    contribution,
+    providerRef,
+    provider,
+    checkoutUrl,
+    paymentInstructions: instructions,
+    // Additive aliases for clients expecting these names.
+    instructions,
+    collectionDetails: campaignRow.collectionDetails ?? null,
+    requiresManualConfirmation: provider === "BANK_TRANSFER" || provider === "CASH",
+    stripeConfigured: provider === "STRIPE" ? isStripeConfigured() : undefined,
+    paypalConfigured: provider === "PAYPAL" ? isPaypalConfigured() : undefined,
+  };
 }
 
 export async function handleWebhook(providerRef: string, success: boolean) {
   const contribution = await prisma.contribution.findUnique({ where: { providerRef } });
   if (!contribution) return null;
 
-  // Idempotent: a repeated webhook must not increment the campaign twice.
-  if (contribution.status === PS.SUCCESS || contribution.status === PS.FAILED) {
+  // Idempotent: a repeated success webhook must not increment the campaign twice.
+  if (contribution.status === PS.SUCCESS) {
     return contribution;
   }
 
@@ -214,7 +486,26 @@ export async function handleWebhook(providerRef: string, success: boolean) {
     return updated;
   }
 
+  if (contribution.status === PS.FAILED) return contribution;
   return prisma.contribution.update({ where: { providerRef }, data: { status: PS.FAILED } });
+}
+
+/** Confirm a manual (bank transfer / cash) contribution. Only the campaign creator or an admin may call this. */
+export async function confirmManualContribution(
+  campaignId: string,
+  contributionId: string,
+  actorId: string,
+  isAdmin = false,
+) {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } });
+  if (!campaign) throw new Error("Campaign not found");
+  if (!isAdmin && campaign.creatorId !== actorId) throw new Error("Not allowed");
+  const contribution = await prisma.contribution.findUnique({ where: { id: contributionId } });
+  if (!contribution || contribution.campaignId !== campaignId) throw new Error("Contribution not found");
+  if (contribution.provider !== PPE.BANK_TRANSFER && contribution.provider !== PPE.CASH) {
+    throw new Error("Only bank transfer or cash contributions can be confirmed manually");
+  }
+  return handleWebhook(contribution.providerRef, true);
 }
 
 export async function listContributions(campaignId: string, limit = 50, offset = 0) {
@@ -250,7 +541,7 @@ export async function adminUpdateStatus(
     note,
     metadata: { status },
   });
-  return updated;
+  return withShareUrl(updated);
 }
 
 export async function adminListContributions(limit = 50, offset = 0, status?: string) {

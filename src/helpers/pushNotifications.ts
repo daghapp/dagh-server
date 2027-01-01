@@ -8,6 +8,7 @@ import {
   buildExpoMessage,
   buildFcmMessage,
   buildVoipMessage,
+  buildApnsAlertMessage,
   providerForDevice,
   sanitizePushData,
   isInvalidTokenError,
@@ -17,7 +18,7 @@ import {
   type PushPayload,
   type PushProvider,
 } from "./pushPayload.js";
-import { sendVoip, isApnsConfigured, getApnTopic } from "../config/apns.js";
+import { sendVoip, sendApnsAlert, isApnsConfigured, getApnTopic, getApnAlertTopic } from "../config/apns.js";
 import {
   logPushEventCreated,
   logPushTargetSelected,
@@ -657,7 +658,7 @@ async function sendToDevice(
     payload: sanitizePayload(payload),
   });
 
-  if (provider === "VOIP") {
+  if (provider === "VOIP" || provider === "APNS") {
     if (!isApnsConfigured()) {
       return {
         providerMessageId: null,
@@ -667,10 +668,16 @@ async function sendToDevice(
       };
     }
 
-    const message = buildVoipMessage(token, payload, getApnTopic());
     let response;
     try {
-      response = await sendVoip(message);
+      response =
+        provider === "VOIP"
+          ? await sendVoip(buildVoipMessage(token, payload, getApnTopic()))
+          : await sendApnsAlert(
+              buildApnsAlertMessage(token, payload, getApnAlertTopic(), {
+                ttlSeconds,
+              }),
+            );
     } catch (error) {
       response = {
         statusCode: null,
@@ -849,7 +856,9 @@ async function invalidateToken(deviceId: string, provider: PushProvider): Promis
       ? { fcmToken: null }
       : provider === "VOIP"
         ? { voipPushToken: null }
-        : { expoPushToken: null };
+        : provider === "APNS"
+          ? { apnsToken: null }
+          : { expoPushToken: null };
   await prisma.userDevice
     .updateMany({
       where: { id: deviceId, enabled: true },

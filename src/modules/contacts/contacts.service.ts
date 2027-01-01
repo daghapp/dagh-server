@@ -15,12 +15,20 @@ import type { ClientPlatform } from "../../helpers/client-platform.js";
 
 export interface ContactInput {
   name?: string;
-  phone?: string;
-  phoneNumber?: string;
+  phone?: string | number;
+  phoneNumber?: string | number;
+  number?: string | number;
+  mobile?: string | number;
+  phoneNumbers?: unknown[];
+  phones?: unknown[];
   hash?: string;
   phoneHash?: string;
   email?: string;
+  emails?: unknown[];
 }
+
+/** A contact entry as sent by mobile clients: a formatted string/object or a raw phone number. */
+export type ContactEntry = ContactInput | string | number;
 
 export interface ContactMatch {
   userId: string;
@@ -208,10 +216,10 @@ function pushEmail(out: string[], value: unknown): void {
   if (/^[^@\s]+@[^@\s]+$/.test(trimmed)) out.push(trimmed);
 }
 
-function extractPhones(contacts: Array<ContactInput | string>): string[] {
+function extractPhones(contacts: ContactEntry[]): string[] {
   const out: string[] = [];
   for (const c of contacts || []) {
-    if (typeof c === "string") {
+    if (typeof c === "string" || typeof c === "number") {
       pushPhone(out, c);
       continue;
     }
@@ -271,7 +279,7 @@ function extractPhones(contacts: Array<ContactInput | string>): string[] {
  * Contact emails let us match social/Apple/Google sign-ups, which carry no
  * phone hash. Emails are compared transiently and never persisted.
  */
-function extractEmails(contacts: Array<ContactInput | string>): string[] {
+function extractEmails(contacts: ContactEntry[]): string[] {
   const out: string[] = [];
   for (const c of contacts || []) {
     if (typeof c === "string") {
@@ -303,7 +311,7 @@ function extractEmails(contacts: Array<ContactInput | string>): string[] {
  * Canonical hashes used for counts/storage. Each phone contributes exactly one
  * hash, so the reported contact total is not inflated by format variants.
  */
-export function hashContactsList(contacts: Array<ContactInput | string>): string[] {
+export function hashContactsList(contacts: ContactEntry[]): string[] {
   const hashes: string[] = [];
   for (const p of extractPhones(contacts)) {
     const trimmed = p.trim();
@@ -323,7 +331,7 @@ export function hashContactsList(contacts: Array<ContactInput | string>): string
  * Used only for lookups so contacts match regardless of how the device stored
  * the number or how the user originally registered.
  */
-export function lookupContactHashes(contacts: Array<ContactInput | string>): string[] {
+export function lookupContactHashes(contacts: ContactEntry[]): string[] {
   const hashes = new Set<string>();
   for (const p of extractPhones(contacts)) {
     const trimmed = p.trim();
@@ -364,7 +372,7 @@ async function blockedUserIds(userId: string, candidateIds: string[]): Promise<S
  */
 export async function findContactUsers(
   userId: string,
-  contacts: Array<ContactInput | string> = [],
+  contacts: ContactEntry[] = [],
 ): Promise<{ users: ContactUser[]; totalContacts: number; lookupHashes: string[] }> {
   const phoneHashes = hashContactsList(contacts);
   const emails = extractEmails(contacts);
@@ -635,7 +643,7 @@ export function buildContactBanner(count: number, firstName?: string | null): st
 
 export async function matchContacts(
   userId: string,
-  contacts: Array<ContactInput | string> = [],
+  contacts: ContactEntry[] = [],
 ): Promise<{
   matchedCount: number;
   contactsOnAppCount: number;
@@ -698,7 +706,7 @@ export async function matchContacts(
 
 export async function syncContacts(
   userId: string,
-  contacts: Array<ContactInput | string> = [],
+  contacts: ContactEntry[] = [],
 ): Promise<Awaited<ReturnType<typeof matchContacts>>> {
   return matchContacts(userId, contacts);
 }

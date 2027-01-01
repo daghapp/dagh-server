@@ -1,8 +1,25 @@
 import jwt from "jsonwebtoken";
 import type { ClientPlatform } from "../../helpers/client-platform.js";
 
-export type ShareType =
-  "profile" | "event" | "post" | "brief" | "app" | "community-event" | "webinar";
+export const SHARE_TYPES = [
+  "profile",
+  "event",
+  "post",
+  "brief",
+  "app",
+  "community-event",
+  "webinar",
+  "campaign",
+] as const;
+
+export type ShareType = (typeof SHARE_TYPES)[number];
+
+/** Share types that resolve to a public `/share/:type/:id` page. */
+export const PUBLIC_SHARE_TYPES = SHARE_TYPES.filter((type) => type !== "app") as ShareType[];
+
+export function isShareType(value: unknown): value is ShareType {
+  return typeof value === "string" && (SHARE_TYPES as readonly string[]).includes(value);
+}
 
 export interface DeepLinkTarget {
   type: ShareType;

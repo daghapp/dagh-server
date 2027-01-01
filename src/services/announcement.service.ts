@@ -3,6 +3,7 @@ import { prisma } from "../config/index.js";
 import { getFirebaseMessaging } from "../config/firebase.js";
 import {
   buildAnnouncementPayload,
+  buildApnsAlertMessage,
   buildExpoMessage,
   buildFcmMessage,
   isInvalidTokenError,
@@ -12,6 +13,7 @@ import {
   type PushProvider,
 } from "../helpers/pushPayload.js";
 import { isEligibleForCategory } from "../validator/announcementValidation.js";
+import { sendApnsAlert, isApnsConfigured, getApnAlertTopic } from "../config/apns.js";
 import { AccountStatus, type Prisma } from "../../generated/prisma/client.js";
 
 const expo = new Expo();
@@ -62,6 +64,7 @@ interface DeviceRow {
   platform: string;
   expoPushToken: string | null;
   fcmToken: string | null;
+  apnsToken?: string | null;
   voipPushToken: string | null;
 }
 
@@ -113,6 +116,7 @@ function normalizeRecipientPayload(
 function tokenForProvider(device: DeviceRow, provider: string): string | null {
   if (provider === "EXPO") return device.expoPushToken;
   if (provider === "FCM") return device.fcmToken;
+  if (provider === "APNS") return device.apnsToken ?? null;
   return null;
 }
 
@@ -135,7 +139,9 @@ async function invalidateDeviceToken(deviceId: string, provider: PushProvider): 
       ? { fcmToken: null }
       : provider === "VOIP"
         ? { voipPushToken: null }
-        : { expoPushToken: null };
+        : provider === "APNS"
+          ? { apnsToken: null }
+          : { expoPushToken: null };
   await prisma.userDevice
     .updateMany({
       where: { id: deviceId, enabled: true },
@@ -207,7 +213,11 @@ function audienceWhere(audience: string): Prisma.UserDeviceWhereInput {
 
   return {
     enabled: true,
-    OR: [{ expoPushToken: { not: null } }, { fcmToken: { not: null } }],
+    OR: [
+      { expoPushToken: { not: null } },
+      { fcmToken: { not: null } },
+      { apnsToken: { not: null } },
+    ],
     user: {
       isDeleted: false,
       accountStatus,
@@ -590,6 +600,65 @@ async function sendFcmRows(
   });
 }
 
+async function sendApnsRows(
+  rows: DeliveryRow[],
+  devicesById: Map<string, DeviceRow>,
+  payload: PushPayload,
+): Promise<void> {
+  if (!isApnsConfigured()) {
+    for (const row of rows) {
+      await updateDelivery(row.id, { status: "FAILED", errorCode: "APNS_NOT_CONFIGURED" });
+    }
+    return;
+  }
+
+  await mapWithConcurrency(rows, FCM_CONCURRENCY, async (row) => {
+    const device = devicesById.get(row.deviceId);
+    const token = device?.enabled ? tokenForProvider(device, "APNS") : null;
+    if (!token) {
+      await updateDelivery(row.id, { status: "SKIPPED", errorCode: "TOKEN_UNAVAILABLE" });
+      return;
+    }
+
+    const rowPayload = payloadForRow(row, payload);
+    const ttlSeconds = ttlSecondsForPayload(rowPayload);
+    const message = buildApnsAlertMessage(token, rowPayload, getApnAlertTopic(), {
+      collapseId: rowPayload.collapseKey,
+      ttlSeconds,
+    });
+    let response;
+    try {
+      response = await sendApnsAlert(message);
+    } catch (error) {
+      response = {
+        statusCode: null,
+        body: (error as { message?: string })?.message ?? String(error),
+      };
+    }
+
+    if (response.statusCode === 200) {
+      await updateDelivery(row.id, {
+        status: "SENT",
+        providerMessageId: response.apnsId ?? null,
+        errorCode: null,
+        sentAt: new Date(),
+      });
+      return;
+    }
+
+    const code =
+      response.statusCode === null
+        ? `APNs network: ${response.body}`
+        : `APNs ${response.statusCode}: ${response.body}`;
+    if (isInvalidTokenError(code)) {
+      await invalidateDeviceToken(row.deviceId, "APNS");
+      await updateDelivery(row.id, { status: "FAILED", errorCode: code });
+      return;
+    }
+    await recordFailure(row, code, isTransientProviderError(code));
+  });
+}
+
 async function recordFailure(
   row: DeliveryRow,
   errorCode: string,
@@ -652,6 +721,7 @@ export async function dispatchAnnouncements(): Promise<{
       platform: true,
       expoPushToken: true,
       fcmToken: true,
+      apnsToken: true,
       voipPushToken: true,
     },
   });
@@ -667,13 +737,19 @@ export async function dispatchAnnouncements(): Promise<{
 
   const expoRows = typedRows.filter((row) => row.provider === "EXPO");
   const fcmRows = typedRows.filter((row) => row.provider === "FCM");
-  const otherRows = typedRows.filter((row) => !["EXPO", "FCM"].includes(row.provider));
+  const apnsRows = typedRows.filter((row) => row.provider === "APNS");
+  const otherRows = typedRows.filter(
+    (row) => !["EXPO", "FCM", "APNS"].includes(row.provider),
+  );
 
   if (expoRows.length > 0) {
     await sendExpoRows(expoRows, devicesById, payload);
   }
   if (fcmRows.length > 0) {
     await sendFcmRows(fcmRows, devicesById, payload);
+  }
+  if (apnsRows.length > 0) {
+    await sendApnsRows(apnsRows, devicesById, payload);
   }
   for (const row of otherRows) {
     await updateDelivery(row.id, { status: "SKIPPED", errorCode: "PROVIDER_UNSUPPORTED" });

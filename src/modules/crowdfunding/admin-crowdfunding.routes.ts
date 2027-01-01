@@ -30,5 +30,11 @@ router.get(
   requirePermission(PERMISSIONS.FUNDRAISING.VIEW),
   c.listContributions.bind(c),
 );
+router.post(
+  "/campaigns/:id/contributions/:contributionId/confirm",
+  protectedRoute,
+  requirePermission(PERMISSIONS.FUNDRAISING.MANAGE),
+  c.confirmManual.bind(c),
+);
 
 export { router };

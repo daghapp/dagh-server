@@ -19,7 +19,7 @@ export class ContentModerationController {
   }
 
   async get(req: Request, res: Response) {
-    const row = await svc.getPost(req.params.id as string);
+    const row = await svc.getPost(req.params.id as string, req.user?.id);
     if (!row) return fail(res, 404, "Not found");
     return ok(res, row);
   }
@@ -44,7 +44,7 @@ export class ContentModerationController {
   async listApproved(req: Request, res: Response) {
     const limit = Number(req.query.limit ?? 50);
     const offset = Number(req.query.offset ?? 0);
-    const data = await svc.listApproved(limit, offset);
+    const data = await svc.listApproved(limit, offset, req.user?.id);
     return ok(res, data);
   }
 
@@ -143,6 +143,56 @@ export class ContentModerationController {
       );
       return ok(res, row);
     } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async listReactions(req: Request, res: Response) {
+    try {
+      const summary = await svc.getPostReactions(req.params.id as string, req.user?.id);
+      return ok(res, summary);
+    } catch (e: any) {
+      return fail(res, 404, e?.message ?? "Failed");
+    }
+  }
+
+  async react(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    const body = req.body ?? {};
+    const reaction = body.reaction ?? body.type ?? body.emoji ?? body.emojiReaction ?? "LIKE";
+    try {
+      const data = await svc.setPostReaction(userId, req.params.id as string, reaction);
+      return ok(res, data, "Reaction saved");
+    } catch (e: any) {
+      if (e?.message === "Post not found") return fail(res, 404, e.message);
+      if (e?.message === "Post is not published") return fail(res, 409, e.message);
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async unreact(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const data = await svc.removePostReaction(userId, req.params.id as string);
+      return ok(res, data, "Reaction removed");
+    } catch (e: any) {
+      if (e?.message === "Post not found") return fail(res, 404, e.message);
+      if (e?.message === "Post is not published") return fail(res, 409, e.message);
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async like(req: Request, res: Response) {
+    const userId = req.user?.id;
+    if (!userId) return fail(res, 401, "Unauthorized");
+    try {
+      const data = await svc.togglePostLike(userId, req.params.id as string);
+      return ok(res, data, "Like toggled");
+    } catch (e: any) {
+      if (e?.message === "Post not found") return fail(res, 404, e.message);
+      if (e?.message === "Post is not published") return fail(res, 409, e.message);
       return fail(res, 400, e?.message ?? "Failed");
     }
   }

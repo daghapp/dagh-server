@@ -11,7 +11,7 @@ import {
   persistContactMatches,
   refreshContactMatches,
   upsertContactConsentWithoutHashes,
-  type ContactInput,
+  type ContactEntry,
   type ContactUser,
 } from "../modules/contacts/contacts.service.js";
 
@@ -119,7 +119,7 @@ function toPublicMatch(user: ContactUser): DatingContactMatch {
  */
 export async function syncDatingContacts(
   userId: string,
-  contacts: Array<ContactInput | string>,
+  contacts: ContactEntry[],
   consent?: boolean,
   platform?: ClientPlatform,
 ): Promise<DatingContactSyncResult> {

@@ -11,6 +11,13 @@ router.get("/posts", protectedRoute, c.listApproved.bind(c));
 router.get("/posts/:id", protectedRoute, c.get.bind(c));
 router.delete("/posts/:id", protectedRoute, c.deletePost.bind(c));
 router.post("/posts/:id/appeal", protectedRoute, c.appeal.bind(c));
+router.get("/posts/:id/reactions", protectedRoute, c.listReactions.bind(c));
+router.post("/posts/:id/reactions", protectedRoute, c.react.bind(c));
+router.put("/posts/:id/reactions", protectedRoute, c.react.bind(c));
+router.delete("/posts/:id/reactions", protectedRoute, c.unreact.bind(c));
+router.post("/posts/:id/like", protectedRoute, c.like.bind(c));
+router.delete("/posts/:id/like", protectedRoute, c.unreact.bind(c));
+router.post("/posts/:id/unlike", protectedRoute, c.unreact.bind(c));
 router.get("/posts/:id/comments", protectedRoute, c.listPostComments.bind(c));
 router.post(
   "/posts/:id/comments",

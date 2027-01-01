@@ -255,6 +255,29 @@ describe("datingContactSyncSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("preserves mixed device contact object fields used by matching", () => {
+    const result = datingContactSyncSchema.safeParse({
+      contacts: [
+        {
+          name: "Ama",
+          phoneNumbers: [{ number: "+233201234567" }],
+          emails: [{ email: "AMA@EXAMPLE.COM" }],
+          customLabel: "mobile",
+        },
+        233551234567,
+      ],
+      consent: true,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      const first = result.data.contacts?.[0] as Record<string, unknown>;
+      expect(first.phoneNumbers).toEqual([{ number: "+233201234567" }]);
+      expect(first.emails).toEqual([{ email: "AMA@EXAMPLE.COM" }]);
+      expect(first.customLabel).toBe("mobile");
+      expect(result.data.contacts?.[1]).toBe(233551234567);
+    }
+  });
+
   it("rejects an empty contact list", () => {
     const result = datingContactSyncSchema.safeParse({ contacts: [] });
     expect(result.success).toBe(false);

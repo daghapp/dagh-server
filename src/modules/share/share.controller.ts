@@ -11,7 +11,7 @@ const APP_STORE_URL = deepLinkService.getAppStoreUrl();
 const APP_SCHEME = process.env.APP_DEEP_LINK_SCHEME?.trim() || "diasporansync";
 const API_BASE_URL = (process.env.API_URL || CANONICAL_PUBLIC_ORIGIN).replace(/\/$/, "");
 
-type ShareType = "profile" | "event" | "post" | "brief" | "app" | "community-event" | "webinar";
+type ShareType = deepLinkService.ShareType;
 
 interface ShareMeta {
   type: ShareType;
@@ -63,6 +63,47 @@ async function fetchMeta(type: ShareType, id: string): Promise<ShareMeta | null>
     };
   }
   if (type === "post") {
+    // Member-authored posts (ContentPost) carry scraped link-preview metadata.
+    // Fall back to the legacy admin-managed CommunityVideo cards for ids that
+    // are not content posts, so existing shared links keep working.
+    const contentPost = await prisma.contentPost.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        body: true,
+        status: true,
+        previewTitle: true,
+        previewDescription: true,
+        previewImage: true,
+        previewSiteName: true,
+        images: true,
+        videos: true,
+        mediaUrls: true,
+      },
+    });
+    if (contentPost) {
+      if (contentPost.status !== "APPROVED") return null;
+      const firstLine = contentPost.body.split(/\r?\n/).find((line) => line.trim())?.trim() ?? "";
+      const fallbackTitle = firstLine.length > 80 ? `${firstLine.slice(0, 79)}…` : firstLine;
+      const rawDescription = contentPost.previewDescription || contentPost.body.trim();
+      const description =
+        rawDescription.length > 240 ? `${rawDescription.slice(0, 239).trimEnd()}…` : rawDescription;
+      return {
+        type,
+        id: contentPost.id,
+        title: contentPost.title || contentPost.previewTitle || fallbackTitle || "Post on Diaspora Sync",
+        description: description || "Post on Diaspora Sync",
+        image:
+          contentPost.previewImage ||
+          contentPost.images?.[0] ||
+          contentPost.mediaUrls?.[0] ||
+          contentPost.videos?.[0] ||
+          null,
+        url,
+      };
+    }
+
     const video = await prisma.communityVideo.findUnique({
       where: { id },
       select: { id: true, title: true, description: true, thumbnailUrl: true, isPublished: true },
@@ -134,6 +175,46 @@ async function fetchMeta(type: ShareType, id: string): Promise<ShareMeta | null>
       title: webinar.title || "Webinar on Diaspora Sync",
       description: webinar.description || "Webinar on Diaspora Sync",
       image: null,
+      url,
+    };
+  }
+  if (type === "campaign") {
+    const campaign = await prisma.campaign.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        status: true,
+        goalAmount: true,
+        raisedAmount: true,
+        currency: true,
+        collectionDetails: true,
+      },
+    });
+    if (!campaign) return null;
+    // Drafts/cancelled campaigns are not public share targets.
+    if (!["LIVE", "PAUSED", "COMPLETED"].includes(String(campaign.status))) return null;
+    const details =
+      campaign.collectionDetails && typeof campaign.collectionDetails === "object"
+        ? (campaign.collectionDetails as Record<string, unknown>)
+        : {};
+    const imageCandidate =
+      details.imageUrl ?? details.coverImage ?? details.image ?? details.heroImage ?? null;
+    const image =
+      typeof imageCandidate === "string" && imageCandidate.trim() ? imageCandidate.trim() : null;
+    const goal = Number(campaign.goalAmount);
+    const raised = Number(campaign.raisedAmount);
+    const progress =
+      Number.isFinite(goal) && goal > 0 && Number.isFinite(raised)
+        ? `${campaign.currency} ${raised.toLocaleString("en-US")} raised of ${campaign.currency} ${goal.toLocaleString("en-US")} goal`
+        : null;
+    return {
+      type,
+      id: campaign.id,
+      title: campaign.title || "Crowdfunding campaign on Diaspora Sync",
+      description: campaign.description || progress || "Crowdfunding campaign on Diaspora Sync",
+      image,
       url,
     };
   }
@@ -435,7 +516,7 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         return fail(res, 500, "Failed to render brief");
       }
     }
-    if (!["profile", "event", "post", "community-event", "webinar"].includes(type)) {
+    if (!deepLinkService.PUBLIC_SHARE_TYPES.includes(type)) {
       return fail(res, 404, "Not found");
     }
     try {
@@ -495,11 +576,7 @@ ${storeUrl ? `<p><a href="${escapeHtml(storeUrl)}">Download the app</a></p>` : "
         appStoreUrl: deepLinkService.getAppStoreUrl(),
       });
     }
-    if (
-      !type ||
-      !id ||
-      !["profile", "event", "post", "community-event", "webinar"].includes(type)
-    ) {
+    if (!type || !id || !deepLinkService.isShareType(type)) {
       return fail(res, 400, "Invalid type or id");
     }
     const meta = await fetchMeta(type, id);

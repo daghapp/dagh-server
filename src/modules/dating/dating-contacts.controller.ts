@@ -8,15 +8,15 @@ import {
   syncDatingContacts,
 } from "../../services/dating-contacts.service.js";
 import { buildInviteLink } from "../contacts/contacts.service.js";
-import type { ContactInput } from "../contacts/contacts.service.js";
+import type { ContactEntry } from "../contacts/contacts.service.js";
 
-function extractContacts(body: Record<string, unknown>): Array<ContactInput | string> {
+function extractContacts(body: Record<string, unknown>): ContactEntry[] {
   if (!body) return [];
-  if (Array.isArray(body.contacts)) return body.contacts;
-  if (Array.isArray(body.phoneNumbers)) return body.phoneNumbers;
-  if (Array.isArray(body.phones)) return body.phones;
-  if (Array.isArray(body.hashes)) return body.hashes;
-  return [];
+  const entries: ContactEntry[] = [];
+  for (const key of ["contacts", "phoneNumbers", "phones", "hashes"]) {
+    if (Array.isArray(body[key])) entries.push(...(body[key] as ContactEntry[]));
+  }
+  return entries;
 }
 
 type DatingContactErrorCode =

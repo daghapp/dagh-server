@@ -37,4 +37,23 @@ export class AdminCrowdfundingController {
     const data = await svc.adminListContributions(limit, offset, status);
     return ok(res, data);
   }
+
+  async confirmManual(req: Request, res: Response) {
+    const adminId = req.user?.id;
+    if (!adminId) return fail(res, 401, "Unauthorized");
+    try {
+      const row = await svc.confirmManualContribution(
+        req.params.id as string,
+        req.params.contributionId as string,
+        adminId,
+        true,
+      );
+      if (!row) return fail(res, 404, "Contribution not found");
+      return ok(res, { contribution: row, status: row.status }, "Contribution confirmed");
+    } catch (e: any) {
+      const message = e?.message ?? "Failed";
+      const status = message.includes("not found") ? 404 : 400;
+      return fail(res, status, message);
+    }
+  }
 }

@@ -10,16 +10,12 @@ export class DeepLinksController {
       const userId = req.user?.id;
       if (!userId) return fail(res, 401, "Unauthorized");
       const { type, id } = req.body || {};
-      if (
-        !type ||
-        !id ||
-        !["profile", "event", "post", "app", "community-event", "webinar"].includes(type)
-      ) {
+      if (!type || !id || !deepLinkService.isShareType(type) || type === "brief") {
         return fail(res, 400, "Invalid type or id");
       }
       const link = await deepLinkService.createSmartLink({
-        type,
-        id,
+        type: type as ShareType,
+        id: String(id),
         inviterId: userId,
         platform: getClientPlatform(req),
       });
@@ -51,7 +47,7 @@ export class DeepLinksController {
     try {
       const type = String(req.params.type);
       const id = String(req.params.id);
-      if (!["profile", "event", "post", "app", "community-event", "webinar"].includes(type))
+      if (!deepLinkService.PUBLIC_SHARE_TYPES.includes(type as ShareType))
         return fail(res, 404, "Not found");
       const ua = req.headers["user-agent"] || "";
       const platform = deepLinkService.detectPlatform(ua);

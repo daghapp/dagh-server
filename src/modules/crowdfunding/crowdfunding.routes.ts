@@ -15,8 +15,18 @@ router.post(
   requireVerified("fundraise"),
   c.publish.bind(c),
 );
+router.patch("/campaigns/:id", protectedRoute, requireVerified("fundraise"), c.update.bind(c));
 router.post("/campaigns/:id/contribute", protectedRoute, c.contribute.bind(c));
 router.get("/campaigns/:id/contributions", c.contributions.bind(c));
+router.post(
+  "/campaigns/:id/contributions/:contributionId/confirm",
+  protectedRoute,
+  c.confirmManual.bind(c),
+);
+// Legacy provider webhook (kept for existing integrations). Signature-verified
+// Stripe/PayPal webhook routes are also exposed under /payment/webhooks/*.
 router.post("/payment/webhooks/crowdfunding", c.webhook.bind(c));
+router.post("/payment/webhooks/crowdfunding/stripe", c.stripeWebhook.bind(c));
+router.post("/payment/webhooks/crowdfunding/paypal", c.paypalWebhook.bind(c));
 
 export { router };

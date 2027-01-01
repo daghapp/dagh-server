@@ -2,17 +2,18 @@ import { Request, Response } from "express";
 import { ok, fail } from "../../helpers/response.js";
 import { getClientPlatform } from "../../helpers/client-platform.js";
 import * as contactsService from "./contacts.service.js";
-import type { ContactInput } from "./contacts.service.js";
+import type { ContactEntry } from "./contacts.service.js";
 
-function extractContacts(body: unknown): Array<ContactInput | string> {
+function extractContacts(body: unknown): ContactEntry[] {
   if (!body) return [];
-  if (Array.isArray(body)) return body as Array<ContactInput | string>;
+  if (Array.isArray(body)) return body as ContactEntry[];
   if (typeof body !== "object") return [];
   const record = body as Record<string, unknown>;
+  const entries: ContactEntry[] = [];
   for (const key of ["contacts", "phoneNumbers", "phones", "hashes"]) {
-    if (Array.isArray(record[key])) return record[key] as Array<ContactInput | string>;
+    if (Array.isArray(record[key])) entries.push(...(record[key] as ContactEntry[]));
   }
-  return [];
+  return entries;
 }
 
 export class ContactsController {

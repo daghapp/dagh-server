@@ -3,30 +3,31 @@ import { ContentKind as CK, ModerationStatus as MS } from "../../../generated/pr
 import axios from "axios";
 import { classifyLegalContext } from "./legal-context.js";
 import { resolveMediaForCreate, type MediaFieldsInput } from "../../helpers/media-fields.js";
+import { extractLinks, fetchLinkPreview } from "../../helpers/link-preview.js";
 
 export const AUTO_APPROVE_THRESHOLD = 0.3;
 export const FLAG_THRESHOLD = 0.7;
 
-const OPENAI_KEY = process.env.OPENAI_API_KEY;
-
 /**
  * Real moderation when a provider is configured, heuristic otherwise.
  *
- * The heuristic is the fallback, not the product: it only catches literal
- * keywords. OpenAI's moderation endpoint is used when `OPENAI_API_KEY` is set,
- * and any failure (no key, timeout, provider error) degrades to the heuristic
- * rather than blocking a post from being screened at all.
+ * The heuristic catches literal abuse plus the categories generic moderation
+ * endpoints do not cover well — promotional spam and health/financial
+ * misinformation. OpenAI's moderation endpoint is layered on top when
+ * `OPENAI_API_KEY` is set; the two signals are combined (union of labels, max
+ * score) so a provider miss does not let obvious spam/misinformation through.
  */
 async function openAiScreen(
   text: string,
 ): Promise<{ score: number; labels: string[]; provider: string } | null> {
-  if (!OPENAI_KEY) return null;
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) return null;
   try {
     const res = await axios.post(
       "https://api.openai.com/v1/moderations",
       { model: "omni-moderation-latest", input: text },
       {
-        headers: { Authorization: `Bearer ${OPENAI_KEY}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         timeout: 5000,
       },
     );
@@ -42,29 +43,136 @@ async function openAiScreen(
   }
 }
 
+const SPAM_PATTERNS: RegExp[] = [
+  /\b(buy now|click here|act now|order now|shop now)\b/i,
+  /\b(limited[- ]time (offer|deal)|only today|last chance)\b/i,
+  /\b(dm me|inbox me|whatsapp me|message me on whatsapp|contact me on telegram)\b/i,
+  /\b(make money fast|get rich quick|easy money|free money|cash giveaway|crypto giveaway)\b/i,
+  /\b(work from home and earn|earn \$?\d+[k+]? (per|a) (day|week|month))\b/i,
+  /\b(guaranteed (income|profits?|returns?)|risk[- ]free (investment|profit)|double your (money|investment))\b/i,
+  /\b(use my (referral|affiliate) (code|link)|affiliate link in bio|subscribe to my channel)\b/i,
+  /(https?:\/\/[^\s]+){4,}/i,
+];
+
+const HEALTH_MISINFO_PATTERNS: RegExp[] = [
+  /\b(miracle cure|cures? (cancer|diabetes|hiv|aids|all diseases|everything))\b/i,
+  /\b(vaccines? (cause|leads? to) autism|vaccines? are (poison|toxic|deadly))\b/i,
+  /\b(drink(ing)? bleach|cures? (covid|coronavirus) with|hydroxychloroquine cures|ivermectin cures)\b/i,
+  /\b(no need for doctors|doctors are hiding the cure|big pharma is hiding|natural remedy cures all)\b/i,
+  /\b(cancer can be cured by|kills? cancer cells instantly|detox (cures|cleanses) (cancer|disease))\b/i,
+];
+
+const FINANCIAL_MISINFO_PATTERNS: RegExp[] = [
+  /\b(guaranteed returns?|risk[- ]free investment|double your money|get rich quick)\b/i,
+  /\b(government (is giving|will give|gives) (you )?free money|free government grant|claim your free money)\b/i,
+  /\b(send (a )?fee to (claim|receive)|pay to unlock your (winnings|prize)|crypto investment guaranteed)\b/i,
+  /\b(100% guaranteed|never lose money|guaranteed profit)\b/i,
+];
+
+const CONSPIRACY_MISINFO_PATTERNS: RegExp[] = [
+  /\b(5g (causes|spreads) (covid|disease|cancer)|microchips? (in|from) vaccines?)\b/i,
+  /\b(flat earth|fake moon landing|chemtrails|new world order)\b/i,
+  /\b(covid[- ]19 is a hoax|pandemic is a hoax|vaccines? alter dna)\b/i,
+];
+
+const INACCURATE_CLAIM_PATTERNS: RegExp[] = [
+  /\b(100%|completely|totally)\s+(safe|effective|proven|cures?)\b/i,
+  /\b(proven to cure|the only (real )?cure|sole treatment|no side effects)\b/i,
+  /\b(everyone knows|scientists (have )?confirmed that|studies prove that)\b/i,
+  /\b(always works|never fails|guaranteed to work)\b/i,
+];
+
 function heuristicScreen(text: string): { score: number; labels: string[]; provider: string } {
-  const lower = text.toLowerCase();
-  const labels: string[] = [];
+  const labels = new Set<string>();
   let score = 0.05;
-  if (/\b(spam|buy now|click here)\b/.test(lower)) {
-    labels.push("spam");
-    score = Math.max(score, 0.6);
+
+  if (SPAM_PATTERNS.some((pattern) => pattern.test(text))) {
+    labels.add("spam");
+    score = Math.max(score, 0.75);
   }
-  if (/\b(hate|kill|idiot)\b/.test(lower)) {
-    labels.push("hate");
+  if (HEALTH_MISINFO_PATTERNS.some((pattern) => pattern.test(text))) {
+    labels.add("misinformation");
+    labels.add("health_misinformation");
+    score = Math.max(score, 0.9);
+  }
+  if (FINANCIAL_MISINFO_PATTERNS.some((pattern) => pattern.test(text))) {
+    labels.add("misinformation");
+    labels.add("financial_misinformation");
+    score = Math.max(score, 0.82);
+  }
+  if (CONSPIRACY_MISINFO_PATTERNS.some((pattern) => pattern.test(text))) {
+    labels.add("misinformation");
     score = Math.max(score, 0.8);
   }
-  return { score, labels, provider: "local-heuristic" };
+  if (INACCURATE_CLAIM_PATTERNS.some((pattern) => pattern.test(text))) {
+    labels.add("inaccurate_claim");
+    score = Math.max(score, 0.65);
+  }
+
+  // Existing harm keywords remain as a fallback for explicit abuse.
+  if (/\b(hate|kill|idiot)\b/i.test(text)) {
+    labels.add("hate");
+    score = Math.max(score, 0.8);
+  }
+
+  return {
+    score: Number(score.toFixed(4)),
+    labels: [...labels],
+    provider: "local-heuristic",
+  };
 }
 
 export async function screenContent(
   text: string,
 ): Promise<{ score: number; labels: string[]; provider: string }> {
-  return (await openAiScreen(text)) ?? heuristicScreen(text);
+  const [ai, local] = await Promise.all([openAiScreen(text), Promise.resolve(heuristicScreen(text))]);
+  if (!ai) return local;
+  if (local.labels.length === 0 && local.score <= 0.05) {
+    return ai;
+  }
+  const labels = [...new Set([...ai.labels, ...local.labels])];
+  return {
+    score: Number(Math.max(ai.score, local.score).toFixed(4)),
+    labels,
+    provider: `${ai.provider}+${local.provider}`,
+  };
+}
+
+const LABEL_FEEDBACK: Record<string, string> = {
+  spam: "Remove promotional or repetitive spam and share genuine content.",
+  misinformation: "Remove unsupported claims and cite a credible source.",
+  health_misinformation:
+    "Do not post health misinformation; consult a qualified medical professional and cite reliable sources.",
+  financial_misinformation:
+    "Do not promise guaranteed returns or risk-free profits; financial claims need credible sources.",
+  inaccurate_claim: "Check your facts or soften unsupported absolute claims.",
+  LEGAL_REVIEW_REQUIRED:
+    "Legal claims are routed to a moderator; cite the exact law or avoid definitive legal advice.",
+  LEGAL_CONTEXT: "Legal claims are reviewed against the applicable statute.",
+};
+
+export function moderationFeedback(labels: string[]): string {
+  const messages = labels
+    .map((label) => LABEL_FEEDBACK[label])
+    .filter((value): value is string => Boolean(value));
+  return messages.length ? [...new Set(messages)].join(" ") : "Follow the community guidelines.";
+}
+
+export function moderationSummary(labels: string[]): string {
+  const categories = labels.filter((label) => !label.startsWith("LEGAL_"));
+  if (categories.length === 0) return "content may violate community guidelines";
+  const pretty = categories.map((label) => label.replace(/_/g, " "));
+  return `content may contain ${pretty.join(", ")}`;
+}
+
+function rejectionReasonFor(status: MS, labels: string[]): string | null {
+  if (status === MS.APPROVED) return null;
+  const prefix = status === MS.REJECTED ? "Rejected by automated moderation" : "Flagged for review";
+  return `${prefix}: ${moderationSummary(labels)}. ${moderationFeedback(labels)}`;
 }
 
 /**
- * Combines harm screening with legal-context screening.
+ * Combines harm/misinformation screening with legal-context screening.
  *
  * A legal claim that generic moderation is happy with is still routed to a
  * human when it is assertive: the OpenAI endpoint does not know what the Land
@@ -130,6 +238,7 @@ export async function createPost(
   data: { kind?: string; title?: string; body: string } & MediaFieldsInput,
 ) {
   const media = resolveMediaForCreate(data);
+  const links = extractLinks(`${data.title ?? ""}\n${data.body}`);
   const post = await prisma.contentPost.create({
     data: {
       authorId,
@@ -137,14 +246,18 @@ export async function createPost(
       title: data.title ?? null,
       body: data.body,
       ...media,
+      linkUrls: links,
       status: "PENDING",
     },
   });
-  // Screen synchronously for v1; move to job for scale.
-  const result = mergeScreening(
-    `${data.title ?? ""}\n${data.body}`,
-    await screenContent(data.body),
-  );
+  // Screen and metadata-preview synchronously for v1; both are best-effort
+  // except moderation, which always falls back to the local heuristic.
+  const [result, preview] = await Promise.all([
+    screenContent(`${data.title ?? ""}\n${data.body}`).then((raw) =>
+      mergeScreening(`${data.title ?? ""}\n${data.body}`, raw),
+    ),
+    links.length > 0 ? fetchLinkPreview(links[0]) : Promise.resolve(null),
+  ]);
   const updated = await prisma.contentPost.update({
     where: { id: post.id },
     data: {
@@ -154,7 +267,17 @@ export async function createPost(
       screenedAt: new Date(),
       status: result.status,
       publishedAt: result.status === MS.APPROVED ? new Date() : null,
-      rejectionReason: result.status === MS.REJECTED ? "Rejected by automated screening" : null,
+      rejectionReason: rejectionReasonFor(result.status, result.labels),
+      ...(preview
+        ? {
+            previewUrl: preview.url,
+            previewTitle: preview.title,
+            previewDescription: preview.description,
+            previewImage: preview.image,
+            previewSiteName: preview.siteName,
+            previewFetchedAt: new Date(),
+          }
+        : {}),
     },
   });
   await notifyContentStatus(updated);
@@ -179,10 +302,8 @@ export async function screenPendingPosts(batchSize = 25): Promise<number> {
   });
   let processed = 0;
   for (const post of posts) {
-    const result = mergeScreening(
-      `${post.title ?? ""}\n${post.body}`,
-      await screenContent(post.body),
-    );
+    const text = `${post.title ?? ""}\n${post.body}`;
+    const result = mergeScreening(text, await screenContent(text));
     const updated = await prisma.contentPost.update({
       where: { id: post.id },
       data: {
@@ -192,7 +313,7 @@ export async function screenPendingPosts(batchSize = 25): Promise<number> {
         screenedAt: new Date(),
         status: result.status,
         publishedAt: result.status === MS.APPROVED ? new Date() : null,
-        rejectionReason: result.status === MS.REJECTED ? "Rejected by automated screening" : null,
+        rejectionReason: rejectionReasonFor(result.status, result.labels),
       },
     });
     await notifyContentStatus(updated);
@@ -298,11 +419,14 @@ export async function decideAppeal(
   return updated;
 }
 
-export async function getPost(id: string) {
-  return prisma.contentPost.findUnique({
+export async function getPost(id: string, viewerId?: string) {
+  const post = await prisma.contentPost.findUnique({
     where: { id },
     include: { author: { select: { id: true, email: true, fullName: true } } },
   });
+  if (!post) return null;
+  const summary = await getPostReactions(id, viewerId).catch(() => emptyReactionSummary());
+  return { ...post, reactions: summary };
 }
 
 export async function deletePost(id: string, userId: string, isAdmin: boolean) {
@@ -417,7 +541,7 @@ export async function deletePostComment(id: string, userId: string, isAdmin: boo
   return { id };
 }
 
-export async function listApproved(limit = 50, offset = 0) {
+export async function listApproved(limit = 50, offset = 0, viewerId?: string) {
   const where = { status: MS.APPROVED };
   const [rows, total] = await Promise.all([
     prisma.contentPost.findMany({
@@ -428,5 +552,153 @@ export async function listApproved(limit = 50, offset = 0) {
     }),
     prisma.contentPost.count({ where }),
   ]);
-  return { rows, total };
+  const summaries = await getReactionSummaries(
+    rows.map((row: { id: string }) => row.id),
+    viewerId,
+  ).catch(() => new Map());
+  return {
+    rows: rows.map((row: { id: string }) => ({
+      ...row,
+      reactions: summaries.get(row.id) ?? emptyReactionSummary(),
+    })),
+    total,
+  };
+}
+
+// ── Reactions / likes / emoji reactions ────────────────────────────────────
+
+export interface ReactionSummary {
+  counts: Record<string, number>;
+  total: number;
+  likes: number;
+  mine: string | null;
+  myReaction: string | null;
+}
+
+const EMOJI_TO_REACTION: Record<string, string> = {
+  "👍": "LIKE",
+  "❤️": "LOVE",
+  "❤": "LOVE",
+  "😍": "LOVE",
+  "😂": "HAHA",
+  "😆": "HAHA",
+  "😮": "WOW",
+  "😲": "WOW",
+  "😢": "SAD",
+  "😭": "SAD",
+  "😡": "ANGRY",
+  "😠": "ANGRY",
+};
+
+export function normalizeReaction(value: unknown): string {
+  if (value === undefined || value === null || value === "") return "LIKE";
+  if (typeof value !== "string") throw new Error("reaction must be a string");
+  const trimmed = value.trim();
+  if (!trimmed) return "LIKE";
+  if (trimmed.length > 32) throw new Error("reaction is too long");
+  if (EMOJI_TO_REACTION[trimmed]) return EMOJI_TO_REACTION[trimmed];
+  if (/^[a-zA-Z_]+$/.test(trimmed)) return trimmed.toUpperCase();
+  return trimmed;
+}
+
+export function emptyReactionSummary(): ReactionSummary {
+  return { counts: {}, total: 0, likes: 0, mine: null, myReaction: null };
+}
+
+type ReactionRow = { postId: string; userId: string; reaction: string };
+
+function summarizeReactionRows(rows: ReactionRow[], viewerId?: string): ReactionSummary {
+  const counts: Record<string, number> = {};
+  let mine: string | null = null;
+  for (const row of rows) {
+    counts[row.reaction] = (counts[row.reaction] ?? 0) + 1;
+    if (viewerId && row.userId === viewerId) mine = row.reaction;
+  }
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const likes = (counts.LIKE ?? 0) + (counts["👍"] ?? 0);
+  return { counts, total, likes, mine, myReaction: mine };
+}
+
+async function requireReactablePost(postId: string) {
+  const post = await prisma.contentPost.findUnique({
+    where: { id: postId },
+    select: { id: true, status: true },
+  });
+  if (!post) throw new Error("Post not found");
+  if (post.status !== MS.APPROVED) throw new Error("Post is not published");
+  return post;
+}
+
+export async function getPostReactions(
+  postId: string,
+  viewerId?: string,
+): Promise<ReactionSummary> {
+  const postReaction = (prisma as unknown as { postReaction?: typeof prisma.postReaction })
+    .postReaction;
+  if (!postReaction?.findMany) return emptyReactionSummary();
+  const rows = (await postReaction.findMany({
+    where: { postId },
+    select: { postId: true, userId: true, reaction: true },
+  })) as ReactionRow[];
+  return summarizeReactionRows(rows, viewerId);
+}
+
+export async function getReactionSummaries(
+  postIds: string[],
+  viewerId?: string,
+): Promise<Map<string, ReactionSummary>> {
+  const map = new Map<string, ReactionSummary>();
+  for (const id of postIds) map.set(id, emptyReactionSummary());
+  if (postIds.length === 0) return map;
+  const postReaction = (prisma as unknown as { postReaction?: typeof prisma.postReaction })
+    .postReaction;
+  if (!postReaction?.findMany) return map;
+  const rows = (await postReaction.findMany({
+    where: { postId: { in: postIds } },
+    select: { postId: true, userId: true, reaction: true },
+  })) as ReactionRow[];
+  const grouped = new Map<string, ReactionRow[]>();
+  for (const row of rows) {
+    const list = grouped.get(row.postId) ?? [];
+    list.push(row);
+    grouped.set(row.postId, list);
+  }
+  for (const id of postIds) {
+    map.set(id, summarizeReactionRows(grouped.get(id) ?? [], viewerId));
+  }
+  return map;
+}
+
+export async function setPostReaction(
+  userId: string,
+  postId: string,
+  rawReaction: unknown = "LIKE",
+) {
+  await requireReactablePost(postId);
+  const reactionValue = normalizeReaction(rawReaction);
+  await prisma.postReaction.upsert({
+    where: { postId_userId: { postId, userId } },
+    update: { reaction: reactionValue },
+    create: { postId, userId, reaction: reactionValue },
+  });
+  const summary = await getPostReactions(postId, userId);
+  return { postId, userId, reaction: reactionValue, ...summary };
+}
+
+export async function removePostReaction(userId: string, postId: string) {
+  await requireReactablePost(postId);
+  const result = await prisma.postReaction.deleteMany({ where: { postId, userId } });
+  const summary = await getPostReactions(postId, userId);
+  return { postId, userId, removed: result.count > 0, ...summary };
+}
+
+export async function togglePostLike(userId: string, postId: string) {
+  await requireReactablePost(postId);
+  const existing = await prisma.postReaction.findUnique({
+    where: { postId_userId: { postId, userId } },
+  });
+  if (existing && existing.reaction === "LIKE") {
+    return removePostReaction(userId, postId);
+  }
+  return setPostReaction(userId, postId, "LIKE");
 }

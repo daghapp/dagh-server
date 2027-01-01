@@ -1,7 +1,7 @@
 import { connect, type ClientHttp2Session, type IncomingHttpHeaders } from "node:http2";
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { VoipPushMessage } from "../helpers/pushPayload.js";
+import type { VoipPushMessage, ApnsAlertMessage } from "../helpers/pushPayload.js";
 
 /**
  * Direct APNs (Apple Push Notification service) HTTP/2 client used to deliver
@@ -27,9 +27,9 @@ let cachedJwtAt = 0;
 
 export function initApns(): void {
   if (isApnsConfigured()) {
-    console.log("[push] APNs initialized (iOS VoIP calls)");
+    console.log("[push] APNs initialized (iOS VoIP calls and alerts)");
   } else {
-    console.warn("[push] APNs not configured — iOS VoIP call pushes disabled");
+    console.warn("[push] APNs not configured — iOS VoIP call and alert pushes disabled");
   }
 }
 
@@ -48,6 +48,15 @@ export function isApnsConfigured(): boolean {
 export function getApnTopic(): string {
   const bundleId = process.env.APPLE_BUNDLE_ID;
   return bundleId ? `${bundleId}.voip` : "voip";
+}
+
+/**
+ * Ordinary APNs alert pushes use the app's bundle ID directly — never the
+ * `.voip` suffix (APNs rejects alert pushes sent to a VoIP topic).
+ */
+export function getApnAlertTopic(): string {
+  const bundleId = process.env.APPLE_BUNDLE_ID?.trim();
+  return bundleId || "com.simplymark.diasporansync";
 }
 
 function apnsHost(): string {
@@ -164,13 +173,16 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Deliver a VoIP push over the shared HTTP/2 session. APNs answers every
+ * Deliver a push over the shared APNs HTTP/2 session. APNs answers every
  * request with an HTTP status: 200 means delivered, a non-200 carries a JSON
  * `reason` in the body. A network failure surfaces as `statusCode: null`.
  */
-export function sendVoip(message: VoipPushMessage): Promise<VoipSendResponse> {
+export function sendApnsMessage(
+  message: VoipPushMessage | ApnsAlertMessage,
+): Promise<VoipSendResponse> {
   const body = JSON.stringify(message.body);
   const contentLength = Buffer.byteLength(body);
+  const isVoip = message.pushType === "voip";
 
   return new Promise((resolve) => {
     let settled = false;
@@ -188,16 +200,25 @@ export function sendVoip(message: VoipPushMessage): Promise<VoipSendResponse> {
       return;
     }
 
-    const req = activeSession.request({
+    const headers: Record<string, string> = {
       ":method": "POST",
       ":path": `/3/device/${message.to}`,
       authorization: `bearer ${getProviderToken()}`,
       "apns-topic": message.topic,
-      "apns-push-type": "voip",
-      "apns-priority": "10",
+      "apns-push-type": message.pushType,
+      "apns-priority": isVoip ? "10" : ((message as ApnsAlertMessage).priority ?? "10"),
       "content-type": "application/json",
       "content-length": String(contentLength),
-    });
+    };
+    if (!isVoip) {
+      const alert = message as ApnsAlertMessage;
+      if (alert.collapseId) headers["apns-collapse-id"] = alert.collapseId;
+      if (alert.ttlSeconds !== undefined) {
+        headers["apns-expiration"] = String(Math.floor(Date.now() / 1000) + alert.ttlSeconds);
+      }
+    }
+
+    const req = activeSession.request(headers);
 
     let statusCode: number | null = null;
     let apnsId: string | undefined;
@@ -207,10 +228,10 @@ export function sendVoip(message: VoipPushMessage): Promise<VoipSendResponse> {
       req.destroy(new Error("APNs request timeout"));
     });
 
-    req.on("response", (headers: IncomingHttpHeaders) => {
-      const status = headers[":status"];
+    req.on("response", (responseHeaders: IncomingHttpHeaders) => {
+      const status = responseHeaders[":status"];
       statusCode = status !== undefined ? Number(status) : null;
-      const id = headers["apns-id"];
+      const id = responseHeaders["apns-id"];
       if (typeof id === "string") apnsId = id;
     });
 
@@ -224,4 +245,14 @@ export function sendVoip(message: VoipPushMessage): Promise<VoipSendResponse> {
 
     req.end(body);
   });
+}
+
+/** Deliver a PushKit VoIP push (starts the incoming-call path). */
+export function sendVoip(message: VoipPushMessage): Promise<VoipSendResponse> {
+  return sendApnsMessage(message);
+}
+
+/** Deliver an ordinary visible APNs alert push (bundle-ID topic). */
+export function sendApnsAlert(message: ApnsAlertMessage): Promise<VoipSendResponse> {
+  return sendApnsMessage(message);
 }

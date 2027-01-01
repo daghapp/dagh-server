@@ -38,10 +38,11 @@ export interface DevicePushTarget {
   platform: string;
   fcmToken: string | null;
   expoPushToken: string | null;
+  apnsToken?: string | null;
   voipPushToken?: string | null;
 }
 
-export type PushProvider = "FCM" | "EXPO" | "VOIP";
+export type PushProvider = "FCM" | "EXPO" | "VOIP" | "APNS";
 
 export type PushPayload = Record<string, string>;
 
@@ -165,14 +166,26 @@ export function providerForDevice(
   if (eventType === "CALL_STATE_CHANGED") {
     const fcmToken = nativeAndroidFcmToken(device);
     if (fcmToken) return { provider: "FCM", token: fcmToken };
-    if (device.platform === "IOS" && device.expoPushToken) {
-      return { provider: "EXPO", token: device.expoPushToken };
+    if (device.platform === "IOS") {
+      if (device.apnsToken) return { provider: "APNS", token: device.apnsToken };
+      if (device.expoPushToken) return { provider: "EXPO", token: device.expoPushToken };
     }
     return null;
   }
 
   const fcmToken = nativeAndroidFcmToken(device);
   if (fcmToken) return { provider: "FCM", token: fcmToken };
+  if (device.platform === "IOS") {
+    // Native iOS registrations carry an APNs device token. Deliver alerts
+    // directly to APNs rather than bouncing through Expo (or worse, FCM),
+    // which is what silently dropped pushes when no Expo token was present.
+    if (device.apnsToken) return { provider: "APNS", token: device.apnsToken };
+    if (device.expoPushToken) return { provider: "EXPO", token: device.expoPushToken };
+    if (device.fcmToken && isExpoPushToken(device.fcmToken)) {
+      return { provider: "EXPO", token: device.fcmToken };
+    }
+    return null;
+  }
   if (device.expoPushToken) return { provider: "EXPO", token: device.expoPushToken };
   if (device.fcmToken && isExpoPushToken(device.fcmToken)) {
     return { provider: "EXPO", token: device.fcmToken };
@@ -500,6 +513,25 @@ export interface VoipPushMessage {
   body: { aps: { "content-available": number }; [key: string]: unknown };
 }
 
+export interface ApnsAlertMessage {
+  to: string;
+  pushType: "alert";
+  topic: string;
+  priority?: "10" | "5";
+  collapseId?: string;
+  ttlSeconds?: number;
+  body: {
+    aps: {
+      alert: { title: string; body: string };
+      sound?: string;
+      "thread-id"?: string;
+      "mutable-content"?: number;
+      "content-available"?: number;
+    };
+    [key: string]: unknown;
+  };
+}
+
 /**
  * Build a PushKit VoIP push. Delivered directly to the device's APNs VoIP
  * token so the OS launches the app even when it is terminated. `topic` must be
@@ -513,6 +545,44 @@ export function buildVoipMessage(to: string, payload: PushPayload, topic: string
     topic,
     body: {
       aps: { "content-available": 1 },
+      ...payload,
+    },
+  };
+}
+
+
+/**
+ * Build a direct APNs alert push. `topic` must be the app's bundle ID — alert
+ * pushes use the bundle ID without the `.voip` suffix required by PushKit.
+ * The application payload rides at the top level so the app's notification
+ * handler can route on `type` and IDs.
+ */
+export function buildApnsAlertMessage(
+  to: string,
+  payload: PushPayload,
+  topic: string,
+  opts: { collapseId?: string; ttlSeconds?: number } = {},
+): ApnsAlertMessage {
+  const collapseId = opts.collapseId ?? payload.collapseKey;
+  const ttlSeconds =
+    opts.ttlSeconds ?? (payload.ttlSeconds ? Number(payload.ttlSeconds) : undefined);
+  return {
+    to,
+    pushType: "alert",
+    topic,
+    priority: "10",
+    ...(collapseId ? { collapseId } : {}),
+    ...(ttlSeconds && Number.isFinite(ttlSeconds) ? { ttlSeconds } : {}),
+    body: {
+      aps: {
+        alert: {
+          title: titleForPayload(payload),
+          body: bodyForPayload(payload),
+        },
+        sound: payload.type === "CALL_STATE_CHANGED" ? "default" : "default",
+        ...(collapseId ? { "thread-id": collapseId } : {}),
+        "mutable-content": 1,
+      },
       ...payload,
     },
   };

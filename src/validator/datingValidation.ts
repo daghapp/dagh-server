@@ -140,16 +140,32 @@ export const swipeSchema = z.object({
 
 export type SwipeInput = z.infer<typeof swipeSchema>;
 
+// Device contact books come in several shapes (phone vs phoneNumber vs
+// phoneNumbers arrays, emails arrays, numeric values, null fields). Keep every
+// supplied key so the matching service can extract the hashes; Zod's default
+// object stripping would otherwise turn a valid contact into an empty object
+// and make the sync return success without matching anyone.
 const contactEntrySchema = z.union([
   z.string().min(1, "Contact value must not be empty"),
-  z.object({
-    name: z.string().max(120).optional(),
-    phone: z.string().min(1).optional(),
-    phoneNumber: z.string().min(1).optional(),
-    hash: z.string().min(1).optional(),
-    phoneHash: z.string().min(1).optional(),
-    email: z.string().email().optional(),
-  }),
+  z.number(),
+  z
+    .object({
+      name: z.string().max(240).nullable().optional(),
+      firstName: z.string().max(120).nullable().optional(),
+      lastName: z.string().max(120).nullable().optional(),
+      phone: z.union([z.string(), z.number()]).nullable().optional(),
+      phoneNumber: z.union([z.string(), z.number()]).nullable().optional(),
+      number: z.union([z.string(), z.number()]).nullable().optional(),
+      mobile: z.union([z.string(), z.number()]).nullable().optional(),
+      phoneNumbers: z.array(z.unknown()).nullable().optional(),
+      phones: z.array(z.unknown()).nullable().optional(),
+      hash: z.string().min(1).nullable().optional(),
+      phoneHash: z.string().min(1).nullable().optional(),
+      hashes: z.array(z.unknown()).nullable().optional(),
+      email: z.string().max(254).nullable().optional(),
+      emails: z.array(z.unknown()).nullable().optional(),
+    })
+    .passthrough(),
 ]);
 
 export const datingContactSyncSchema = z

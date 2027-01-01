@@ -12,6 +12,59 @@ import {
   type CommunityStreakSummary,
 } from "./community-engagement-streak.service.js";
 
+async function notifyConnectionEvent(input: {
+  recipientUserId: string;
+  actorUserId: string;
+  actorName: string;
+  connectionId: string;
+  outcome: "REQUESTED" | "ACCEPTED";
+}): Promise<void> {
+  try {
+    const isAccepted = input.outcome === "ACCEPTED";
+    const title = isAccepted ? "Connection accepted" : "New connection request";
+    const body = isAccepted
+      ? `${input.actorName} accepted your connection request.`
+      : `${input.actorName} wants to connect with you.`;
+    await prisma.notificationOutbox.upsert({
+      where: {
+        eventType_aggregateId_recipientUserId: {
+          eventType: "COMMUNITY_CONNECTION",
+          aggregateId: `${input.connectionId}:${input.outcome}`,
+          recipientUserId: input.recipientUserId,
+        },
+      },
+      update: { status: "PENDING" },
+      create: {
+        eventType: "COMMUNITY_CONNECTION",
+        aggregateId: `${input.connectionId}:${input.outcome}`,
+        recipientUserId: input.recipientUserId,
+        payload: {
+          push: {
+            type: "COMMUNITY_CONNECTION",
+            title,
+            body,
+            connectionId: input.connectionId,
+            actorUserId: input.actorUserId,
+            outcome: input.outcome,
+            route: "/community/connections",
+            schemaVersion: "1",
+          },
+        },
+      },
+    });
+  } catch (error) {
+    console.error("[community-connections] failed to enqueue notification", error);
+  }
+}
+
+async function getUserDisplayName(userId: string): Promise<string> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { fullName: true, username: true },
+  });
+  return user?.fullName || user?.username || "Someone";
+}
+
 // ─────────────────────────────────────────
 // COMMUNITY CONNECTIONS
 //
@@ -142,6 +195,14 @@ export async function requestConnection(
           where: { id: existing.id },
           data: { status: "ACCEPTED", relationship, respondedAt: new Date() },
         });
+        const actorName = await getUserDisplayName(userId);
+        await notifyConnectionEvent({
+          recipientUserId: targetId,
+          actorUserId: userId,
+          actorName,
+          connectionId: accepted.id,
+          outcome: "ACCEPTED",
+        });
         return { connection: await viewById(accepted.id, userId), outcome: "ACCEPTED" };
       }
       return { connection: await viewById(existing.id, userId), outcome: "ALREADY_REQUESTED" };
@@ -159,12 +220,28 @@ export async function requestConnection(
         respondedAt: null,
       },
     });
+    const actorName = await getUserDisplayName(userId);
+    await notifyConnectionEvent({
+      recipientUserId: targetId,
+      actorUserId: userId,
+      actorName,
+      connectionId: reopened.id,
+      outcome: "REQUESTED",
+    });
     return { connection: await viewById(reopened.id, userId), outcome: "REQUESTED" };
   }
 
   try {
     const created = await prisma.communityConnection.create({
       data: { requesterId: userId, addresseeId: targetId, relationship },
+    });
+    const actorName = await getUserDisplayName(userId);
+    await notifyConnectionEvent({
+      recipientUserId: targetId,
+      actorUserId: userId,
+      actorName,
+      connectionId: created.id,
+      outcome: "REQUESTED",
     });
     return { connection: await viewById(created.id, userId), outcome: "REQUESTED" };
   } catch (error) {
@@ -216,6 +293,18 @@ export async function respondToConnection(
       ...(relationship ? { relationship } : {}),
     },
   });
+
+  if (accept) {
+    const actorName = await getUserDisplayName(userId);
+    await notifyConnectionEvent({
+      recipientUserId: row.requesterId,
+      actorUserId: userId,
+      actorName,
+      connectionId,
+      outcome: "ACCEPTED",
+    });
+  }
+
   return viewById(connectionId, userId);
 }
 

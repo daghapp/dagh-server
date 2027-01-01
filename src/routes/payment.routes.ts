@@ -8,8 +8,11 @@ import { validate } from "../middleware/validation.js";
 import protectedRoute from "../middleware/protected.js";
 import { viewsPath } from "../helpers/view-path.js";
 
+import { CrowdfundingController } from "../modules/crowdfunding/crowdfunding.controller.js";
+
 const router = express.Router();
 const paymentController = new PaymentController();
+const crowdfundingController = new CrowdfundingController();
 
 /**
  * @swagger
@@ -392,5 +395,20 @@ router.get("/processing", (_req, res) => {
 router.get("/p.js", (_req, res) => {
   res.status(200).sendFile(viewsPath("p.js"));
 });
+
+// Crowdfunding provider webhooks (signature-verified). Kept under /payment so
+// they remain behind the payment rate limiter and match documented paths.
+router.post(
+  "/webhooks/stripe",
+  crowdfundingController.stripeWebhook.bind(crowdfundingController),
+);
+router.post(
+  "/webhooks/paypal",
+  crowdfundingController.paypalWebhook.bind(crowdfundingController),
+);
+router.post(
+  "/webhooks/crowdfunding",
+  crowdfundingController.webhook.bind(crowdfundingController),
+);
 
 export { router };

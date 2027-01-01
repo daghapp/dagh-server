@@ -14,100 +14,102 @@ model User {
   // Optional user preference used for itinerary personalization
   ethnicity    Ethnicity?
 
-  email                   String                   @unique
+  email                        String                    @unique
   // Stable Sign in with Apple identifier (Apple's `sub`). Apple may withhold
   // the email or return a private-relay address, so this — not email — is the
   // account key for Apple logins.
-  appleId                 String?                  @unique
+  appleId                      String?                   @unique
   // Encrypted Apple refresh token, retained so account deletion can revoke it.
-  appleRefreshToken       String?
-  passwordHash            String?
-  passwordLastChanged     DateTime?
-  accountStatus           AccountStatus            @default(PENDING_VERIFICATION)
-  accountType             AccountType              @default(USER)
+  appleRefreshToken            String?
+  passwordHash                 String?
+  passwordLastChanged          DateTime?
+  accountStatus                AccountStatus             @default(PENDING_VERIFICATION)
+  accountType                  AccountType               @default(USER)
   // Admin user lifecycle (§3.7): soft delete keeps the record for audit.
-  isDeleted               Boolean                  @default(false)
-  deletedAt               DateTime?
+  isDeleted                    Boolean                   @default(false)
+  deletedAt                    DateTime?
   // Reason for the latest status transition (suspend/reject/terminate/...).
-  statusReason            String?
-  statusChangedAt         DateTime?
-  statusChangedBy         String?
+  statusReason                 String?
+  statusChangedAt              DateTime?
+  statusChangedBy              String?
   // Password-login lockout (§3.1): attempts reset on successful login.
-  failedLoginAttempts     Int                      @default(0)
-  lockedUntil             DateTime?
-  createdAt               DateTime                 @default(now())
-  updatedAt               DateTime                 @default(now())
-  lastLoginAt             DateTime?
-  lastActiveAt            DateTime?
-  fullName                String
+  failedLoginAttempts          Int                       @default(0)
+  lockedUntil                  DateTime?
+  createdAt                    DateTime                  @default(now())
+  updatedAt                    DateTime                  @default(now())
+  lastLoginAt                  DateTime?
+  lastActiveAt                 DateTime?
+  fullName                     String
   // Login-profile fields (editable via PATCH /profile/account)
-  username                String?                  @unique
-  firstName               String?
-  lastName                String?
-  profileImageUrl         String?
-  dateOfBirth             DateTime?
-  gender                  String?
-  phoneNumber             String?                  @unique
-  phoneNumberHash         String?                  @unique
-  phoneHash               String?
+  username                     String?                   @unique
+  firstName                    String?
+  lastName                     String?
+  profileImageUrl              String?
+  dateOfBirth                  DateTime?
+  gender                       String?
+  phoneNumber                  String?                   @unique
+  phoneNumberHash              String?                   @unique
+  phoneHash                    String?
   // Business App / apply-to-list role and onboarding gate.
-  accountRole             AccountRole              @default(CLIENT)
-  kycStatus               KycStatus                @default(NOT_STARTED)
-  businessProfile         BusinessProfile?
-  handoffTokens           AuthHandoffToken[]
-  businessInquiriesAsClient BusinessInquiry[]      @relation("BusinessInquiryClient")
-  businessInquiriesAsOwner  BusinessInquiry[]      @relation("BusinessInquiryOwner")
-  businessInquiriesAsSdr    BusinessInquiry[]      @relation("BusinessInquirySdr")
-  businessInquiryMessages   BusinessInquiryMessage[] @relation("BusinessInquiryMessageSender")
-  listingReviews            ListingReview[]
-  deviceTokens            DeviceToken[]
-  payments                Payment[]
-  profile                 UserProfile?
-  subscription            UserSubscription?
+  accountRole                  AccountRole               @default(CLIENT)
+  kycStatus                    KycStatus                 @default(NOT_STARTED)
+  businessProfile              BusinessProfile?
+  handoffTokens                AuthHandoffToken[]
+  businessInquiriesAsClient    BusinessInquiry[]         @relation("BusinessInquiryClient")
+  businessInquiriesAsOwner     BusinessInquiry[]         @relation("BusinessInquiryOwner")
+  businessInquiriesAsSdr       BusinessInquiry[]         @relation("BusinessInquirySdr")
+  businessInquiryMessages      BusinessInquiryMessage[]  @relation("BusinessInquiryMessageSender")
+  listingReviews               ListingReview[]
+  deviceTokens                 DeviceToken[]
+  payments                     Payment[]
+  profile                      UserProfile?
+  subscription                 UserSubscription?
   // Phase 3.1 — Support tickets created by paid-tier members
-  prioritySupportRequests PrioritySupportRequest[]
-  supportTickets          SupportTicket[]
-  verification            UserVerification?
-  identityVerification    IdentityVerification?
-  cardLinks               UserCardLink[]
-  cardVaultReviews        VerificationReview[] @relation("CardVaultUserReviews")
-  reviewedCardVaultReviews VerificationReview[] @relation("CardVaultAdminReviews")
-  contentPosts            ContentPost[]
-  contentAppeals          ContentAppeal[]
-  forumThreads            ForumThread[]
-  comments                Comment[]
-  propertyListings        PropertyListing[]
-  listingSearchRequests   ListingSearchRequest[] @relation("ListingSearchRequester")
-  assignedListingSearches ListingSearchRequest[] @relation("ListingSearchLawyer")
-  campaigns               Campaign[]
-  contributions           Contribution[]
-  hostedWebinars          Webinar[] @relation("HostedWebinars")
-  webinarRegistrations    WebinarRegistration[] @relation("WebinarRegistrations")
-  webinarQuestions        WebinarQuestion[]      @relation("WebinarQuestions")
-  webinarAnswers          WebinarQuestion[]      @relation("WebinarAnswers")
-  webinarPollVotes        WebinarPollVote[]
-  providerReviews         ProviderReview[]
-  eventsCreated           Event[]                @relation("EventsCreated")
-  eventRegistrations      EventRegistration[]    @relation("EventRegistrations")
-  tourBookings            tour_bookings[]
-  sentMessages            Message[]                @relation("SentMessages")
-  receivedMessages        Message[]                @relation("ReceivedMessages")
-  createdConversations    Conversation[]           @relation("CreatedConversations")
-  conversationParticipants ConversationParticipant[] @relation("ConversationParticipants")
-  userMatches             UserMatch[]              @relation("UserMatches")
-  targetMatches           UserMatch[]              @relation("TargetMatches")
-  communityConnectionsSent     CommunityConnection[] @relation("CommunityConnectionsSent")
-  communityConnectionsReceived CommunityConnection[] @relation("CommunityConnectionsReceived")
-  blockedUsers            UserBlock[]              @relation("Blocker")
-  blockedBy               UserBlock[]              @relation("Blocked")
-  sentReports             UserReport[]             @relation("Reporter")
-  receivedReports         UserReport[]             @relation("ReportedUser")
-  outgoingCalls           Call[]                   @relation("OutgoingCalls")
-  incomingCalls           Call[]                   @relation("IncomingCalls")
-  callParticipants        CallParticipant[]        @relation("CallParticipants")
-  devices                 UserDevice[]
-  userTourItineraries     user_tour_itineraries[]
-  visaRequests            VisaOnArrivalRequest[]
+  prioritySupportRequests      PrioritySupportRequest[]
+  supportTickets               SupportTicket[]
+  verification                 UserVerification?
+  identityVerification         IdentityVerification?
+  cardLinks                    UserCardLink[]
+  cardVaultReviews             VerificationReview[]      @relation("CardVaultUserReviews")
+  reviewedCardVaultReviews     VerificationReview[]      @relation("CardVaultAdminReviews")
+  contentPosts                 ContentPost[]
+  postReactions                PostReaction[]
+  memberDiaryEntries           MemberDiaryEntry[]
+  contentAppeals               ContentAppeal[]
+  forumThreads                 ForumThread[]
+  comments                     Comment[]
+  propertyListings             PropertyListing[]
+  listingSearchRequests        ListingSearchRequest[]    @relation("ListingSearchRequester")
+  assignedListingSearches      ListingSearchRequest[]    @relation("ListingSearchLawyer")
+  campaigns                    Campaign[]
+  contributions                Contribution[]
+  hostedWebinars               Webinar[]                 @relation("HostedWebinars")
+  webinarRegistrations         WebinarRegistration[]     @relation("WebinarRegistrations")
+  webinarQuestions             WebinarQuestion[]         @relation("WebinarQuestions")
+  webinarAnswers               WebinarQuestion[]         @relation("WebinarAnswers")
+  webinarPollVotes             WebinarPollVote[]
+  providerReviews              ProviderReview[]
+  eventsCreated                Event[]                   @relation("EventsCreated")
+  eventRegistrations           EventRegistration[]       @relation("EventRegistrations")
+  tourBookings                 tour_bookings[]
+  sentMessages                 Message[]                 @relation("SentMessages")
+  receivedMessages             Message[]                 @relation("ReceivedMessages")
+  createdConversations         Conversation[]            @relation("CreatedConversations")
+  conversationParticipants     ConversationParticipant[] @relation("ConversationParticipants")
+  userMatches                  UserMatch[]               @relation("UserMatches")
+  targetMatches                UserMatch[]               @relation("TargetMatches")
+  communityConnectionsSent     CommunityConnection[]     @relation("CommunityConnectionsSent")
+  communityConnectionsReceived CommunityConnection[]     @relation("CommunityConnectionsReceived")
+  blockedUsers                 UserBlock[]               @relation("Blocker")
+  blockedBy                    UserBlock[]               @relation("Blocked")
+  sentReports                  UserReport[]              @relation("Reporter")
+  receivedReports              UserReport[]              @relation("ReportedUser")
+  outgoingCalls                Call[]                    @relation("OutgoingCalls")
+  incomingCalls                Call[]                    @relation("IncomingCalls")
+  callParticipants             CallParticipant[]         @relation("CallParticipants")
+  devices                      UserDevice[]
+  userTourItineraries          user_tour_itineraries[]
+  visaRequests                 VisaOnArrivalRequest[]
 
   tourRequests TourRequest[]
 
@@ -131,11 +133,11 @@ model User {
   datingApplication       DatingApplication?
   userWarnings            UserWarning[]
   statusHistory           UserStatusHistory[]
-  adminNotifications      AdminNotification[]         @relation("AdminNotifications")
+  adminNotifications      AdminNotification[]           @relation("AdminNotifications")
   ngoMemberships          NgoMembership[]
   ngoAccessRequests       NgoAccessRequest[]
-  swipesMade              UserSwipe[]                 @relation("Swiper")
-  swipesReceived          UserSwipe[]                 @relation("SwipeTarget")
+  swipesMade              UserSwipe[]                   @relation("Swiper")
+  swipesReceived          UserSwipe[]                   @relation("SwipeTarget")
   discoveryPreference     DiscoveryPreference?
   notificationPreferences UserNotificationPreference?
   briefPreference         BriefPreference?
@@ -164,26 +166,26 @@ model UserProfile {
   bio_profile_image_uploaded_at DateTime?
 
   // Bio document uploads
-  bio_document_urls        String[]
-  bio_document_type        BioDocumentType?
+  bio_document_urls          String[]
+  bio_document_type          BioDocumentType?
   /// Never the document number itself. Hash of the normalized number and last-4.
-  bio_document_number_hash  String?          @unique @map("bio_document_number_hash")
-  bio_document_number_last4 String?          @map("bio_document_number_last4")
-  bio_document_uploaded_at  DateTime?
+  bio_document_number_hash   String?          @unique @map("bio_document_number_hash")
+  bio_document_number_last4  String?          @map("bio_document_number_last4")
+  bio_document_uploaded_at   DateTime?
   // Extracted ID-card/passport metadata supplied by the client. The image is
   // still the source of truth reviewed by an admin; these fields make the
   // extracted details queryable and auditable without re-reading the image.
-  bio_document_full_name    String?          @map("bio_document_full_name")
-  bio_document_date_of_birth DateTime?       @map("bio_document_date_of_birth")
-  bio_document_sex          String?          @map("bio_document_sex")
-  bio_document_nationality  String?          @map("bio_document_nationality")
-  bio_document_issuer       String?          @map("bio_document_issuer")
-  bio_document_issue_date   DateTime?        @map("bio_document_issue_date")
-  bio_document_expiry_date  DateTime?        @map("bio_document_expiry_date")
+  bio_document_full_name     String?          @map("bio_document_full_name")
+  bio_document_date_of_birth DateTime?        @map("bio_document_date_of_birth")
+  bio_document_sex           String?          @map("bio_document_sex")
+  bio_document_nationality   String?          @map("bio_document_nationality")
+  bio_document_issuer        String?          @map("bio_document_issuer")
+  bio_document_issue_date    DateTime?        @map("bio_document_issue_date")
+  bio_document_expiry_date   DateTime?        @map("bio_document_expiry_date")
   /// SHA-256 of the MRZ text: an MRZ contains the document number, so it is
   /// never stored verbatim.
-  bio_document_mrz_hash     String?          @map("bio_document_mrz_hash")
-  bio_document_address      String?          @map("bio_document_address")
+  bio_document_mrz_hash      String?          @map("bio_document_mrz_hash")
+  bio_document_address       String?          @map("bio_document_address")
 
   // Opposite relation: one profile -> one ProfileVerification
   profileVerification ProfileVerification?
@@ -289,18 +291,18 @@ enum BriefTopic {
 }
 
 model BriefPreference {
-  id        String       @id @default(uuid())
-  userId    String       @unique
+  id           String       @id @default(uuid())
+  userId       String       @unique
   /// Topics the member wants the brief to favour.
-  topics    BriefTopic[]
+  topics       BriefTopic[]
   /// Topics the member never wants to see. Excluded from ranking and pushes.
   mutedTopics  BriefTopic[] @default([])
   /// How many items to list in the Daily Brief push (1–5).
   maxPushItems Int          @default(3)
   /// Preferred local delivery time, "HH:mm" in Africa/Accra. Null = 06:00.
   deliveryTime String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -336,38 +338,38 @@ model BriefInteraction {
 
 // Phase 3.1 — Enhanced with planId, tierCode, and memberCode for the membership tiers system
 model UserSubscription {
-  id              String                   @id @default(uuid())
-  userId          String                   @unique
-  planId          String? // FK to the selected MembershipPlan (nullable for legacy records)
-  tierCode        MembershipTierCode       @default(FREE) // Current tier level
-  memberCode      String?                  @unique // Human-readable ID like "89345-SGF"
-  autoRenew       Boolean                  @default(false)
-  startDate       DateTime
-  endDate         DateTime?
-  status          SubscriptionStatus       @default(ACTIVE)
-  createdAt       DateTime                 @default(now())
-  updatedAt       DateTime                 @updatedAt
-  billingHistory  BillingHistory[]
-  supportRequests PrioritySupportRequest[]
+  id                         String                   @id @default(uuid())
+  userId                     String                   @unique
+  planId                     String? // FK to the selected MembershipPlan (nullable for legacy records)
+  tierCode                   MembershipTierCode       @default(FREE) // Current tier level
+  memberCode                 String?                  @unique // Human-readable ID like "89345-SGF"
+  autoRenew                  Boolean                  @default(false)
+  startDate                  DateTime
+  endDate                    DateTime?
+  status                     SubscriptionStatus       @default(ACTIVE)
+  createdAt                  DateTime                 @default(now())
+  updatedAt                  DateTime                 @updatedAt
+  billingHistory             BillingHistory[]
+  supportRequests            PrioritySupportRequest[]
   /// The channel that currently owns this subscription: "HUBTEL" or "APPLE".
   /// Null on legacy rows created before providers were recorded.
-  paymentProvider String?
+  paymentProvider            String?
   /// Set while this subscription is entitled by an App Store transaction.
   /// Apple owns renewal/cancellation for these rows, so the server must not
   /// renew or cancel them itself.
   appleOriginalTransactionId String?
   /// Most recent App Store transaction applied to this row.
-  appleLatestTransactionId String?
+  appleLatestTransactionId   String?
   /// App Store product currently owning the row (mirrors the plan mapping).
-  appleProductId String?
+  appleProductId             String?
   /// "Production" or "Sandbox"; prevents a sandbox row from being mistaken for
   /// a production entitlement after a deploy.
-  appleEnvironment String?
+  appleEnvironment           String?
   /// The UUID the app set as `appAccountToken` on the purchase. Kept so support
   /// can prove which account a StoreKit transaction was bound to.
-  appleAppAccountToken String?
-  user            User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan            MembershipPlan?          @relation(fields: [planId], references: [id])
+  appleAppAccountToken       String?
+  user                       User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan                       MembershipPlan?          @relation(fields: [planId], references: [id])
 
   @@index([appleOriginalTransactionId])
   @@index([appleAppAccountToken])
@@ -380,33 +382,33 @@ model UserSubscription {
 // the Hubtel gateway, and keeping them apart stops the pending-payment cron from
 // reconciling them against Hubtel.
 model AppleIapTransaction {
-  id                    String    @id @default(uuid())
-  transactionId         String    @unique
-  originalTransactionId String
-  userId                String
-  planId                String?
-  productId             String
+  id                     String    @id @default(uuid())
+  transactionId          String    @unique
+  originalTransactionId  String
+  userId                 String
+  planId                 String?
+  productId              String
   /// Apple's environment for the transaction: "Production" or "Sandbox".
-  environment           String
+  environment            String
   /// ACTIVE, EXPIRED, CANCELLED or REFUNDED, mirrored from Apple's latest event.
-  status                String    @default("ACTIVE")
-  purchaseDate          DateTime?
-  expiresDate           DateTime?
-  revocationDate        DateTime?
+  status                 String    @default("ACTIVE")
+  purchaseDate           DateTime?
+  expiresDate            DateTime?
+  revocationDate         DateTime?
   /// Apple's signedDate for the transaction, kept for audit/forensics.
-  signedDate            DateTime?
+  signedDate             DateTime?
   /// UUID the app supplied as `appAccountToken`; checked against the caller.
-  appAccountToken       String?
+  appAccountToken        String?
   /// App Store Server API renewal state observed alongside the transaction.
-  autoRenewStatus       Int?
+  autoRenewStatus        Int?
   /// True while Apple is retrying a failed renewal.
-  isInBillingRetry      Boolean?
+  isInBillingRetry       Boolean?
   /// End of the billing-retry grace period, when Apple supplies one.
   gracePeriodExpiresDate DateTime?
-  price                 Int?
-  currency              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  price                  Int?
+  currency               String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   plan MembershipPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
@@ -719,19 +721,19 @@ enum ConversationParticipantRole {
 }
 
 model Conversation {
-  id            String           @id @default(uuid())
-  type          ConversationType @default(DIRECT)
-  name          String?
-  avatarUrl     String?
-  createdById   String?
-  participants  String[]         // legacy/direct convenience; source of truth for groups is ConversationParticipant
-  lastMessage   String?
-  lastMessageAt DateTime?
-  messages      Message[]
-  calls         Call[]
+  id               String                    @id @default(uuid())
+  type             ConversationType          @default(DIRECT)
+  name             String?
+  avatarUrl        String?
+  createdById      String?
+  participants     String[] // legacy/direct convenience; source of truth for groups is ConversationParticipant
+  lastMessage      String?
+  lastMessageAt    DateTime?
+  messages         Message[]
+  calls            Call[]
   participantsRows ConversationParticipant[]
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @default(now()) @updatedAt
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @default(now()) @updatedAt
 
   createdBy User? @relation("CreatedConversations", fields: [createdById], references: [id], onDelete: SetNull)
 
@@ -799,8 +801,8 @@ model CommunityConnection {
   respondedAt  DateTime?
   updatedAt    DateTime                  @updatedAt
 
-  requester User @relation("CommunityConnectionsSent", fields: [requesterId], references: [id], onDelete: Cascade)
-  addressee User @relation("CommunityConnectionsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+  requester        User                       @relation("CommunityConnectionsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee        User                       @relation("CommunityConnectionsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
   engagementStreak CommunityEngagementStreak?
 
   @@unique([requesterId, addresseeId])
@@ -939,31 +941,31 @@ model UserSwipe {
 }
 
 model DiscoveryPreference {
-  id               String      @id @default(uuid())
-  userId           String      @unique
-  lookingFor       LookingFor?
-  genderPreference Gender[]
-  minAge           Int         @default(18)
-  maxAge           Int         @default(60)
-  maxDistanceKm    Int         @default(50)
-  globalDiscovery  Boolean     @default(true)
+  id                 String      @id @default(uuid())
+  userId             String      @unique
+  lookingFor         LookingFor?
+  genderPreference   Gender[]
+  minAge             Int         @default(18)
+  maxAge             Int         @default(60)
+  maxDistanceKm      Int         @default(50)
+  globalDiscovery    Boolean     @default(true)
   // Two-way discovery scope, applied only when globalDiscovery is false.
   // countryCode is ISO 3166-1 alpha-2 ("GH", "GB", "US"); region/city are free
   // text so a Ghana region ("Greater Accra") and an international hub
   // ("London") use the same columns.
-  countryCode      String?
-  region           String?
-  city             String?
+  countryCode        String?
+  region             String?
+  city               String?
   // Tier-1 heritage filter. Empty or OPEN_TO_ALL means no filter.
-  heritagePreference String[] @default([])
-  locationLat      Float?
-  locationLng      Float?
-  locationName     String?
+  heritagePreference String[]    @default([])
+  locationLat        Float?
+  locationLng        Float?
+  locationName       String?
   // When the location above was last refreshed. Proximity alerts only consider
   // recently-refreshed locations so users are not notified about stale places.
-  locationUpdatedAt DateTime?
-  showProfile      Boolean     @default(true)
-  showOnlineStatus Boolean     @default(true)
+  locationUpdatedAt  DateTime?
+  showProfile        Boolean     @default(true)
+  showOnlineStatus   Boolean     @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1060,14 +1062,14 @@ model DatingProximityNotification {
 }
 
 model DatingActivityLog {
-  id             String   @id @default(uuid())
-  actorId        String
-  entityType     String   // e.g. "BLOCK", "REPORT", "SWIPE"
-  entityId       String
-  action         String   // e.e. "BLOCK", "REPORT", "SWIPE_RECORDED"
-  note           String?
-  metadata       Json?
-  createdAt      DateTime @default(now())
+  id         String   @id @default(uuid())
+  actorId    String
+  entityType String // e.g. "BLOCK", "REPORT", "SWIPE"
+  entityId   String
+  action     String // e.e. "BLOCK", "REPORT", "SWIPE_RECORDED"
+  note       String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
 
   @@index([actorId])
   @@index([entityType, entityId])
@@ -1168,6 +1170,7 @@ enum PushProvider {
   FCM
   EXPO
   VOIP
+  APNS
 }
 
 enum PushDeliveryStatus {
@@ -1516,31 +1519,31 @@ enum AdminRole {
 // STATIC LOOKUP TABLE — seeded with real Ghana locations
 // ─────────────────────────────────────────
 model TourSite {
-  id          String       @id @default(uuid())
-  name        String       @unique
-   region      String
-   latitude    Float
-   longitude   Float
-   description String
-   // Long-form historical background for the destination detail page.
-   history     String?
-   imageUrl    String?
-   // Attribution shown alongside the hero/site photo.
-   imageCredit String?
-   category    SiteCategory
-   // Multi-tag album keys (§5): supplementary tags beyond the primary `category`,
-   // e.g. ["Adventure", "Historical"]. Album endpoints match either source.
-   categories         String[]           @default([])
-   // Accessibility tier used by the mobility engine (§2). Default mirrors the
-   // original column default so pre-existing rows stay valid.
-   transit_profile TransitProfile @default(RURAL) // Urban Center | Peri_Urban | Rural
-   createdAt   DateTime     @default(now())
- 
-   requestSites      TourRequestSite[]
-   itineraryDaySites ItineraryDaySite[]
-   photos            SitePhoto[]
- 
-   @@map("tour_sites")
+  id              String         @id @default(uuid())
+  name            String         @unique
+  region          String
+  latitude        Float
+  longitude       Float
+  description     String
+  // Long-form historical background for the destination detail page.
+  history         String?
+  imageUrl        String?
+  // Attribution shown alongside the hero/site photo.
+  imageCredit     String?
+  category        SiteCategory
+  // Multi-tag album keys (§5): supplementary tags beyond the primary `category`,
+  // e.g. ["Adventure", "Historical"]. Album endpoints match either source.
+  categories      String[]       @default([])
+  // Accessibility tier used by the mobility engine (§2). Default mirrors the
+  // original column default so pre-existing rows stay valid.
+  transit_profile TransitProfile @default(RURAL) // Urban Center | Peri_Urban | Rural
+  createdAt       DateTime       @default(now())
+
+  requestSites      TourRequestSite[]
+  itineraryDaySites ItineraryDaySite[]
+  photos            SitePhoto[]
+
+  @@map("tour_sites")
 }
 
 enum TransitProfile {
@@ -1555,29 +1558,29 @@ enum TransitProfile {
 // Admins review and either approve (migrate to main tour_sites) or reject.
 // ─────────────────────────────────────────
 model PendingSite {
-  id                String       @id @default(uuid())
-  name              String
-  region            String
-  latitude          Float
-  longitude         Float
-  description       String?
+  id           String    @id @default(uuid())
+  name         String
+  region       String
+  latitude     Float
+  longitude    Float
+  description  String?
   // Long-form historical background carried through to the production site.
-  history           String?
-  category          String // free-text category/tag
-  imageUrl          String?
-  imageUrl2         String?
-  imageUrl3         String?
-  imageUrl4         String?
+  history      String?
+  category     String // free-text category/tag
+  imageUrl     String?
+  imageUrl2    String?
+  imageUrl3    String?
+  imageUrl4    String?
   // Attribution for the submitted photo, carried through on approval.
-  imageCredit       String?
-  status            String     @default("pending") // pending, approved, rejected
-  submittedBy       String // userId
-  rejectReason      String?
+  imageCredit  String?
+  status       String    @default("pending") // pending, approved, rejected
+  submittedBy  String // userId
+  rejectReason String?
   // Audit trail for moderation decisions (mirrors SitePhoto).
-  moderatedBy       String? // admin userId
-  moderatedAt       DateTime?
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
+  moderatedBy  String? // admin userId
+  moderatedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@map("pending_sites")
 }
@@ -1622,20 +1625,20 @@ enum PhotoStatus {
 // ride-hailing coverage. Coordinates describe the boarding point.
 // ─────────────────────────────────────────
 model PublicTransportService {
-  id               String              @id @default(uuid())
-  mode             PublicTransportMode
-  operator         String // "STC", "VIP", "Metro Mass", "CTC", "Neoplan", "Ghana Airways"…
-  originCity       String
-  originStation    String? // primary station of origin, e.g. "Circle (Accra)"
-  originLat        Float?
-  originLng        Float?
-  destinationCity  String?
+  id                String              @id @default(uuid())
+  mode              PublicTransportMode
+  operator          String // "STC", "VIP", "Metro Mass", "CTC", "Neoplan", "Ghana Airways"…
+  originCity        String
+  originStation     String? // primary station of origin, e.g. "Circle (Accra)"
+  originLat         Float?
+  originLng         Float?
+  destinationCity   String?
   destinationRegion String?
-  destinationLat   Float?
-  destinationLng   Float?
-  notes            String? // boarding route, drop-off junctions, frequency hints
-  active           Boolean             @default(true)
-  createdAt        DateTime            @default(now())
+  destinationLat    Float?
+  destinationLng    Float?
+  notes             String? // boarding route, drop-off junctions, frequency hints
+  active            Boolean             @default(true)
+  createdAt         DateTime            @default(now())
 
   @@unique([mode, operator, originCity, destinationCity])
   @@index([mode, destinationRegion])
@@ -1680,10 +1683,10 @@ model TourRequest {
   startDate           DateTime?
   // Trip pace: caps how many sites are scheduled per touring day.
   // RELAXED | BALANCED | PACKED (validated in the request schema).
-  pace                String   @default("BALANCED")
+  pace                String    @default("BALANCED")
   // Explicit opt-in to more than two Greater Accra nights. The engine otherwise
   // confines Accra to the arrival/departure gateways to cut urban lodging cost.
-  allowAccraOvernight Boolean @default(false)
+  allowAccraOvernight Boolean   @default(false)
 
   status RequestStatus @default(PENDING)
 
@@ -1757,24 +1760,24 @@ model Itinerary {
 // ITINERARY DAY — one row per day of the trip
 // ─────────────────────────────────────────
 model ItineraryDay {
-  id                 String  @id @default(uuid())
-  itineraryId        String
-  dayNumber          Int // 1-based
-  dayType            DayType
-  relocationRequired Boolean @default(false) // saved, not acted on yet
-  suggestedHotel     String? // saved, not acted on yet
+  id                  String  @id @default(uuid())
+  itineraryId         String
+  dayNumber           Int // 1-based
+  dayType             DayType
+  relocationRequired  Boolean @default(false) // saved, not acted on yet
+  suggestedHotel      String? // saved, not acted on yet
   // Descriptive day label, e.g. "Canopy Walk & Coastal Heritage (Central Region)".
-  title              String?
+  title               String?
   // Primary region the day is anchored to — drives day naming + local sourcing.
-  region             String?
+  region              String?
   // Traveller's confirmed car rental for this day. NULL means the day still
   // serves the recommended localTransport. Restricted to verified car-rental
   // providers at the service layer.
   transportProviderId String?
 
-  itinerary       Itinerary         @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
-  transportProvider Provider?       @relation(fields: [transportProviderId], references: [provider_id], onDelete: SetNull)
-  sites           ItineraryDaySite[]
+  itinerary         Itinerary          @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  transportProvider Provider?          @relation(fields: [transportProviderId], references: [provider_id], onDelete: SetNull)
+  sites             ItineraryDaySite[]
 
   @@unique([itineraryId, dayNumber])
   @@map("itinerary_days")
@@ -1811,20 +1814,20 @@ model ItineraryDaySite {
 // resumes the same job instead of creating a second one: status moves
 // PENDING → GENERATING → COMPLETED (or FAILED, which a retry may reclaim).
 model ItineraryAccessGrant {
-  id                    String   @id @default(uuid())
-  tourRequestId         String   @unique
+  id                    String    @id @default(uuid())
+  tourRequestId         String    @unique
   userId                String
   /// The entitlement that authorised access, e.g. SUBSCRIPTION, APPLE_IAP,
   /// TOUR_REQUEST_PAYMENT, FREE_MODE, ADMIN_GRANT.
   entitlementSource     String
   /// PENDING, GENERATING, COMPLETED or FAILED.
-  status                String   @default("PENDING")
-  attempts              Int      @default(0)
+  status                String    @default("PENDING")
+  attempts              Int       @default(0)
   lastError             String?
-  grantedAt             DateTime @default(now())
+  grantedAt             DateTime  @default(now())
   generationStartedAt   DateTime?
   generationCompletedAt DateTime?
-  updatedAt             DateTime @updatedAt
+  updatedAt             DateTime  @updatedAt
 
   tourRequest TourRequest @relation(fields: [tourRequestId], references: [id], onDelete: Cascade)
 
@@ -1951,14 +1954,14 @@ model ProfileVerification {
   // Automated extraction / biometric signals. Confidence values are stored as
   // 0..1 floats; null means the provider did not return a score (the admin
   // review UI shows "manual override required" instead of inventing one).
-  ocrConfidence           Float?   @map("ocr_confidence")
-  faceMatchScore          Float?   @map("face_match_score")
-  livenessStatus          String?  @map("liveness_status")
-  livenessScore           Float?   @map("liveness_score")
-  faceMatchManualOverride Boolean  @default(false) @map("face_match_manual_override")
-  faceMatchOverrideBy     String?  @map("face_match_override_by")
+  ocrConfidence           Float?    @map("ocr_confidence")
+  faceMatchScore          Float?    @map("face_match_score")
+  livenessStatus          String?   @map("liveness_status")
+  livenessScore           Float?    @map("liveness_score")
+  faceMatchManualOverride Boolean   @default(false) @map("face_match_manual_override")
+  faceMatchOverrideBy     String?   @map("face_match_override_by")
   faceMatchOverrideAt     DateTime? @map("face_match_override_at")
-  faceMatchOverrideNote   String?  @map("face_match_override_note")
+  faceMatchOverrideNote   String?   @map("face_match_override_note")
 
   // Bio Data approval
   bioDataStatus          VerificationStatus @default(PENDING)
@@ -1994,62 +1997,62 @@ model ProfileVerification {
 }
 
 model IdentityVerification {
-  id              String                      @id @default(uuid())
-  userId          String                      @unique
-  status          IdentityVerificationStatus  @default(NOT_STARTED)
-  idDocumentType  String?
-  idNumberHash    String?
-  idNumberLast4   String?                     @map("id_number_last4")
-  idFrontUrl      String?
-  idBackUrl       String?
-  selfieUrl       String?
+  id                  String                     @id @default(uuid())
+  userId              String                     @unique
+  status              IdentityVerificationStatus @default(NOT_STARTED)
+  idDocumentType      String?
+  idNumberHash        String?
+  idNumberLast4       String?                    @map("id_number_last4")
+  idFrontUrl          String?
+  idBackUrl           String?
+  selfieUrl           String?
   // Extracted document metadata supplied by the client.
-  idFullName      String?                     @map("id_full_name")
-  idDateOfBirth   DateTime?                   @map("id_date_of_birth")
-  idSex           String?                     @map("id_sex")
-  idNationality   String?                     @map("id_nationality")
-  idIssuer        String?                     @map("id_issuer")
-  idIssueDate     DateTime?                   @map("id_issue_date")
-  idExpiryDate    DateTime?                   @map("id_expiry_date")
+  idFullName          String?                    @map("id_full_name")
+  idDateOfBirth       DateTime?                  @map("id_date_of_birth")
+  idSex               String?                    @map("id_sex")
+  idNationality       String?                    @map("id_nationality")
+  idIssuer            String?                    @map("id_issuer")
+  idIssueDate         DateTime?                  @map("id_issue_date")
+  idExpiryDate        DateTime?                  @map("id_expiry_date")
   /// SHA-256 of the MRZ text; never stored verbatim (it repeats the number).
-  idMrzHash       String?                     @map("id_mrz_hash")
-  idAddress       String?                     @map("id_address")
-  livenessScore   Float?
-  livenessStatus  String?                     @map("liveness_status")
-  faceMatchScore  Float?
-  ocrConfidence   Float?                      @map("ocr_confidence")
-  otpVerifiedAt   DateTime?
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  rejectionReason String?
-  rejectionReasonCode String?                 @map("rejection_reason_code")
-  consentVersion  String
-  consentedAt     DateTime                    @default(now())
-  retentionUntil  DateTime?
-  createdAt       DateTime                    @default(now())
-  updatedAt       DateTime                    @updatedAt
-  user            User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appeals         VerificationAppeal[]
+  idMrzHash           String?                    @map("id_mrz_hash")
+  idAddress           String?                    @map("id_address")
+  livenessScore       Float?
+  livenessStatus      String?                    @map("liveness_status")
+  faceMatchScore      Float?
+  ocrConfidence       Float?                     @map("ocr_confidence")
+  otpVerifiedAt       DateTime?
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  rejectionReason     String?
+  rejectionReasonCode String?                    @map("rejection_reason_code")
+  consentVersion      String
+  consentedAt         DateTime                   @default(now())
+  retentionUntil      DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+  user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appeals             VerificationAppeal[]
 
-  @@map("identity_verifications")
   @@index([status, createdAt])
+  @@map("identity_verifications")
 }
 
 model VerificationAppeal {
-  id            String               @id @default(uuid())
+  id             String               @id @default(uuid())
   verificationId String
-  userId        String
-  reason        String               @db.Text
-  evidenceUrls  String[]
-  status        String               @default("PENDING")
-  reviewedBy    String?
-  reviewedAt    DateTime?
-  decisionNote  String?
-  createdAt     DateTime             @default(now())
-  verification  IdentityVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  userId         String
+  reason         String               @db.Text
+  evidenceUrls   String[]
+  status         String               @default("PENDING")
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  decisionNote   String?
+  createdAt      DateTime             @default(now())
+  verification   IdentityVerification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
 
-  @@map("verification_appeals")
   @@index([status, createdAt])
+  @@map("verification_appeals")
 }
 
 enum IdentityVerificationStatus {
@@ -2184,44 +2187,106 @@ model MediaAsset {
 }
 
 model ContentPost {
-  id              String            @id @default(uuid())
-  kind            ContentKind       @default(POST)
-  authorId        String
-  title           String?
-  body            String            @db.Text
-  mediaUrls       String[]
-  images          String[]          @default([])
-  videos          String[]          @default([])
-  status          ModerationStatus  @default(PENDING)
-  aiScore         Float?
-  aiLabels        String[]
-  aiProvider      String?
-  screenedAt      DateTime?
-  reviewedBy      String?
-  reviewedAt      DateTime?
-  rejectionReason String?
-  publishedAt     DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  author          User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  appeals         ContentAppeal[]
+  id                 String           @id @default(uuid())
+  kind               ContentKind      @default(POST)
+  authorId           String
+  title              String?
+  body               String           @db.Text
+  mediaUrls          String[]
+  images             String[]         @default([])
+  videos             String[]         @default([])
+  status             ModerationStatus @default(PENDING)
+  aiScore            Float?
+  aiLabels           String[]
+  aiProvider         String?
+  screenedAt         DateTime?
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  rejectionReason    String?
+  // Link scraping / metadata preview for links embedded in the post body.
+  linkUrls           String[]         @default([])
+  previewUrl         String?
+  previewTitle       String?
+  previewDescription String?          @db.Text
+  previewImage       String?
+  previewSiteName    String?
+  previewFetchedAt   DateTime?
+  publishedAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  author             User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  appeals            ContentAppeal[]
+  reactions          PostReaction[]
+
   @@index([status, createdAt])
   @@index([authorId, status])
   @@map("content_posts")
 }
 
+/// One reaction per member per post. `reaction` stores a canonical key
+/// (LIKE, LOVE, HAHA, WOW, SAD, ANGRY) or an emoji supplied by the client.
+model PostReaction {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  reaction  String   @default("LIKE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  post ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId])
+  @@index([postId, reaction])
+  @@index([userId])
+  @@map("post_reactions")
+}
+
+enum DiaryVisibility {
+  PRIVATE
+  CONNECTIONS
+  PUBLIC
+}
+
+/// A member's personal diary entry. Private by default; entries can be shared
+/// with connections or made public. Media uses the same normalized URL arrays
+/// as posts.
+model MemberDiaryEntry {
+  id         String          @id @default(uuid())
+  userId     String
+  title      String?
+  body       String          @db.Text
+  mood       String?
+  entryDate  DateTime        @default(now())
+  location   String?
+  tags       String[]        @default([])
+  images     String[]        @default([])
+  videos     String[]        @default([])
+  mediaUrls  String[]        @default([])
+  visibility DiaryVisibility @default(PRIVATE)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, entryDate])
+  @@index([userId, visibility])
+  @@map("member_diary_entries")
+}
+
 model ContentAppeal {
-  id            String      @id @default(uuid())
-  postId        String
-  userId        String
-  reason        String      @db.Text
-  status        String      @default("PENDING")
-  reviewedBy    String?
-  reviewedAt    DateTime?
-  decisionNote  String?
-  createdAt     DateTime    @default(now())
-  post          ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String      @id @default(uuid())
+  postId       String
+  userId       String
+  reason       String      @db.Text
+  status       String      @default("PENDING")
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  decisionNote String?
+  createdAt    DateTime    @default(now())
+  post         ContentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([status, createdAt])
   @@map("content_appeals")
 }
@@ -2250,111 +2315,115 @@ model Forum {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   threads     ForumThread[]
+
   @@map("forums")
 }
 
 model ForumThread {
-  id            String          @id @default(uuid())
-  forumId       String
-  authorId      String
-  title         String
-  body          String          @db.Text
-  mediaUrls     String[]        @default([])
-  images        String[]        @default([])
-  videos        String[]        @default([])
-  status        ModerationStatus @default(PENDING)
-  pinned        Boolean         @default(false)
-  locked        Boolean         @default(false)
-  replyCount    Int             @default(0)
-  lastActivityAt DateTime       @default(now())
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  forum         Forum           @relation(fields: [forumId], references: [id], onDelete: Cascade)
-  author        User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  comments      Comment[]
+  id             String           @id @default(uuid())
+  forumId        String
+  authorId       String
+  title          String
+  body           String           @db.Text
+  mediaUrls      String[]         @default([])
+  images         String[]         @default([])
+  videos         String[]         @default([])
+  status         ModerationStatus @default(PENDING)
+  pinned         Boolean          @default(false)
+  locked         Boolean          @default(false)
+  replyCount     Int              @default(0)
+  lastActivityAt DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  forum          Forum            @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  author         User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments       Comment[]
+
   @@index([forumId, createdAt])
   @@index([status, createdAt])
   @@map("forum_threads")
 }
 
 model Comment {
-  id        String          @id @default(uuid())
+  id        String           @id @default(uuid())
   threadId  String?
   postId    String?
   parentId  String?
   authorId  String
-  body      String          @db.Text
+  body      String           @db.Text
   status    ModerationStatus @default(PENDING)
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  thread    ForumThread?    @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  author    User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent    Comment?        @relation("CommentReplies", fields: [parentId], references: [id])
-  replies   Comment[]       @relation("CommentReplies")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  thread    ForumThread?     @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author    User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    Comment?         @relation("CommentReplies", fields: [parentId], references: [id])
+  replies   Comment[]        @relation("CommentReplies")
+
   @@index([threadId, createdAt])
   @@index([postId, createdAt])
   @@map("comments")
 }
 
 model PropertyListing {
-  id            String        @id @default(uuid())
-  ownerId       String
-  type          ListingType   @default(SALE)
+  id                        String                     @id @default(uuid())
+  ownerId                   String
+  type                      ListingType                @default(SALE)
   /// What is being listed: a land parcel, a home, a shop, etc. `type` is the
   /// transaction (sale/rent/lease); `kind` is the asset.
-  kind          PropertyKind  @default(OTHER)
-  title         String
-  description   String        @db.Text
-  priceGhs      Decimal       @db.Decimal(18, 2)
-  currency      String        @default("GHS")
-  region        String
-  district      String?
-  address       String?
-  latitude      Float?
-  longitude     Float?
-  images        String[]
-  documents     String[]
-  status        ListingStatus @default(DRAFT)
-  verifiedAt    DateTime?
-  verifiedBy    String?
-  badge         BadgeType?
-  badgeIssuedAt DateTime?
-  gelisRef      String?
-  lawyerId      String?
+  kind                      PropertyKind               @default(OTHER)
+  title                     String
+  description               String                     @db.Text
+  priceGhs                  Decimal                    @db.Decimal(18, 2)
+  currency                  String                     @default("GHS")
+  region                    String
+  district                  String?
+  address                   String?
+  latitude                  Float?
+  longitude                 Float?
+  images                    String[]
+  documents                 String[]
+  status                    ListingStatus              @default(DRAFT)
+  verifiedAt                DateTime?
+  verifiedBy                String?
+  badge                     BadgeType?
+  badgeIssuedAt             DateTime?
+  gelisRef                  String?
+  lawyerId                  String?
   // Rent Act, 1963 (Act 220) disclosures the listing UI is expected to show.
   rentAdvanceMonths         Int?
   statutoryAdvanceCapMonths Int?
   tenancyAgreementUrl       String?
   utilityMetersSeparated    Boolean?
-  landlordIdVerified        Boolean @default(false)
+  landlordIdVerified        Boolean                    @default(false)
   landlordIdDocUrl          String?
   // Location / title due-diligence inputs.
-  ghanaPostGps String?
-  parcelGeoJson Json?
+  ghanaPostGps              String?
+  parcelGeoJson             Json?
   // Business App ownership, legal gate and main-app publication state.
-  publicAliasCode       String?                      @unique @map("public_alias_code")
-  vettingFeePaid        Boolean                      @default(false) @map("vetting_fee_paid")
-  vettingFeePaymentId   String?                      @map("vetting_fee_payment_id")
-  vettingFeePaidAt      DateTime?                    @map("vetting_fee_paid_at")
-  verificationStatus    BusinessVerificationStatus   @default(PENDING) @map("verification_status")
-  searchReportPdfUrl    String?                      @map("search_report_pdf_url")
-  gelisFindings         String?                      @db.Text @map("gelis_findings")
-  publishedToMainApp    Boolean                      @default(false) @map("published_to_main_app")
-  publishedAt           DateTime?                    @map("published_at")
-  overlapDetected       Boolean                      @default(false) @map("overlap_detected")
-  overlapDetails        Json?                        @map("overlap_details")
-  nlpFlags              String[]                     @default([]) @map("nlp_flags")
-  nlpScreenedAt         DateTime?                    @map("nlp_screened_at")
-  sanitizedTitle        String?                      @map("sanitized_title")
-  sanitizedDescription  String?                      @db.Text @map("sanitized_description")
-  verificationUpdatedAt DateTime?                    @map("verification_updated_at")
-  expiresAt     DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  searchRequests ListingSearchRequest[]
-  inquiries      BusinessInquiry[]
-  reviews        ListingReview[]
+  publicAliasCode           String?                    @unique @map("public_alias_code")
+  vettingFeePaid            Boolean                    @default(false) @map("vetting_fee_paid")
+  vettingFeePaymentId       String?                    @map("vetting_fee_payment_id")
+  vettingFeePaidAt          DateTime?                  @map("vetting_fee_paid_at")
+  verificationStatus        BusinessVerificationStatus @default(PENDING) @map("verification_status")
+  searchReportPdfUrl        String?                    @map("search_report_pdf_url")
+  gelisFindings             String?                    @map("gelis_findings") @db.Text
+  publishedToMainApp        Boolean                    @default(false) @map("published_to_main_app")
+  publishedAt               DateTime?                  @map("published_at")
+  overlapDetected           Boolean                    @default(false) @map("overlap_detected")
+  overlapDetails            Json?                      @map("overlap_details")
+  nlpFlags                  String[]                   @default([]) @map("nlp_flags")
+  nlpScreenedAt             DateTime?                  @map("nlp_screened_at")
+  sanitizedTitle            String?                    @map("sanitized_title")
+  sanitizedDescription      String?                    @map("sanitized_description") @db.Text
+  verificationUpdatedAt     DateTime?                  @map("verification_updated_at")
+  expiresAt                 DateTime?
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  owner                     User                       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  searchRequests            ListingSearchRequest[]
+  inquiries                 BusinessInquiry[]
+  reviews                   ListingReview[]
+
   @@index([status, region, type])
   @@index([status, kind])
   @@index([ownerId])
@@ -2392,18 +2461,18 @@ enum BusinessVerificationStatus {
 /// Owner/business profile provisioned when a Main App member hands off into
 /// the Business App to apply to list a property.
 model BusinessProfile {
-  id            String      @id @default(uuid())
-  ownerUserId   String      @unique @map("owner_user_id")
-  businessName  String      @map("business_name")
-  businessType  String?     @map("business_type")
-  accountRole   AccountRole @default(BUSINESS) @map("account_role")
-  kycStatus     KycStatus   @default(NOT_STARTED) @map("kyc_status")
-  region        String?
-  district      String?
-  contactEmail  String?     @map("contact_email")
-  contactPhone  String?     @map("contact_phone")
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
+  id           String      @id @default(uuid())
+  ownerUserId  String      @unique @map("owner_user_id")
+  businessName String      @map("business_name")
+  businessType String?     @map("business_type")
+  accountRole  AccountRole @default(BUSINESS) @map("account_role")
+  kycStatus    KycStatus   @default(NOT_STARTED) @map("kyc_status")
+  region       String?
+  district     String?
+  contactEmail String?     @map("contact_email")
+  contactPhone String?     @map("contact_phone")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
 
   user User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
 
@@ -2452,10 +2521,10 @@ model BusinessInquiry {
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
 
-  listing   PropertyListing         @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  client    User                    @relation("BusinessInquiryClient", fields: [clientId], references: [id], onDelete: Cascade)
-  owner     User                    @relation("BusinessInquiryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  sdrStaff  User?                   @relation("BusinessInquirySdr", fields: [sdrStaffId], references: [id], onDelete: SetNull)
+  listing   PropertyListing          @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  client    User                     @relation("BusinessInquiryClient", fields: [clientId], references: [id], onDelete: Cascade)
+  owner     User                     @relation("BusinessInquiryOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  sdrStaff  User?                    @relation("BusinessInquirySdr", fields: [sdrStaffId], references: [id], onDelete: SetNull)
   messages  BusinessInquiryMessage[]
   auditLogs InquiryAuditLog[]
 
@@ -2466,14 +2535,14 @@ model BusinessInquiry {
 }
 
 model BusinessInquiryMessage {
-  id            String   @id @default(uuid())
-  inquiryId     String   @map("inquiry_id")
-  senderId      String   @map("sender_id")
-  senderRole    String   @map("sender_role")
-  body          String   @db.Text
-  dlpFlags      String[] @default([]) @map("dlp_flags")
-  dlpRedacted   Boolean  @default(false) @map("dlp_redacted")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id          String   @id @default(uuid())
+  inquiryId   String   @map("inquiry_id")
+  senderId    String   @map("sender_id")
+  senderRole  String   @map("sender_role")
+  body        String   @db.Text
+  dlpFlags    String[] @default([]) @map("dlp_flags")
+  dlpRedacted Boolean  @default(false) @map("dlp_redacted")
+  createdAt   DateTime @default(now()) @map("created_at")
 
   inquiry BusinessInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
   sender  User            @relation("BusinessInquiryMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
@@ -2507,7 +2576,7 @@ model ListingReview {
   authorId      String   @map("author_id")
   rating        Int
   body          String?  @db.Text
-  sanitizedBody String?  @db.Text @map("sanitized_body")
+  sanitizedBody String?  @map("sanitized_body") @db.Text
   nlpFlags      String[] @default([]) @map("nlp_flags")
   status        String   @default("PUBLISHED")
   createdAt     DateTime @default(now())
@@ -2535,12 +2604,12 @@ enum PropertyKind {
 /// GELIS_CLEAR | ENCUMBRANCE_FOUND → COMPLETED, or REJECTED at any point.
 /// Legacy rows defaulted to PENDING, which reads as SUBMITTED.
 model ListingSearchRequest {
-  id               String           @id @default(uuid())
+  id               String    @id @default(uuid())
   requesterId      String
   listingId        String?
   query            String
   searchType       String
-  status           String           @default("SUBMITTED")
+  status           String    @default("SUBMITTED")
   resultRef        String?
   /// Vetted property lawyer handling the Lands Commission search.
   assignedLawyerId String?
@@ -2549,8 +2618,8 @@ model ListingSearchRequest {
   /// True when the GELIS result reported an encumbrance or dispute.
   encumbranceFound Boolean?
   completedAt      DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   requester      User             @relation("ListingSearchRequester", fields: [requesterId], references: [id], onDelete: Cascade)
   assignedLawyer User?            @relation("ListingSearchLawyer", fields: [assignedLawyerId], references: [id], onDelete: SetNull)
@@ -2583,38 +2652,48 @@ enum BadgeType {
 }
 
 model Campaign {
-  id            String            @id @default(uuid())
-  creatorId     String
-  title         String
-  description   String            @db.Text
-  goalAmount    Decimal           @db.Decimal(18, 2)
-  currency      String            @default("GHS")
-  raisedAmount  Decimal           @default(0) @db.Decimal(18, 2)
-  status        CrowdfundingStatus @default(DRAFT)
-  category      CampaignCategory  @default(GENERAL)
-  startDate     DateTime?
-  endDate       DateTime?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
-  creator       User              @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  contributions Contribution[]
+  id                     String               @id @default(uuid())
+  creatorId              String
+  title                  String
+  description            String               @db.Text
+  goalAmount             Decimal              @db.Decimal(18, 2)
+  currency               String               @default("GHS")
+  raisedAmount           Decimal              @default(0) @db.Decimal(18, 2)
+  status                 CrowdfundingStatus   @default(DRAFT)
+  category               CampaignCategory     @default(GENERAL)
+  startDate              DateTime?
+  endDate                DateTime?
+  /// How the creator wants to collect contributions. Kept as a string so new
+  /// methods can be added without breaking older clients; canonical values are
+  /// HUBTEL_MOMO, STRIPE, PAYPAL, BANK_TRANSFER and CASH.
+  collectionMode         String               @default("HUBTEL_MOMO")
+  collectionModes        String[]             @default(["HUBTEL_MOMO"])
+  acceptedProviders      PaymentProviderExt[] @default([HUBTEL_MOMO])
+  collectionInstructions String?              @db.Text
+  collectionDetails      Json?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  creator                User                 @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  contributions          Contribution[]
+
   @@index([status, createdAt])
   @@map("campaigns")
 }
 
 model Contribution {
-  id            String           @id @default(uuid())
+  id            String             @id @default(uuid())
   campaignId    String
   contributorId String?
-  amount        Decimal          @db.Decimal(18, 2)
+  amount        Decimal            @db.Decimal(18, 2)
   currency      String
   provider      PaymentProviderExt
-  providerRef   String           @unique
+  providerRef   String             @unique
   status        PaymentStatus
-  anonymous     Boolean          @default(false)
-  createdAt     DateTime         @default(now())
-  campaign      Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  contributor   User?            @relation(fields: [contributorId], references: [id], onDelete: SetNull)
+  anonymous     Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  campaign      Campaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contributor   User?              @relation(fields: [contributorId], references: [id], onDelete: SetNull)
+
   @@index([campaignId, status])
   @@map("contributions")
 }
@@ -2639,6 +2718,8 @@ enum PaymentProviderExt {
   HUBTEL_MOMO
   STRIPE
   PAYPAL
+  BANK_TRANSFER
+  CASH
 }
 
 model Webinar {
@@ -2661,39 +2742,42 @@ model Webinar {
   registrations   WebinarRegistration[]
   questions       WebinarQuestion[]
   polls           WebinarPoll[]
+
   @@index([status, startTime])
   @@map("webinars")
 }
 
 model WebinarRegistration {
-  id          String   @id @default(uuid())
-  webinarId   String
-  userId      String
-  paid        Boolean  @default(false)
-  paymentRef  String?
-  joinedAt    DateTime?
-  createdAt   DateTime @default(now())
-  webinar     Webinar  @relation(fields: [webinarId], references: [id], onDelete: Cascade)
-  user        User     @relation("WebinarRegistrations", fields: [userId], references: [id], onDelete: Cascade)
+  id         String    @id @default(uuid())
+  webinarId  String
+  userId     String
+  paid       Boolean   @default(false)
+  paymentRef String?
+  joinedAt   DateTime?
+  createdAt  DateTime  @default(now())
+  webinar    Webinar   @relation(fields: [webinarId], references: [id], onDelete: Cascade)
+  user       User      @relation("WebinarRegistrations", fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([webinarId, userId])
   @@map("webinar_registrations")
 }
 
 model DailyBrief {
-  id          String   @id @default(uuid())
-  date        DateTime @unique @db.Date
-  title       String
-  summary     String   @db.Text
-  sourceIds   String[]
-  items       Json?
+  id           String             @id @default(uuid())
+  date         DateTime           @unique @db.Date
+  title        String
+  summary      String             @db.Text
+  sourceIds    String[]
+  items        Json?
   /// Ranked candidate pool used to assemble each member's personalized brief.
-  candidates  Json?
-  status      String   @default("DRAFT")
-  publishedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  candidates   Json?
+  status       String             @default("DRAFT")
+  publishedAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
   interactions BriefInteraction[]
   userBriefs   UserDailyBrief[]
+
   @@map("daily_briefs")
 }
 
@@ -2930,22 +3014,22 @@ model AuditLog {
 // Phase 3.1 — Defines each membership tier: pricing, billing interval, features, and popularity flag
 // Seeded via src/seed.ts with 9 plans (Free through Elite Ambassador)
 model MembershipPlan {
-  id            String             @id @default(uuid())
-  code          MembershipTierCode @unique // Maps to MembershipTierCode enum
-  name          String // Display name shown on the plans UI
-  description   String?
-  price         Float // Price in the specified currency
-  currency      String             @default("GHS")
-  interval      BillingInterval // How often the plan is billed
-  features      String[] // Array of feature descriptions rendered as a bullet list
-  isMostPopular Boolean            @default(false) // Highlighted as "Most Popular" on the frontend
-  isActive      Boolean            @default(true)
+  id                String                @id @default(uuid())
+  code              MembershipTierCode    @unique // Maps to MembershipTierCode enum
+  name              String // Display name shown on the plans UI
+  description       String?
+  price             Float // Price in the specified currency
+  currency          String                @default("GHS")
+  interval          BillingInterval // How often the plan is billed
+  features          String[] // Array of feature descriptions rendered as a bullet list
+  isMostPopular     Boolean               @default(false) // Highlighted as "Most Popular" on the frontend
+  isActive          Boolean               @default(true)
   /// App Store product identifier (StoreKit) that grants this plan. Null means
   /// the tier cannot be bought through Apple In-App Purchase.
-  appleProductId String?          @unique
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  subscriptions UserSubscription[]
+  appleProductId    String?               @unique
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  subscriptions     UserSubscription[]
   appleTransactions AppleIapTransaction[]
 
   @@map("membership_plans")
@@ -3355,28 +3439,28 @@ model AdminNotification {
 /// not store push tokens — they reference the installation and are resolved at
 /// send time so revoked/replaced tokens are never reused.
 model Announcement {
-  id              String    @id @default(uuid())
-  title           String
-  body            String    @db.Text
+  id             String    @id @default(uuid())
+  title          String
+  body           String    @db.Text
   // ANNOUNCEMENT (service/operational) | PROMOTION (marketing)
-  category        String
+  category       String
   // ACTIVE | VERIFIED | ALL
-  audience        String    @default("ACTIVE")
-  route           String?
+  audience       String    @default("ACTIVE")
+  route          String?
   // DRAFT | SCHEDULED | SENDING | SENT | FAILED | CANCELLED
-  status          String    @default("DRAFT")
-  scheduledAt     DateTime?
-  startedAt       DateTime?
-  completedAt     DateTime?
-  createdBy       String
-  recipientCount  Int       @default(0)
-  deviceCount     Int       @default(0)
-  sentCount       Int       @default(0)
-  failedCount     Int       @default(0)
-  skippedCount    Int       @default(0)
-  lastError       String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  status         String    @default("DRAFT")
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdBy      String
+  recipientCount Int       @default(0)
+  deviceCount    Int       @default(0)
+  sentCount      Int       @default(0)
+  failedCount    Int       @default(0)
+  skippedCount   Int       @default(0)
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   deliveries AnnouncementDelivery[]
 
@@ -3531,16 +3615,16 @@ model AdminMfaToken {
 }
 
 model SupportTicket {
-  id          String             @id @default(uuid())
-  userId      String
-  subject     String
-  message     String
-  status      SupportTicketStatus @default(OPEN)
-  adminReply  String?
-  repliedAt   DateTime?
-  repliedBy   String?
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  id         String              @id @default(uuid())
+  userId     String
+  subject    String
+  message    String
+  status     SupportTicketStatus @default(OPEN)
+  adminReply String?
+  repliedAt  DateTime?
+  repliedBy  String?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
