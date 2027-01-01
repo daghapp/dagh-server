@@ -228,11 +228,106 @@ export const recordSwipe = async (req: Request, res: Response) => {
           socket.to(`user:${swiperId}`).emit("match:mutual", { match });
           socket.to(`user:${targetId}`).emit("match:mutual", { match });
         }
+
+        // Push notifications (in addition to socket) so offline users are notified.
+        try {
+          const [swiper, target] = await Promise.all([
+            prisma.user.findUnique({
+              where: { id: swiperId },
+              select: { fullName: true, username: true },
+            }),
+            prisma.user.findUnique({
+              where: { id: targetId },
+              select: { fullName: true, username: true },
+            }),
+          ]);
+          const swiperName = swiper?.fullName || swiper?.username || "Someone";
+          const targetName = target?.fullName || target?.username || "Someone";
+          const rows = [
+            {
+              recipientUserId: swiperId,
+              title: "New match",
+              body: `You and ${targetName} liked each other.`,
+              otherUserId: targetId,
+            },
+            {
+              recipientUserId: targetId,
+              title: "New match",
+              body: `You and ${swiperName} liked each other.`,
+              otherUserId: swiperId,
+            },
+          ];
+          for (const row of rows) {
+            await prisma.notificationOutbox.upsert({
+              where: {
+                eventType_aggregateId_recipientUserId: {
+                  eventType: "DATING_MATCH",
+                  aggregateId: `${match.id}:${row.recipientUserId}`,
+                  recipientUserId: row.recipientUserId,
+                },
+              },
+              update: { status: "PENDING" },
+              create: {
+                eventType: "DATING_MATCH",
+                aggregateId: `${match.id}:${row.recipientUserId}`,
+                recipientUserId: row.recipientUserId,
+                payload: {
+                  push: {
+                    type: "DATING_MATCH",
+                    title: row.title,
+                    body: row.body,
+                    matchId: match.id,
+                    otherUserId: row.otherUserId,
+                    route: "/dating/matches",
+                    schemaVersion: "1",
+                  },
+                },
+              },
+            });
+          }
+        } catch (notifyError) {
+          console.error("[dating] failed to enqueue match notification", notifyError);
+        }
       } else {
         // No mutual match yet — notify the target they received a like.
         const socket = getIo();
         if (socket) {
           socket.to(`user:${targetId}`).emit("match:incoming", { swiperId, direction });
+        }
+        try {
+          const swiper = await prisma.user.findUnique({
+            where: { id: swiperId },
+            select: { fullName: true, username: true },
+          });
+          const swiperName = swiper?.fullName || swiper?.username || "Someone";
+          await prisma.notificationOutbox.upsert({
+            where: {
+              eventType_aggregateId_recipientUserId: {
+                eventType: "DATING_LIKE",
+                aggregateId: `${swiperId}:${targetId}:${direction}`,
+                recipientUserId: targetId,
+              },
+            },
+            update: { status: "PENDING" },
+            create: {
+              eventType: "DATING_LIKE",
+              aggregateId: `${swiperId}:${targetId}:${direction}`,
+              recipientUserId: targetId,
+              payload: {
+                push: {
+                  type: "DATING_LIKE",
+                  title: "Someone likes you",
+                  body: `${swiperName} liked your profile.`,
+                  swiperId,
+                  direction,
+                  route: "/dating/discover",
+                  schemaVersion: "1",
+                },
+              },
+            },
+          });
+        } catch (notifyError) {
+          console.error("[dating] failed to enqueue like notification", notifyError);
         }
       }
     }
