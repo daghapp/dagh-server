@@ -433,7 +433,8 @@ export async function dispatchNotificationOutbox(): Promise<void> {
       if (
         row.eventType === "CONTENT_STATUS_CHANGED" ||
         row.eventType === "IDENTITY_STATUS_CHANGED" ||
-        row.eventType === "DAILY_BRIEF"
+        row.eventType === "DAILY_BRIEF" ||
+        row.eventType === "COMMUNITY_CONNECTION"
       ) {
         const eventPayload = row.payload as { push?: PushPayload };
         if (eventPayload.push) {
