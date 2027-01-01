@@ -45,6 +45,10 @@ model User {
   firstName                    String?
   lastName                     String?
   profileImageUrl              String?
+  // Canonical avatar object key (e.g. cloudinary public_id / storage key).
+  // avatarUrl is derived at read time; avatarUpdatedAt busts CDN/feed caches.
+  avatarKey                    String?                   @map("avatar_key")
+  avatarUpdatedAt              DateTime?                 @map("avatar_updated_at")
   dateOfBirth                  DateTime?
   gender                       String?
   phoneNumber                  String?                   @unique

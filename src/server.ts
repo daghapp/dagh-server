@@ -44,6 +44,8 @@ import { router as EventsRoutes } from "./modules/events/events.routes.js";
 import { router as AdminEventsRoutes } from "./modules/events/admin-events.routes.js";
 import { router as GuidesRoutes } from "./modules/guides/guides.routes.js";
 import { router as AdminGuidesRoutes } from "./modules/guides/admin-guides.routes.js";
+import { router as UsersRoutes } from "./modules/users/users.routes.js";
+import { router as ConnectionsRoutes } from "./modules/connections/connections.routes.js";
 
 import { router as AdminRoutes } from "./routes/admin.routes.js";
 import { router as AdminAuthRoutes } from "./routes/admin-auth.routes.js";
@@ -344,6 +346,10 @@ app.use("/verification", VerificationRoutes);
 app.use("/verification/identity", IdentityVerificationRoutes);
 app.use("/verification/cards", VerificationVaultRoutes);
 app.use("/content", ContentModerationRoutes);
+// Spec-compatible alias for member posts feed (community here also has /community videos).
+app.use("/api/community", ContentModerationRoutes);
+app.use("/users", UsersRoutes);
+app.use("/api/users", UsersRoutes);
 app.use(ForumsRoutes);
 app.use(ListingsRoutes);
 app.use(CrowdfundingRoutes);
@@ -410,6 +416,8 @@ app.use("/data-policy", DataPolicyRoutes);
 app.use("/faq", FaqRoutes);
 // Community video feed (YouTube subscribe funnel + analytics)
 app.use("/community/connections", CommunityConnectionsRoutes);
+app.use("/api/connections", ConnectionsRoutes);
+app.use("/connections", ConnectionsRoutes);
 app.use("/community/listings", CommunityListingsRoutes);
 app.use("/community", CommunityRoutes);
 app.use("/share", ShareRoutes);

@@ -10,6 +10,27 @@ cloudinary.config({
 
 interface CloudinaryFile extends Express.Multer.File {
   format?: string;
+  width?: number;
+  height?: number;
+}
+
+const MIN_IMAGE_DIMENSION = 200;
+
+async function getImageDimensions(
+  file: CloudinaryFile,
+): Promise<{ width?: number; height?: number }> {
+  if (typeof file.width === "number" && typeof file.height === "number") {
+    return { width: file.width, height: file.height };
+  }
+  if (!file.filename) return {};
+  try {
+    const info = (await cloudinary.api.resource(file.filename, {
+      fields: "width,height,format,bytes",
+    })) as { width?: number; height?: number };
+    return { width: info.width, height: info.height };
+  } catch {
+    return {};
+  }
 }
 
 export class ImageUploadController {
@@ -72,11 +93,26 @@ export class ImageUploadController {
         return fail(res, 400, "No file uploaded");
       }
 
-      // Client-side validation standards are enforced on the mobile app:
-      // - Maximum file size: 10MB
-      // - Accepted formats: JPEG, PNG
-      // - Minimum resolution: 800x600 pixels
-      // These are checked client-side before upload to prevent bloated storage.
+      // Server-side validation: enforce MIME/type and minimum dimensions for images.
+      // PDFs are allowed for document uploads but skip image dimension checks.
+      const mime = (file.mimetype || "").toLowerCase();
+      const isPdf = mime === "application/pdf" || (file.format || "").toLowerCase() === "pdf";
+      if (!isPdf) {
+        const dims = await getImageDimensions(file);
+        if (typeof dims.width === "number" && typeof dims.height === "number") {
+          if (dims.width < MIN_IMAGE_DIMENSION || dims.height < MIN_IMAGE_DIMENSION) {
+            // Best-effort cleanup of the invalid upload.
+            if (file.filename) {
+              void cloudinary.uploader.destroy(file.filename).catch(() => undefined);
+            }
+            return fail(
+              res,
+              400,
+              `Image is too small (${dims.width}x${dims.height}). Minimum is ${MIN_IMAGE_DIMENSION}x${MIN_IMAGE_DIMENSION}px.`,
+            );
+          }
+        }
+      }
 
       // Cloud function triggers on upload to:
       // 1. Compress the image

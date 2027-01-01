@@ -4,6 +4,7 @@ import { prisma } from "../../config/index.js";
 import { ok, fail } from "../../helpers/response.js";
 import { revokeAppleRefreshToken } from "../../services/apple-token.service.js";
 import { indexDatingProfile } from "../../services/dating-search.service.js";
+import { bustAvatarCache } from "../../helpers/avatar.js";
 
 const ACCOUNT_PROFILE_SELECT = {
   id: true,
@@ -13,6 +14,8 @@ const ACCOUNT_PROFILE_SELECT = {
   lastName: true,
   fullName: true,
   profileImageUrl: true,
+  avatarKey: true,
+  avatarUpdatedAt: true,
   phoneNumber: true,
   gender: true,
   dateOfBirth: true,
@@ -105,6 +108,7 @@ export async function updateAccountProfile(req: Request, res: Response) {
       fullName = [nextFirst, nextLast].filter((part) => part?.trim()).join(" ");
     }
 
+    const avatarChanged = profileImageUrl !== undefined;
     const updated = await prisma.user.update({
       where: { id: userId },
       data: {
@@ -112,11 +116,22 @@ export async function updateAccountProfile(req: Request, res: Response) {
         firstName: firstName ?? undefined,
         lastName: lastName ?? undefined,
         ...(profileImageUrl !== undefined ? { profileImageUrl } : {}),
+        ...(avatarChanged
+          ? {
+              avatarKey: profileImageUrl ?? null,
+              avatarUpdatedAt: new Date(),
+            }
+          : {}),
         ...(fullName !== undefined ? { fullName } : {}),
         ...(dateOfBirth !== undefined ? { dateOfBirth } : {}),
       },
       select: ACCOUNT_PROFILE_SELECT,
     });
+
+    if (avatarChanged) {
+      // Bump is persisted above; invalidate CDN/object cache best-effort.
+      void bustAvatarCache(updated.avatarKey);
+    }
 
     void indexDatingProfile(userId);
 

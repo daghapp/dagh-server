@@ -158,6 +158,9 @@ function toView(
  * Request a connection. If the other member already has a pending request to
  * us, the two intents are merged and the connection is accepted immediately.
  * A previously declined request is reopened.
+ *
+ * Uses a transaction + advisory lock on the unordered user pair to prevent
+ * duplicate opposite-direction rows under concurrent requests.
  */
 export async function requestConnection(
   userId: string,
@@ -178,87 +181,79 @@ export async function requestConnection(
   }
   if (await isUserBlocked(userId, targetId)) throw new Error("USER_BLOCKED");
 
-  const existing = await prisma.communityConnection.findFirst({
-    where: pairWhere(userId, targetId),
-  });
+  const [lockA, lockB] = [userId, targetId].sort();
+  const result = await prisma.$transaction(async (tx) => {
+    // Serialize same-pair requests so we never create opposite-direction duplicates.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockA}), hashtext(${lockB}))`;
 
-  if (existing) {
-    if (existing.status === "ACCEPTED") {
-      return { connection: await viewById(existing.id, userId), outcome: "ALREADY_CONNECTED" };
-    }
-    if (existing.status === "BLOCKED") throw new Error("USER_BLOCKED");
+    const existing = await tx.communityConnection.findFirst({
+      where: pairWhere(userId, targetId),
+      orderBy: { requestedAt: "desc" },
+    });
 
-    if (existing.status === "PENDING") {
-      // Mutual intent: the other side already asked, so accept now.
-      if (existing.requesterId === targetId) {
-        const accepted = await prisma.communityConnection.update({
-          where: { id: existing.id },
-          data: { status: "ACCEPTED", relationship, respondedAt: new Date() },
-        });
-        const actorName = await getUserDisplayName(userId);
-        await notifyConnectionEvent({
-          recipientUserId: targetId,
-          actorUserId: userId,
-          actorName,
-          connectionId: accepted.id,
-          outcome: "ACCEPTED",
-        });
-        return { connection: await viewById(accepted.id, userId), outcome: "ACCEPTED" };
+    if (existing) {
+      if (existing.status === "ACCEPTED") {
+        return { id: existing.id, outcome: "ALREADY_CONNECTED" as const, notify: null };
       }
-      return { connection: await viewById(existing.id, userId), outcome: "ALREADY_REQUESTED" };
+      if (existing.status === "BLOCKED") throw new Error("USER_BLOCKED");
+
+      if (existing.status === "PENDING") {
+        // Mutual intent: the other side already asked, so accept now.
+        if (existing.requesterId === targetId) {
+          const accepted = await tx.communityConnection.update({
+            where: { id: existing.id },
+            data: { status: "ACCEPTED", relationship, respondedAt: new Date() },
+          });
+          return {
+            id: accepted.id,
+            outcome: "ACCEPTED" as const,
+            notify: { recipientUserId: targetId, outcome: "ACCEPTED" as const },
+          };
+        }
+        return { id: existing.id, outcome: "ALREADY_REQUESTED" as const, notify: null };
+      }
+
+      // Declined earlier: reopen with the latest intent.
+      const reopened = await tx.communityConnection.update({
+        where: { id: existing.id },
+        data: {
+          requesterId: userId,
+          addresseeId: targetId,
+          status: "PENDING",
+          relationship,
+          requestedAt: new Date(),
+          respondedAt: null,
+        },
+      });
+      return {
+        id: reopened.id,
+        outcome: "REQUESTED" as const,
+        notify: { recipientUserId: targetId, outcome: "REQUESTED" as const },
+      };
     }
 
-    // Declined earlier: reopen with the latest intent.
-    const reopened = await prisma.communityConnection.update({
-      where: { id: existing.id },
-      data: {
-        requesterId: userId,
-        addresseeId: targetId,
-        status: "PENDING",
-        relationship,
-        requestedAt: new Date(),
-        respondedAt: null,
-      },
-    });
-    const actorName = await getUserDisplayName(userId);
-    await notifyConnectionEvent({
-      recipientUserId: targetId,
-      actorUserId: userId,
-      actorName,
-      connectionId: reopened.id,
-      outcome: "REQUESTED",
-    });
-    return { connection: await viewById(reopened.id, userId), outcome: "REQUESTED" };
-  }
-
-  try {
-    const created = await prisma.communityConnection.create({
+    const created = await tx.communityConnection.create({
       data: { requesterId: userId, addresseeId: targetId, relationship },
     });
+    return {
+      id: created.id,
+      outcome: "REQUESTED" as const,
+      notify: { recipientUserId: targetId, outcome: "REQUESTED" as const },
+    };
+  });
+
+  if (result.notify) {
     const actorName = await getUserDisplayName(userId);
     await notifyConnectionEvent({
-      recipientUserId: targetId,
+      recipientUserId: result.notify.recipientUserId,
       actorUserId: userId,
       actorName,
-      connectionId: created.id,
-      outcome: "REQUESTED",
+      connectionId: result.id,
+      outcome: result.notify.outcome,
     });
-    return { connection: await viewById(created.id, userId), outcome: "REQUESTED" };
-  } catch (error) {
-    // Lost a race with the other direction: resolve to whatever exists now.
-    if ((error as { code?: string }).code === "P2002") {
-      const current = await prisma.communityConnection.findFirst({
-        where: pairWhere(userId, targetId),
-      });
-      if (current) {
-        return {
-          connection: await viewById(current.id, userId),
-          outcome: current.status === "ACCEPTED" ? "ALREADY_CONNECTED" : "ALREADY_REQUESTED",
-        };
-      }
-    }
-    throw error;
   }
+
+  return { connection: await viewById(result.id, userId), outcome: result.outcome };
 }
 
 async function viewById(id: string, userId: string): Promise<ConnectionView> {

@@ -4,6 +4,7 @@ import axios from "axios";
 import { classifyLegalContext } from "./legal-context.js";
 import { resolveMediaForCreate, type MediaFieldsInput } from "../../helpers/media-fields.js";
 import { extractLinks, fetchLinkPreview } from "../../helpers/link-preview.js";
+import { getAuthorSummaries, getAuthorSummary } from "../../services/author-summary.service.js";
 
 export const AUTO_APPROVE_THRESHOLD = 0.3;
 export const FLAG_THRESHOLD = 0.7;
@@ -425,11 +426,13 @@ export async function decideAppeal(
 export async function getPost(id: string, viewerId?: string) {
   const post = await prisma.contentPost.findUnique({
     where: { id },
-    include: { author: { select: { id: true, email: true, fullName: true } } },
   });
   if (!post) return null;
-  const summary = await getPostReactions(id, viewerId).catch(() => emptyReactionSummary());
-  return { ...post, reactions: summary };
+  const [summary, author] = await Promise.all([
+    getPostReactions(id, viewerId).catch(() => emptyReactionSummary()),
+    getAuthorSummary(viewerId, post.authorId).catch(() => null),
+  ]);
+  return { ...post, author, reactions: summary };
 }
 
 export async function deletePost(id: string, userId: string, isAdmin: boolean) {
@@ -555,13 +558,18 @@ export async function listApproved(limit = 50, offset = 0, viewerId?: string) {
     }),
     prisma.contentPost.count({ where }),
   ]);
-  const summaries = await getReactionSummaries(
-    rows.map((row: { id: string }) => row.id),
-    viewerId,
-  ).catch(() => new Map());
+  const authorIds = rows.map((row: { authorId: string }) => row.authorId);
+  const [summaries, authors] = await Promise.all([
+    getReactionSummaries(
+      rows.map((row: { id: string }) => row.id),
+      viewerId,
+    ).catch(() => new Map()),
+    getAuthorSummaries(viewerId, authorIds).catch(() => new Map()),
+  ]);
   return {
-    rows: rows.map((row: { id: string }) => ({
+    rows: rows.map((row: { id: string; authorId: string }) => ({
       ...row,
+      author: authors.get(row.authorId) ?? null,
       reactions: summaries.get(row.id) ?? emptyReactionSummary(),
     })),
     total,

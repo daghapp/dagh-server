@@ -26,6 +26,19 @@ export async function postBioProfileUrl(req: Request, res: Response) {
       },
     });
 
+    // Keep feed/avatar cache-bust in sync when bio profile image changes.
+    const existingUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarKey: true },
+    });
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        avatarUpdatedAt: new Date(),
+        ...(existingUser?.avatarKey ? {} : { avatarKey: updated.bio_profile_image_url ?? undefined }),
+      },
+    });
+
     const faceMatchScore = normalizeConfidence(
       req.body?.face_match_score ?? req.body?.faceMatchScore,
     );

@@ -29,6 +29,18 @@ All require bearer auth.
 | POST | `/:id/respond` | `{ action: "ACCEPT" \| "DECLINE", relationship? }`. |
 | DELETE | `/:id` | Remove a connection (either side). |
 
+### Spec-compatible aliases
+
+These are equivalent, frontend-friendly aliases (also mounted):
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| POST | `/api/connections/requests` | `{ targetUserId, relationship?, note? }` — idempotent create; returns 409 with existing state when already pending/connected. |
+| POST | `/api/connections/requests/:requestId/respond` | `{ action: "ACCEPT" \| "DECLINE" }`. |
+| DELETE | `/api/connections/:userId` | Withdraw/remove by the other user's id. |
+
+Connection requests are serialized per user-pair (transaction + advisory lock) to prevent duplicate opposite-direction pending rows under concurrent taps.
+
 ### Discovery response
 
 `/discover` reuses the existing contact-book matching but strips dating data:

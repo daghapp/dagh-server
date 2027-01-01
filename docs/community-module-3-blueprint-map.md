@@ -208,6 +208,10 @@ create/update/publish routes live under `/admin/events` and require
 All user routes are Bearer-authenticated unless marked public. Admin routes live
 under `/admin` and are permission-gated as noted.
 
+**User / author summary**
+
+- `GET /users/:userId/summary` (alias: `GET /api/users/:userId/summary`) — lightweight author/profile summary for post header/bottom sheet (avatar, verification, headline, bio excerpt, viewer-relative connection state, mutual connection count). No private fields.
+
 **Identity, membership and the card vault**
 
 - `POST /verification/identity/start` · `GET /verification/identity/status`
@@ -225,6 +229,8 @@ under `/admin` and are permission-gated as noted.
 **Posts, comments and moderation**
 
 - `POST /content/posts` · `GET /content/posts` · `GET /content/posts/:id`
+  - Alias: `GET /api/community/posts` · `GET /api/community/posts/:id` (same feed payload)
+  - Feed/detail post payload includes normalized `author` (`id`, `displayName`, `avatarUrl`, `avatarVersion`, `avatarFallbackInitials`, `isVerified`, `headline`, `bioExcerpt`, `connection { status, requestId, canConnect }`); connection state is batched for feed renders.
 - `POST /content/posts/:id/appeal`
 - `GET /content/posts/:id/comments` · `POST /content/posts/:id/comments`
 - `PATCH /content/comments/:id` · `DELETE /content/comments/:id`
