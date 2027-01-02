@@ -9,15 +9,15 @@ the mobile app must implement to display the videos.
 
 ## 1. How it works (quick overview)
 
-| Step | Who does it | Where |
-|------|-------------|-------|
-| Latest uploads are pulled from the channel | Automatic (startup + periodic) and/or admin sync call | Startup/interval auto-sync + `POST /community/admin/sync-youtube` |
-| Video cards are stored (preview clip only) | Backend DB | `CommunityVideo` table |
-| App shows gated cards with a 30s preview | Mobile app | `GET /community/videos` |
-| "Subscribe to Unlock Preview" is tapped — intent logged, links returned | Mobile app | `POST /community/videos/:id/subscribe-intent` |
-| User subscribes on YouTube, returns → verify | Mobile app | opens the returned `authUrl` |
-| Server confirms the subscription, grants access | OAuth callback | `GET /community/youtube/callback` |
-| Every tap is logged for funnel analytics | Mobile app | `POST /community/videos/:id/interact` (and `POST /community/videos/:id/subscribe-intent` for the subscribe tap, which logs itself) |
+| Step                                                                    | Who does it                                           | Where                                                                                                                              |
+| ----------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Latest uploads are pulled from the channel                              | Automatic (startup + periodic) and/or admin sync call | Startup/interval auto-sync + `POST /community/admin/sync-youtube`                                                                  |
+| Video cards are stored (preview clip only)                              | Backend DB                                            | `CommunityVideo` table                                                                                                             |
+| App shows gated cards with a 30s preview                                | Mobile app                                            | `GET /community/videos`                                                                                                            |
+| "Subscribe to Unlock Preview" is tapped — intent logged, links returned | Mobile app                                            | `POST /community/videos/:id/subscribe-intent`                                                                                      |
+| User subscribes on YouTube, returns → verify                            | Mobile app                                            | opens the returned `authUrl`                                                                                                       |
+| Server confirms the subscription, grants access                         | OAuth callback                                        | `GET /community/youtube/callback`                                                                                                  |
+| Every tap is logged for funnel analytics                                | Mobile app                                            | `POST /community/videos/:id/interact` (and `POST /community/videos/:id/subscribe-intent` for the subscribe tap, which logs itself) |
 
 > **iOS exception (App Store 3.2.2):** iOS clients are exempt from the
 > subscription gate. When `X-Client-Platform` (or the User-Agent) identifies
@@ -29,6 +29,7 @@ the mobile app must implement to display the videos.
 ## 2. What you need (checklist)
 
 ### Required
+
 - **`YOUTUBE_API_KEY`** — needed for the sync endpoint. Without it that endpoint
   returns `503` (`YOUTUBE_NOT_CONFIGURED`).
 - **`YOUTUBE_OAUTH_CLIENT_ID`** + **`YOUTUBE_OAUTH_CLIENT_SECRET`** — needed to
@@ -42,6 +43,7 @@ the mobile app must implement to display the videos.
   pre-launch review.
 
 ### Optional (but recommended)
+
 - **`YOUTUBE_CHANNEL_ID`** (e.g. `UC...`) **or** **`YOUTUBE_CHANNEL_HANDLE`**
   (e.g. `@diasporaaffairsgh`). Only one is needed — if only the handle is set,
   the sync endpoint resolves the channel ID automatically via the API.
@@ -60,6 +62,7 @@ the mobile app must implement to display the videos.
   `600000` = 10 min, `200`).
 
 ### Not required
+
 - No per-user YouTube tokens are stored. The OAuth access token is exchanged and
   used for a single subscription check, then discarded; only the boolean verdict
   is cached (Redis, or in-memory without `REDIS_URL`).
@@ -120,6 +123,7 @@ from the sync response (section 6).
 ## 6. Populate the feed (automatic + admin)
 
 The server now syncs the configured YouTube channel automatically:
+
 - **On startup/redeploy**: seeds built-in videos, then pulls channel uploads from the YouTube Data API (when `YOUTUBE_API_KEY` + channel ID/handle are configured).
 - **Periodically while running**: repeats the sync every 6 hours by default (`YOUTUBE_AUTO_SYNC_INTERVAL_MS`, min 60000ms).
 
@@ -134,10 +138,10 @@ curl -X POST https://<api>/community/admin/sync-youtube \
 
 Body is optional:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `channelId` | string | Override the configured channel ID |
-| `handle` | string | Override the configured handle (e.g. `@diasporaaffairsgh`) |
+| Field        | Type      | Description                                                                                                 |
+| ------------ | --------- | ----------------------------------------------------------------------------------------------------------- |
+| `channelId`  | string    | Override the configured channel ID                                                                          |
+| `handle`     | string    | Override the configured handle (e.g. `@diasporaaffairsgh`)                                                  |
 | `maxResults` | int 1–500 | How many uploads to sync (default 50). The sync paginates the channel uploads playlist (up to 500 per run). |
 
 Example response:
@@ -166,6 +170,7 @@ Example response:
   re-fetched from YouTube and no quota was spent.
 
 Behavior guarantees:
+
 - Only **new** uploads are inserted. On a card that already exists the sync writes
   **only** `viewCount`, `likeCount` and `statsSyncedAt`, so admin edits and
   unpublishing (soft-delete) survive syncs.
@@ -176,12 +181,12 @@ Behavior guarantees:
 
 **Wrong callbacks you may see:**
 
-| Status | Meaning | Fix |
-|--------|---------|-----|
-| 503 `YOUTUBE_NOT_CONFIGURED` | `YOUTUBE_API_KEY` missing | Add the key to env, restart |
-| 502 `YOUTUBE_API_ERROR` | API rejected the call | Check key/quota, channel validity |
-| 400 | Body failed zod validation | Check `maxResults` is 1–20 |
-| 401 / 403 | Not authenticated / not admin | Use an admin Bearer token |
+| Status                       | Meaning                       | Fix                               |
+| ---------------------------- | ----------------------------- | --------------------------------- |
+| 503 `YOUTUBE_NOT_CONFIGURED` | `YOUTUBE_API_KEY` missing     | Add the key to env, restart       |
+| 502 `YOUTUBE_API_ERROR`      | API rejected the call         | Check key/quota, channel validity |
+| 400                          | Body failed zod validation    | Check `maxResults` is 1–20        |
+| 401 / 403                    | Not authenticated / not admin | Use an admin Bearer token         |
 
 ---
 
@@ -202,7 +207,7 @@ designed funnel:
      **"Watch Full Video on YouTube"** when `isUnlocked === true` (open
      `watchAppUrl`, falling back to `watchWebUrl`).
    - **The red button is a single call**: `POST
-     /community/videos/:videoId/subscribe-intent` (section 4). It records the
+/community/videos/:videoId/subscribe-intent` (section 4). It records the
      funnel event and returns the authorization URL and the subscribe links
      together, so the tap cannot half-succeed.
    - Optional sort tabs: pass `?sort=most_watched` or `?sort=most_liked` to rank
@@ -233,7 +238,7 @@ designed funnel:
      player is paused, buffering, or backgrounded — so the user gets the overlay
      for a video they have not finished. Use the media element's `ended` /
      `onStateChange === YT.PlayerState.ENDED`, and treat the local stop in (a) as
-     the backstop that *causes* the same event.
+     the backstop that _causes_ the same event.
    - **Keep the last frame and pause the audio.** Do not let the clip loop under
      the overlay, and stop any looping autoplay of the card's thumbnail media
      behind the sheet — otherwise the overlay reads as broken over a video that
@@ -248,10 +253,10 @@ designed funnel:
    - **Copy and button depend on the card's unlock state**, which the app already
      holds on the card object — do not re-fetch to decide:
 
-     | `isUnlocked` | Overlay message | Button | Action |
-     |---|---|---|---|
-     | `true` | "Enjoyed the preview? Watch the full discussion." | **Watch Full Video on YouTube** | Open `watchAppUrl`, falling back to `watchWebUrl` (section 3) |
-     | `false` | "Enjoyed the preview? Subscribe to unlock the full discussion." | **Subscribe to Unlock Preview** | Run the subscribe flow (section 4) |
+     | `isUnlocked` | Overlay message                                                 | Button                          | Action                                                        |
+     | ------------ | --------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------- |
+     | `true`       | "Enjoyed the preview? Watch the full discussion."               | **Watch Full Video on YouTube** | Open `watchAppUrl`, falling back to `watchWebUrl` (section 3) |
+     | `false`      | "Enjoyed the preview? Subscribe to unlock the full discussion." | **Subscribe to Unlock Preview** | Run the subscribe flow (section 4)                            |
 
      Reading `isUnlocked` at the moment the preview ends — rather than at modal
      open — matters: a grant can be revoked by the re-verify sweep while the user
@@ -332,9 +337,10 @@ designed funnel:
      knowledge is duplicated into the client, and the bare-id form is not part of
      YouTube's documented scheme. The server now builds both forms and ships them
      next to the id. `watchUrl` is also still returned — it is the
-     *embed* address for the full video, useful for an in-app web player — but it
+     _embed_ address for the full video, useful for an in-app web player — but it
      is the wrong URL for a "watch on YouTube" button, since it opens an embed
      page rather than the app or the mobile site.
+
    - All four `channel` fields are `null` when neither `YOUTUBE_CHANNEL_ID` nor
      `YOUTUBE_CHANNEL_HANDLE` is set — handle that state rather than assuming a
      link exists.
@@ -346,7 +352,7 @@ designed funnel:
    not subscribed, and nothing in the response tells them where to go. Use the
    server's links.
 
-   Note that neither link *completes* the subscription — they open the channel
+   Note that neither link _completes_ the subscription — they open the channel
    page and the user still taps Subscribe. YouTube exposes no link that subscribes
    on the user's behalf.
 
@@ -356,7 +362,7 @@ designed funnel:
      `SUBSCRIBE_INTENT` funnel event and returns `{ videoId, authUrl, channel }`
      in a single round-trip. Do not also call
      `POST /community/videos/:videoId/interact` with `SUBSCRIBE_INTENT` — that
-     double-counts the denominator behind `conversionRate`, which *understates*
+     double-counts the denominator behind `conversionRate`, which _understates_
      the rate — the unlock count does not move, only the tap count does.
    - Then, from that one response:
      - **`authUrl` present** → open it (section 8) to run the OAuth flow. The
@@ -378,7 +384,7 @@ designed funnel:
      subscribe again on the next card.
    - `POST /community/videos/:videoId/unlock` is **not** a client-trusted grant.
      With the gate closed it returns `403 SUBSCRIPTION_REQUIRED` unless the
-     callback already cached a positive verdict, so call it only to *re-check*
+     callback already cached a positive verdict, so call it only to _re-check_
      after the round-trip (it is idempotent) — do not treat a 200 as the only
      way to unlock.
    - On app launch, call `GET /community/my-unlocks` (or
@@ -489,7 +495,7 @@ An **unlocked** card is the same shape plus:
 
 #### Why the full-video fields are omitted while locked
 
-Gating only the *playback* is theatre: the full-length link is just a string, so
+Gating only the _playback_ is theatre: the full-length link is just a string, so
 any client that can read the feed can read the video. The server therefore
 withholds every field that reconstructs it — `youtubeVideoId`, `watchUrl`,
 `watchAppUrl` and `watchWebUrl` — and derives them on demand, only for callers
@@ -516,8 +522,8 @@ A YouTube subscription is to the **channel**, not to an individual video, so
 access is recorded at both levels:
 
 - `channel_access` — `(userId, channelId, status, verifiedAt, accessExpiresAt,
-  accessVersion, googleSubject, googleEmail, authorizedYoutubeChannelId,
-  grantedScopes, refreshToken, revokedAt, revokedReason)` with
+accessVersion, googleSubject, googleEmail, authorizedYoutubeChannelId,
+grantedScopes, refreshToken, revokedAt, revokedReason)` with
   `@@unique([userId, channelId])`. This is the row that opens the feed, and only
   while `status = SUBSCRIBED` **and** `accessExpiresAt` is in the future: access
   is a lease, so a positive answer stops counting when it goes stale. While the
@@ -532,7 +538,7 @@ access is recorded at both levels:
   unlocked, because it is what the per-video analytics count
   (`WATCH_FULL_VIDEO`, conversion rate) reports on. **Not** the access
   authority — a subscriber who never opened a given card has no row for it, and
-  is still served that card. It is also not an *independent* grant: it is the
+  is still served that card. It is also not an _independent_ grant: it is the
   same subscription restated per card, so revoking a channel grant deletes
   these rows too. `video_interactions` is append-only and is left intact, so
   funnel analytics survive a revocation.
@@ -543,6 +549,7 @@ the lease, status and version columns. Backfilled rows have no `refreshToken`
 (the round-trip that could have captured one predates the column), so they
 cannot be re-checked and resolve to `REAUTH_REQUIRED` rather than keeping
 permanent access. The user reconnects Google once to restore the feed.
+
 - `video_interactions` — append-only analytics rows per user action.
 - Rehydrate on app launch with `GET /community/my-unlocks` — no client-side
   state migration needed. Branch on `hasChannelAccess` first: when it is `true`
@@ -580,7 +587,7 @@ Worth being explicit, because the API's limits shape the design:
 - Verifying a subscription is **not** the same as being able to watch without
   one. A locked card stays locked; this is a funnel, not an access-control
   boundary. The full video is public on YouTube by design, so treat this as
-  *gating a link inside our app*, not as protecting content.
+  _gating a link inside our app_, not as protecting content.
 
 ### Flow
 
@@ -673,8 +680,8 @@ nightly run.
 Two properties make this affordable rather than ruinous:
 
 - **The floor is a dedup window, not a polling interval.** Cost is one unit per
-  window *per user who opens the app*. An inactive subscriber costs nothing, so
-  spend tracks active users rather than the total base. A 5-minute *global*
+  window _per user who opens the app_. An inactive subscriber costs nothing, so
+  spend tracks active users rather than the total base. A 5-minute _global_
   interval would need 288 units/user/day against the 10,000/day budget — about 34
   users total. At the default, a user who opens the app a handful of times a day
   spends a handful of units.
@@ -688,6 +695,7 @@ The sweep stays as the backstop for the accounts the read path never sees.
 The upshot for the app: `hasChannelAccess` is current for anyone using the app,
 and up to one interval stale for anyone who has not opened it recently. It is
 for hiding subscribe CTAs, not for gating anything the user pays for.
+
 - **The channel id comes from the callback, never from the client.** The unlock
   endpoint returns `channelGranted: false` on its own, because only the callback
   knows which channel it just verified. A client cannot ask for a grant on an
@@ -708,17 +716,17 @@ racing one.
 
 ### Requirements
 
-| Env var | Description |
-|---------|-------------|
-| `YOUTUBE_OAUTH_CLIENT_ID` | Google Cloud **OAuth 2.0 Client ID** (Web application) |
-| `YOUTUBE_OAUTH_CLIENT_SECRET` | Matching client secret |
-| `YOUTUBE_OAUTH_REDIRECT_URI` | HTTPS callback; **must** be added to the client's Authorized redirect URIs in the Google console. Defaults to `<API_URL>/community/youtube/callback` when using `API_URL`. |
-| `YOUTUBE_VERIFY_RETURN_URL` | App deep link the browser returns to (default `daghapp://youtube/verify`). Must be parseable by `new URL()`; if it is not, the browser gets a plain HTML page stating the real outcome instead. |
-| `COMMUNITY_ACCESS_LEASE_SECONDS` | How long a confirmed verdict is trusted before the next read re-checks Google (default `60`). This is the entire staleness policy — the window in which someone who cancelled keeps watching. |
-| `COMMUNITY_ACTIVE_RECHECK_SECONDS` | How long a *failed* check is remembered before trying again (default `60`). Caches the inability to check, never a grant. |
-| `COMMUNITY_ACTIVE_RECHECK_BATCH` | How many due grants one sweep batch claims (default `200`, clamped to [1, 2000]). |
-| `COMMUNITY_REVERIFY_BUDGET_MS` | Wall-clock budget for one sweep pass (default `600000` = 10 min, clamped to [1 min, 13 min]). The pass drains the due queue until it is empty or this runs out. |
-| `PAYMENT_GATEWAY_ENCRYPTION_KEY` | Seals the refresh token stored on each grant, under its own AAD context. Shared with the payment-gateway credentials — see [the note in `.env.example`](../.env.example) before rotating it. |
+| Env var                            | Description                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `YOUTUBE_OAUTH_CLIENT_ID`          | Google Cloud **OAuth 2.0 Client ID** (Web application)                                                                                                                                          |
+| `YOUTUBE_OAUTH_CLIENT_SECRET`      | Matching client secret                                                                                                                                                                          |
+| `YOUTUBE_OAUTH_REDIRECT_URI`       | HTTPS callback; **must** be added to the client's Authorized redirect URIs in the Google console. Defaults to `<API_URL>/community/youtube/callback` when using `API_URL`.                      |
+| `YOUTUBE_VERIFY_RETURN_URL`        | App deep link the browser returns to (default `daghapp://youtube/verify`). Must be parseable by `new URL()`; if it is not, the browser gets a plain HTML page stating the real outcome instead. |
+| `COMMUNITY_ACCESS_LEASE_SECONDS`   | How long a confirmed verdict is trusted before the next read re-checks Google (default `60`). This is the entire staleness policy — the window in which someone who cancelled keeps watching.   |
+| `COMMUNITY_ACTIVE_RECHECK_SECONDS` | How long a _failed_ check is remembered before trying again (default `60`). Caches the inability to check, never a grant.                                                                       |
+| `COMMUNITY_ACTIVE_RECHECK_BATCH`   | How many due grants one sweep batch claims (default `200`, clamped to [1, 2000]).                                                                                                               |
+| `COMMUNITY_REVERIFY_BUDGET_MS`     | Wall-clock budget for one sweep pass (default `600000` = 10 min, clamped to [1 min, 13 min]). The pass drains the due queue until it is empty or this runs out.                                 |
+| `PAYMENT_GATEWAY_ENCRYPTION_KEY`   | Seals the refresh token stored on each grant, under its own AAD context. Shared with the payment-gateway credentials — see [the note in `.env.example`](../.env.example) before rotating it.    |
 
 The same Google Cloud project needs **YouTube Data API v3** enabled. Create the
 OAuth client under **APIs & Services → Credentials → Create credentials →
@@ -726,13 +734,13 @@ OAuth client ID → Web application**, then add the redirect URI.
 
 ### Endpoints
 
-| Method | Endpoint | Auth | Purpose |
-|--------|----------|------|---------|
-| POST | `/community/videos/:videoId/subscribe-intent` | Bearer | **The subscribe button.** Records `SUBSCRIBE_INTENT` and returns `{ videoId, authUrl, channel }` in one call. Returns `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED` when OAuth or the target channel is unset — it never unlocks on a tap |
-| POST | `/community/youtube/verify` | Bearer | **The explicit re-check.** Re-asks YouTube with the stored Google link (no consent screen) and returns the canonical `access` snapshot plus `recheckAfterSeconds`. Always `200` for a completed check; rate limited per user. Use after the user subscribes, instead of another OAuth round-trip |
-| GET | `/community/youtube/start/:videoId` | Bearer | Legacy. Returns `{ authUrl, expiresIn, channel }` without recording a new intent — use only to re-run the flow (e.g. after a cancelled consent screen). The state token inside is single-use and bound to the user + video for 15 min |
-| GET | `/community/youtube/callback` | Public | Google redirect target. Validates state and identity claims, enforces the same-email rule, checks `subscriptions?mine=true&forChannelId=<channel>`, commits the versioned verdict, and redirects to the return URL carrying `accessVersion` |
-| GET | `/community/youtube/status/:videoId` | Bearer | The `access` snapshot (re-checked if the lease lapsed) plus `isUnlocked`, which is analytics rather than the gate |
+| Method | Endpoint                                      | Auth   | Purpose                                                                                                                                                                                                                                                                                          |
+| ------ | --------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/community/videos/:videoId/subscribe-intent` | Bearer | **The subscribe button.** Records `SUBSCRIBE_INTENT` and returns `{ videoId, authUrl, channel }` in one call. Returns `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED` when OAuth or the target channel is unset — it never unlocks on a tap                                                            |
+| POST   | `/community/youtube/verify`                   | Bearer | **The explicit re-check.** Re-asks YouTube with the stored Google link (no consent screen) and returns the canonical `access` snapshot plus `recheckAfterSeconds`. Always `200` for a completed check; rate limited per user. Use after the user subscribes, instead of another OAuth round-trip |
+| GET    | `/community/youtube/start/:videoId`           | Bearer | Legacy. Returns `{ authUrl, expiresIn, channel }` without recording a new intent — use only to re-run the flow (e.g. after a cancelled consent screen). The state token inside is single-use and bound to the user + video for 15 min                                                            |
+| GET    | `/community/youtube/callback`                 | Public | Google redirect target. Validates state and identity claims, enforces the same-email rule, checks `subscriptions?mine=true&forChannelId=<channel>`, commits the versioned verdict, and redirects to the return URL carrying `accessVersion`                                                      |
+| GET    | `/community/youtube/status/:videoId`          | Bearer | The `access` snapshot (re-checked if the lease lapsed) plus `isUnlocked`, which is analytics rather than the gate                                                                                                                                                                                |
 
 Behavior notes:
 
@@ -740,7 +748,7 @@ Behavior notes:
   positive lease is reused until `COMMUNITY_ACCESS_LEASE_SECONDS` expires, and
   concurrent requests for the same user/channel are single-flighted, so a feed
   page costs at most one check. A failed check is remembered for
-  `COMMUNITY_ACTIVE_RECHECK_SECONDS`; that caches the *inability to check*, never
+  `COMMUNITY_ACTIVE_RECHECK_SECONDS`; that caches the _inability to check_, never
   a grant.
 - **Cache:** Redis-first for OAuth state and the single-flight claim, with a
   bounded in-memory fallback for single-instance deployments (no `REDIS_URL`).
@@ -822,6 +830,7 @@ an instant redirect.
       device's other sessions, and an unsubscribing sweep pushes it the other way
 - [ ] Admin analytics endpoint shows the funnel numbers, and
       `SUBSCRIBE_INTENT` is not double-counted
+
 ---
 
 ## 10. Before you launch: channel-incentive policy review
@@ -829,7 +838,7 @@ an instant redirect.
 **This is not a code task and nothing in this repo satisfies it for you. Get it
 reviewed before the flow ships.**
 
-The feature as built gates your own content behind a subscribe action on *your*
+The feature as built gates your own content behind a subscribe action on _your_
 channel, and sends users off-platform via a deep link. That is squarely the shape
 YouTube's policies govern, and two are worth reading against the real text
 rather than trusting a summary:
@@ -854,7 +863,7 @@ not.
 rather than hidden:
 
 - No reward, prize, discount, or reciprocal benefit is offered. The unlocked
-  content is the *same* creator's, which is the strongest argument available that
+  content is the _same_ creator's, which is the strongest argument available that
   this is a channel-follow funnel rather than an incentive scheme.
 - The teaser is a real 30-second excerpt of the same video, not a withheld
   original, and the overlay is shown on the user's own action after it plays.

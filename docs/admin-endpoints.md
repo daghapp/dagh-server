@@ -66,17 +66,17 @@ Created resources generally use HTTP `201`; ordinary success is `200`. Exception
 
 ## 2. Endpoint index
 
-| Group | Routes |
-|---|---|
-| Admin registration and MFA | `GET /admin/departments`; `POST /admin/auth/register`; `/admin/auth/2fa/*` |
-| Dashboard and users | `/admin/dashboard/summary`; `/admin/users*` |
-| Visa requests | `/admin/visa-requests*` |
-| Payments and gateway | `/admin/payments*`; `/admin/settings/payment-gateway*` |
-| Plans and access grants | `/admin/plans*`; `/admin/access-grants*`; `/admin/users/:userId/access` |
-| Moderation and verification | `/admin/reports*`; `/admin/profile-verifications*` |
-| Roles and notifications | `/admin/roles`; `/admin/notifications*`; `/admin/notifications/broadcasts*` |
-| Community content | `/community/admin/*`; `/community/videos/:videoId/analytics` |
-| Other admin-gated resources | `/tours*`; `/faq/admin*`; `/data-policy/admin/policy` |
+| Group                       | Routes                                                                      |
+| --------------------------- | --------------------------------------------------------------------------- |
+| Admin registration and MFA  | `GET /admin/departments`; `POST /admin/auth/register`; `/admin/auth/2fa/*`  |
+| Dashboard and users         | `/admin/dashboard/summary`; `/admin/users*`                                 |
+| Visa requests               | `/admin/visa-requests*`                                                     |
+| Payments and gateway        | `/admin/payments*`; `/admin/settings/payment-gateway*`                      |
+| Plans and access grants     | `/admin/plans*`; `/admin/access-grants*`; `/admin/users/:userId/access`     |
+| Moderation and verification | `/admin/reports*`; `/admin/profile-verifications*`                          |
+| Roles and notifications     | `/admin/roles`; `/admin/notifications*`; `/admin/notifications/broadcasts*` |
+| Community content           | `/community/admin/*`; `/community/videos/:videoId/analytics`                |
+| Other admin-gated resources | `/tours*`; `/faq/admin*`; `/data-policy/admin/policy`                       |
 
 ## 3. Registration, departments, and MFA
 
@@ -88,7 +88,12 @@ Returns data for the admin registration form:
 {
   "success": true,
   "data": {
-    "departments": ["EXECUTIVE_MANAGEMENT", "OPERATIONS_AND_MEMBERSHIP", "FINANCE_AND_COMPLIANCE", "TECHNICAL_SUPPORT"],
+    "departments": [
+      "EXECUTIVE_MANAGEMENT",
+      "OPERATIONS_AND_MEMBERSHIP",
+      "FINANCE_AND_COMPLIANCE",
+      "TECHNICAL_SUPPORT"
+    ],
     "roles": ["SUPER_ADMIN", "OPERATIONS", "FINANCE", "SUPPORT"],
     "rolesByDepartment": {
       "EXECUTIVE_MANAGEMENT": ["SUPER_ADMIN"],

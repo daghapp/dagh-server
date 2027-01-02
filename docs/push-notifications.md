@@ -75,15 +75,15 @@ one alert per user per 24 hours. See
 
 ## Trigger Points
 
-| API Endpoint                    | Notification Sent                                   |
-| ------------------------------- | --------------------------------------------------- |
-| `POST /calls` (initiate)        | `INCOMING_CALL` → receiver                          |
-| `POST /calls/:callId/decline`   | `CALL_STATE_CHANGED(DECLINED)` → both participants  |
-| `POST /calls/:callId/cancel`    | `CALL_STATE_CHANGED(CANCELLED)` → both participants |
-| `POST /calls/:callId/end`       | `CALL_STATE_CHANGED(ENDED)` → both participants     |
-| Call expiry cron (ring timeout) | `CALL_STATE_CHANGED(MISSED)` → both participants    |
-| `POST /messages` (text/media)   | `NEW_MESSAGE` → recipient                           |
-| `POST /messages/voice-note`     | `NEW_MESSAGE` → recipient                           |
+| API Endpoint                     | Notification Sent                                     |
+| -------------------------------- | ----------------------------------------------------- |
+| `POST /calls` (initiate)         | `INCOMING_CALL` → receiver                            |
+| `POST /calls/:callId/decline`    | `CALL_STATE_CHANGED(DECLINED)` → both participants    |
+| `POST /calls/:callId/cancel`     | `CALL_STATE_CHANGED(CANCELLED)` → both participants   |
+| `POST /calls/:callId/end`        | `CALL_STATE_CHANGED(ENDED)` → both participants       |
+| Call expiry cron (ring timeout)  | `CALL_STATE_CHANGED(MISSED)` → both participants      |
+| `POST /messages` (text/media)    | `NEW_MESSAGE` → recipient                             |
+| `POST /messages/voice-note`      | `NEW_MESSAGE` → recipient                             |
 | Dating proximity worker (30 min) | `DATING_NEARBY` → each nearby dating user (max 1/24h) |
 
 ---
