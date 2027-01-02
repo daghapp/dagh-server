@@ -106,28 +106,25 @@ describe("createPost moderation and link previews", () => {
     );
     const created = prismaMock.contentPost.create.mock.calls[0][0].data;
     expect(created.linkUrls).toEqual(["https://example.com/article"]);
-    expect(created.status).toBe("PENDING");
-
-    const updated = prismaMock.contentPost.update.mock.calls[0][0].data;
-    expect(updated.status).toBe("APPROVED");
-    expect(updated.publishedAt).toBeInstanceOf(Date);
-    expect(updated.rejectionReason).toBeNull();
-    expect(updated.previewTitle).toBe("Great article");
-    expect(updated.previewImage).toBe("https://example.com/og.jpg");
-    expect(updated.linkUrls).toBeUndefined();
+    expect(created.status).toBe("APPROVED");
+    expect(created.publishedAt).toBeInstanceOf(Date);
+    expect(created.rejectionReason).toBeNull();
+    expect(created.previewTitle).toBe("Great article");
+    expect(created.previewImage).toBe("https://example.com/og.jpg");
     expect(prismaMock.notificationOutbox.upsert).toHaveBeenCalled();
   });
 
-  it("persists rejection reason for spam posts", async () => {
-    await createPost("u1", {
-      body: "Buy now, click here, limited time offer!",
+  it("blocks spam posts before saving", async () => {
+    await expect(
+      createPost("u1", {
+        body: "Buy now, click here, limited time offer!",
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      moderationBlock: { code: "POST_BLOCKED" },
     });
 
-    const updated = prismaMock.contentPost.update.mock.calls[0][0].data;
-    expect(updated.status).toBe("REJECTED");
-    expect(updated.aiLabels).toContain("spam");
-    expect(updated.rejectionReason).toMatch(/Rejected by automated moderation/);
-    expect(updated.publishedAt).toBeNull();
+    expect(prismaMock.contentPost.create).not.toHaveBeenCalled();
   });
 
   it("screens pending posts using both the title and body", async () => {

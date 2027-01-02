@@ -145,7 +145,7 @@ describe("campaign creation and share links", () => {
   it("persists accepted collection modes, instructions, details, and a share URL", async () => {
     const campaign = await createCampaign("creator", {
       title: "School books",
-      description: "Books for 50 children",
+      description: "Books for 50 children in the local community school.",
       goalAmount: 5000,
       collectionModes: ["bank-transfer", "cash"],
       collectionInstructions: "Use reference CODE",
@@ -161,7 +161,8 @@ describe("campaign creation and share links", () => {
     expect(campaign.shareUrl).toContain("/share/campaign/c1");
   });
 
-  it("updates collection settings for the creator only", async () => {
+  it("updates collection settings for the creator only while draft", async () => {
+    prismaMock.campaign.findUnique.mockResolvedValueOnce({ ...LIVE_CAMPAIGN, status: "DRAFT" });
     const updated = await updateCampaign("c1", "creator", {
       collectionModes: ["stripe", "paypal"],
       payoutDetails: { email: "pay@example.com" },
@@ -175,6 +176,13 @@ describe("campaign creation and share links", () => {
 
     await expect(updateCampaign("c1", "someone-else", { title: "Hijack" })).rejects.toThrow(
       "Not found",
+    );
+  });
+
+  it("rejects payment detail changes after approval", async () => {
+    prismaMock.campaign.findUnique.mockResolvedValueOnce({ ...LIVE_CAMPAIGN, status: "LIVE" });
+    await expect(updateCampaign("c1", "creator", { collectionModes: ["stripe"] })).rejects.toThrow(
+      "Payment details cannot be changed after approval",
     );
   });
 
