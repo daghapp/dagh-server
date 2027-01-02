@@ -232,7 +232,7 @@ Environment variables (see `.env.example`):
 | `APPLE_APNS_PRODUCTION` | No       | `true` targets `api.push.apple.com`; unset/`false` uses the sandbox                                             |
 | `REDIS_URL`             | No       | Distributed lock for cron (single-instance if omitted)                                                          |
 
-If any Firebase variable is missing, FCM is silently disabled and Android devices use Expo. If any APNs variable is missing, VoIP pushes are silently disabled and iOS devices use Expo.
+If any Firebase variable is missing, FCM is silently disabled and Android devices use Expo. If APNs key/team/bundle/key-material variables are missing, VoIP pushes are silently disabled and iOS devices use Expo. (If APNs-specific key vars are unset, the server falls back to `APPLE_PRIVATE_KEY` / `APPLE_PRIVATE_KEY_PATH`.)
 
 ---
 

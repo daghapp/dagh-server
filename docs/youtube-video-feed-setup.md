@@ -11,7 +11,7 @@ the mobile app must implement to display the videos.
 
 | Step | Who does it | Where |
 |------|-------------|-------|
-| Latest uploads are pulled from the channel | Admin sync call | `POST /community/admin/sync-youtube` |
+| Latest uploads are pulled from the channel | Automatic (startup + periodic) and/or admin sync call | Startup/interval auto-sync + `POST /community/admin/sync-youtube` |
 | Video cards are stored (preview clip only) | Backend DB | `CommunityVideo` table |
 | App shows gated cards with a 30s preview | Mobile app | `GET /community/videos` |
 | "Subscribe to Unlock Preview" is tapped — intent logged, links returned | Mobile app | `POST /community/videos/:id/subscribe-intent` |
@@ -117,15 +117,19 @@ from the sync response (section 6).
 
 ---
 
-## 6. Populate the feed (admin step)
+## 6. Populate the feed (automatic + admin)
 
-Authenticate as an **admin** (Bearer token) and call:
+The server now syncs the configured YouTube channel automatically:
+- **On startup/redeploy**: seeds built-in videos, then pulls channel uploads from the YouTube Data API (when `YOUTUBE_API_KEY` + channel ID/handle are configured).
+- **Periodically while running**: repeats the sync every 6 hours by default (`YOUTUBE_AUTO_SYNC_INTERVAL_MS`, min 60000ms).
+
+You can still force a manual sync as an **admin** (Bearer token):
 
 ```bash
 curl -X POST https://<api>/community/admin/sync-youtube \
   -H "Authorization: Bearer <admin-token>" \
   -H "Content-Type: application/json" \
-  -d '{"maxResults": 6}'
+  -d '{"maxResults": 50}'
 ```
 
 Body is optional:
@@ -134,7 +138,7 @@ Body is optional:
 |-------|------|-------------|
 | `channelId` | string | Override the configured channel ID |
 | `handle` | string | Override the configured handle (e.g. `@diasporaaffairsgh`) |
-| `maxResults` | int 1–20 | How many of the latest uploads to sync (default 6) |
+| `maxResults` | int 1–500 | How many uploads to sync (default 50). The sync paginates the channel uploads playlist (up to 500 per run). |
 
 Example response:
 
@@ -771,7 +775,7 @@ an instant redirect.
 - [ ] `YOUTUBE_OAUTH_CLIENT_ID` / `YOUTUBE_OAUTH_CLIENT_SECRET` set. Without them
       the Community endpoints return `503 YOUTUBE_VERIFICATION_NOT_CONFIGURED`
       and unlock nothing — there is no fail-open path
-- [ ] Admin runs `POST /community/admin/sync-youtube` → `created > 0`
+- [ ] Channel sync runs (automatic on startup/every 6h, or manual `POST /community/admin/sync-youtube`) → `created > 0` / new uploads appear
 - [ ] `GET /community/videos` returns cards with `videoId`, `thumbnailUrl`, `title`, `description`, `isUnlocked: false`, `requiresSubscription: true`
 - [ ] `GET /community/videos?sort=most_watched` and `?sort=most_liked` return
       cards ordered by `viewCount` / `likeCount` descending, and `meta.sort`

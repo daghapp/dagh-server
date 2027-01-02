@@ -38,7 +38,10 @@ export function isApnsConfigured(): boolean {
     process.env.APPLE_APNS_KEY_ID &&
     process.env.APPLE_APNS_TEAM_ID &&
     process.env.APPLE_BUNDLE_ID &&
-    (process.env.APPLE_APNS_P8_KEY || process.env.APPLE_APNS_KEY_PATH),
+    (process.env.APPLE_APNS_P8_KEY ||
+      process.env.APPLE_APNS_KEY_PATH ||
+      process.env.APPLE_PRIVATE_KEY ||
+      process.env.APPLE_PRIVATE_KEY_PATH),
   );
 }
 
@@ -65,8 +68,11 @@ function apnsHost(): string {
 
 function apnsPrivateKey(): string {
   if (process.env.APPLE_APNS_P8_KEY) return process.env.APPLE_APNS_P8_KEY.replace(/\\n/g, "\n");
-  if (!process.env.APPLE_APNS_KEY_PATH) throw new Error("APNs key path not configured");
-  return readFileSync(process.env.APPLE_APNS_KEY_PATH, "utf8");
+  if (process.env.APPLE_APNS_KEY_PATH) return readFileSync(process.env.APPLE_APNS_KEY_PATH, "utf8");
+  // Reuse the Apple Sign in key when APNs-specific vars are not set (same .p8).
+  if (process.env.APPLE_PRIVATE_KEY) return process.env.APPLE_PRIVATE_KEY.replace(/\\n/g, "\n");
+  if (process.env.APPLE_PRIVATE_KEY_PATH) return readFileSync(process.env.APPLE_PRIVATE_KEY_PATH, "utf8");
+  throw new Error("APNs key path not configured");
 }
 
 function base64UrlEncode(input: string): string {

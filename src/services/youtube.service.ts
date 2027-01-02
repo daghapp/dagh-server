@@ -14,7 +14,7 @@ import type { RedisClientType } from "redis";
 import { envNumber } from "../helpers/env-number.js";
 
 const API_BASE = "https://www.googleapis.com/youtube/v3";
-export const DEFAULT_MAX_RESULTS = 6;
+export const DEFAULT_MAX_RESULTS = 50;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 export class YouTubeNotConfiguredError extends Error {}
@@ -325,18 +325,30 @@ export async function fetchLatestCards(
   maxResults: number = DEFAULT_MAX_RESULTS,
 ): Promise<YouTubeCard[]> {
   const playlistId = await fetchUploadsPlaylistId(channelId);
-  const count = String(Math.min(50, Math.max(1, Math.floor(maxResults))));
+  const target = Math.min(500, Math.max(1, Math.floor(maxResults)));
+  const cards: YouTubeCard[] = [];
+  let pageToken: string | undefined;
 
-  const data = await apiRequest("/playlistItems", {
-    part: "snippet",
-    playlistId,
-    maxResults: count,
-  });
+  while (cards.length < target) {
+    const pageSize = String(Math.min(50, target - cards.length));
+    const params: Record<string, string> = {
+      part: "snippet",
+      playlistId,
+      maxResults: pageSize,
+    };
+    if (pageToken) params.pageToken = pageToken;
 
-  const items = (data as { items?: Array<Record<string, unknown>> })?.items ?? [];
-  const cards = items
-    .map((item) => cardFromPlaylistItem(item))
-    .filter((card: YouTubeCard | null): card is YouTubeCard => card !== null);
+    const data = await apiRequest("/playlistItems", params);
+    const payload = data as { items?: Array<Record<string, unknown>>; nextPageToken?: string };
+    const items = payload?.items ?? [];
+    for (const item of items) {
+      const card = cardFromPlaylistItem(item);
+      if (card) cards.push(card);
+    }
+
+    pageToken = typeof payload?.nextPageToken === "string" ? payload.nextPageToken : undefined;
+    if (!pageToken || items.length === 0) break;
+  }
 
   // Fails soft on purpose. A statistics error (quota, transient 5xx) must not
   // cost us the upload list we already paid for: new videos still get added,

@@ -74,7 +74,7 @@ APNs (iOS VoIP call pushes):
 - `APPLE_APNS_KEY_ID` = `48ZFS4U4JV`
 - `APPLE_APNS_TEAM_ID` = `8RV3T6S895`
 - `APPLE_BUNDLE_ID` = `com.simplymark.diasporansync`
-- `APPLE_APNS_P8_KEY` = the same `.p8` PEM
+- `APPLE_APNS_P8_KEY` = the same `.p8` PEM (or `APPLE_APNS_KEY_PATH` to a mounted `.p8` file). If neither APNs-specific key var is set, the server falls back to `APPLE_PRIVATE_KEY` / `APPLE_PRIVATE_KEY_PATH`.
 - `APPLE_APNS_PRODUCTION` = `true` for production (omit for sandbox)
 
 ### 4. Redeploy

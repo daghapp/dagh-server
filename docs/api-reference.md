@@ -709,10 +709,10 @@ unlock).
 
 ### POST /community/admin/sync-youtube (Admin)
 
-Auto-populates the feed from the configured YouTube channel. Resolves the channel
+Auto-populates the feed from the configured YouTube channel. This also runs automatically on server startup and periodically (default every 6h, `YOUTUBE_AUTO_SYNC_INTERVAL_MS`) when `YOUTUBE_API_KEY` + channel ID/handle are configured. Resolves the channel
 via `YOUTUBE_CHANNEL_ID` or `YOUTUBE_CHANNEL_HANDLE` (e.g. `@diasporaaffairsgh`),
 or an explicit `channelId` / `handle` in the request body, then fetches the latest
-uploads from the channel's uploads playlist.
+uploads from the channel's uploads playlist (paginated, default 50, max 500 per run).
 
 Only **new** uploads are inserted. On an existing card the sync rewrites the
 YouTube view/like counters and nothing else, so admin edits to

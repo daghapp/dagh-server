@@ -8,6 +8,13 @@ import { syncTourPackages } from "../scripts/sync-tour-packages.js";
 
 const PORT = process.env.PORT || 5000;
 
+function envNumber(name: string, fallback: number, min: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? n : fallback;
+}
+
 // Run startup syncs sequentially (not concurrently) so a cold database is
 // not hit by five parallel sync jobs at once, which previously caused
 // connection timeouts on Render/Neon. Each job gets a few retries.
@@ -33,6 +40,24 @@ void (async () => {
       }
     }
   }
+
+  // Periodically pull new YouTube uploads so the app sees new videos without a
+  // manual admin sync or server restart.
+  const youtubeSyncIntervalMs = envNumber("YOUTUBE_AUTO_SYNC_INTERVAL_MS", 6 * 60 * 60 * 1000, 60_000);
+  let youtubeSyncRunning = false;
+  const timer = setInterval(() => {
+    if (youtubeSyncRunning) return;
+    youtubeSyncRunning = true;
+    void syncCommunityVideos()
+      .catch((error) => {
+        console.error("[auto-sync] community-video sync failed; continuing", error);
+      })
+      .finally(() => {
+        youtubeSyncRunning = false;
+      });
+  }, youtubeSyncIntervalMs);
+  timer.unref?.();
+  console.log(`[auto-sync] YouTube/community video sync scheduled every ${Math.round(youtubeSyncIntervalMs / 60000)} min`);
 })();
 
 const httpServer = server.listen(PORT, () => {
