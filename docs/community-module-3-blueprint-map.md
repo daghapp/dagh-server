@@ -258,6 +258,13 @@ under `/admin` and are permission-gated as noted.
 - `GET /briefs` · `GET /briefs/latest` · `GET /briefs/:date`
 - Admin: `POST /admin/briefs/generate` · `PATCH /admin/briefs/:id/publish`
 
+**Service intake (Community CTA -> SDR Global)**
+
+- `POST /intakes` · `GET /intakes/mine` · `GET /intakes/:id` (auth client)
+- `GET /admin/intakes` · `GET /admin/intakes/:id` · `PATCH /admin/intakes/:id/status` (admin/SDR)
+- Products: `RENTAL`, `LAND_PURCHASE`, `EVISA`, `LAND_TITLE_VERIFICATION`
+- Stores ticketed intake, emails structured request to SDR inbox (`SDR_INTAKE_EMAIL`), tracks lifecycle `NEW -> TRIAGED -> FEE_SENT -> ACTIVE -> HANDED_OFF -> COMPLETED/CLOSED`. See `docs/service-intake-workflow.md`.
+
 **Property, land and title due diligence**
 
 - `GET /listings` · `GET /listings/:id`

@@ -46,6 +46,8 @@ import { router as GuidesRoutes } from "./modules/guides/guides.routes.js";
 import { router as AdminGuidesRoutes } from "./modules/guides/admin-guides.routes.js";
 import { router as UsersRoutes } from "./modules/users/users.routes.js";
 import { router as ConnectionsRoutes } from "./modules/connections/connections.routes.js";
+import { router as ServiceIntakeRoutes } from "./modules/service-intake/service-intake.routes.js";
+import { router as AdminServiceIntakeRoutes } from "./modules/service-intake/admin-service-intake.routes.js";
 
 import { router as AdminRoutes } from "./routes/admin.routes.js";
 import { router as AdminAuthRoutes } from "./routes/admin-auth.routes.js";
@@ -357,6 +359,7 @@ app.use(WebinarsRoutes);
 app.use(DailyBriefRoutes);
 app.use(EventsRoutes);
 app.use(GuidesRoutes);
+app.use("/intakes", ServiceIntakeRoutes);
 app.use("/profile", ProfileEthnicityRoutes);
 
 app.use("/admin", AdminRoutes);
@@ -383,6 +386,7 @@ app.use("/admin/settings", AdminSettingsRoutes);
 app.use("/admin/maintenance", AdminMaintenanceRoutes);
 app.use("/admin", AdminActivityRoutes);
 app.use("/admin/support", AdminSupportRoutes);
+app.use("/admin/intakes", AdminServiceIntakeRoutes);
 app.use("/admin/dashboard", AdminDashboardRoutes);
 app.use("/admin/tours", AdminToursRoutes);
 app.use("/system", SystemRoutes);

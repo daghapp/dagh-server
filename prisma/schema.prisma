@@ -3776,3 +3776,70 @@ model ContentGuide {
   @@index([category, isPublished])
   @@map("content_guides")
 }
+
+enum ServiceIntakeProduct {
+  RENTAL
+  LAND_PURCHASE
+  EVISA
+  LAND_TITLE_VERIFICATION
+}
+
+enum ServiceIntakeStatus {
+  NEW
+  TRIAGED
+  FEE_SENT
+  ACTIVE
+  HANDED_OFF
+  COMPLETED
+  CLOSED
+}
+
+model ServiceIntake {
+  id                String               @id @default(uuid())
+  ticketId          String               @unique @map("ticket_id")
+  product           ServiceIntakeProduct
+  status            ServiceIntakeStatus  @default(NEW)
+  sourceType        String?              @map("source_type")
+  sourceRefId       String?              @map("source_ref_id")
+  clientUserId      String?              @map("client_user_id")
+  clientName        String               @map("client_name")
+  clientEmail       String               @map("client_email")
+  clientPhone       String?              @map("client_phone")
+  payload           Json
+  attachments       String[]             @default([])
+  maskedClientCode  String?              @map("masked_client_code")
+  assignedToId      String?              @map("assigned_to_id")
+  businessInquiryId String?              @map("business_inquiry_id")
+  staffNotes        String?              @map("staff_notes") @db.Text
+  feeAmount         Decimal?             @map("fee_amount") @db.Decimal(10, 2)
+  feeCurrency       String?              @map("fee_currency")
+  feeSentAt         DateTime?            @map("fee_sent_at")
+  handedOffAt       DateTime?            @map("handed_off_at")
+  completedAt       DateTime?            @map("completed_at")
+  closedAt          DateTime?            @map("closed_at")
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  audits ServiceIntakeAudit[]
+
+  @@index([product, status, createdAt])
+  @@index([clientUserId, createdAt])
+  @@index([sourceRefId])
+  @@map("service_intakes")
+}
+
+model ServiceIntakeAudit {
+  id         String   @id @default(uuid())
+  intakeId   String   @map("intake_id")
+  actorId    String?  @map("actor_id")
+  action     String
+  fromStatus String?  @map("from_status")
+  toStatus   String?  @map("to_status")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  intake ServiceIntake @relation(fields: [intakeId], references: [id], onDelete: Cascade)
+
+  @@index([intakeId, createdAt])
+  @@map("service_intake_audits")
+}
