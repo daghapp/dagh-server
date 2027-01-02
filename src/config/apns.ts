@@ -71,7 +71,8 @@ function apnsPrivateKey(): string {
   if (process.env.APPLE_APNS_KEY_PATH) return readFileSync(process.env.APPLE_APNS_KEY_PATH, "utf8");
   // Reuse the Apple Sign in key when APNs-specific vars are not set (same .p8).
   if (process.env.APPLE_PRIVATE_KEY) return process.env.APPLE_PRIVATE_KEY.replace(/\\n/g, "\n");
-  if (process.env.APPLE_PRIVATE_KEY_PATH) return readFileSync(process.env.APPLE_PRIVATE_KEY_PATH, "utf8");
+  if (process.env.APPLE_PRIVATE_KEY_PATH)
+    return readFileSync(process.env.APPLE_PRIVATE_KEY_PATH, "utf8");
   throw new Error("APNs key path not configured");
 }
 

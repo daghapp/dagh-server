@@ -43,7 +43,11 @@ void (async () => {
 
   // Periodically pull new YouTube uploads so the app sees new videos without a
   // manual admin sync or server restart.
-  const youtubeSyncIntervalMs = envNumber("YOUTUBE_AUTO_SYNC_INTERVAL_MS", 6 * 60 * 60 * 1000, 60_000);
+  const youtubeSyncIntervalMs = envNumber(
+    "YOUTUBE_AUTO_SYNC_INTERVAL_MS",
+    6 * 60 * 60 * 1000,
+    60_000,
+  );
   let youtubeSyncRunning = false;
   const timer = setInterval(() => {
     if (youtubeSyncRunning) return;
@@ -57,7 +61,9 @@ void (async () => {
       });
   }, youtubeSyncIntervalMs);
   timer.unref?.();
-  console.log(`[auto-sync] YouTube/community video sync scheduled every ${Math.round(youtubeSyncIntervalMs / 60000)} min`);
+  console.log(
+    `[auto-sync] YouTube/community video sync scheduled every ${Math.round(youtubeSyncIntervalMs / 60000)} min`,
+  );
 })();
 
 const httpServer = server.listen(PORT, () => {
