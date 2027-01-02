@@ -11,10 +11,28 @@ export class ContentModerationController {
     if (!body) return fail(res, 400, "body required");
     try {
       const media = parseMediaFields(req.body ?? {});
-      const row = await svc.createPost(userId, { kind, title, body, ...media });
-      return ok(res, row);
+      const row = (await svc.createPost(userId, { kind, title, body, ...media })) as any;
+      // Handoff: return saved item with status; include moderation when blocked/reviewed.
+      const moderation =
+        row.status === "REJECTED" || row.status === "FLAGGED"
+          ? {
+              reason: (row.aiLabels ?? []).includes("spam")
+                ? "SPAM"
+                : (row.aiLabels ?? []).some((l: string) => /misinfo|inaccurate/i.test(l))
+                  ? "MISINFORMATION"
+                  : "OTHER",
+              message: row.rejectionReason ?? undefined,
+            }
+          : undefined;
+      return res
+        .status(201)
+        .json({ success: true, data: moderation ? { ...row, moderation } : row });
     } catch (e: any) {
-      return fail(res, 400, e?.message ?? "Failed");
+      if (e?.moderationBlock) {
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
+      }
+      const msg = e?.message ?? "Failed";
+      return fail(res, 400, msg);
     }
   }
 
@@ -94,7 +112,7 @@ export class ContentModerationController {
     const limit = Number(req.query.limit ?? 50);
     const offset = Number(req.query.offset ?? 0);
     try {
-      const data = await svc.listPostComments(req.params.id as string, limit, offset);
+      const data = await svc.listPostComments(req.params.id as string, limit, offset, req.user?.id);
       return ok(res, data);
     } catch (e: any) {
       return fail(res, 404, e?.message ?? "Failed");
@@ -110,6 +128,8 @@ export class ContentModerationController {
       const row = await svc.createPostComment(userId, req.params.id as string, body, parentId);
       return created(res, row);
     } catch (e: any) {
+      if (e?.moderationBlock)
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
       return fail(res, 400, e?.message ?? "Failed");
     }
   }

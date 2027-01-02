@@ -1,4 +1,11 @@
 import { prisma } from "../../config/index.js";
+import { getAuthorSummaries } from "../../services/author-summary.service.js";
+import {
+  screenContent,
+  mergeScreening,
+  toModerationBlock,
+} from "../content-moderation/content-moderation.service.js";
+import { ModerationStatus as MS } from "../../../generated/prisma/client.js";
 import type { DiaryVisibility } from "../../../generated/prisma/client.js";
 import {
   resolveMediaForCreate,
@@ -6,7 +13,13 @@ import {
   type MediaFieldsInput,
 } from "../../helpers/media-fields.js";
 
-export const DIARY_VISIBILITIES: DiaryVisibility[] = ["PRIVATE", "CONNECTIONS", "PUBLIC"];
+export const DIARY_VISIBILITIES: DiaryVisibility[] = [
+  "PRIVATE",
+  "CONNECTIONS",
+  "PUBLIC",
+  "REFERENCE",
+];
+export const DIARY_TOPICS = ["TRAVEL", "RELOCATION", "FAMILY", "MONEY", "HEALTH", "LIFE"] as const;
 
 export function isDiaryVisibility(value: unknown): value is DiaryVisibility {
   return (
@@ -42,6 +55,18 @@ function cleanString(value: unknown): string | null | undefined {
   return trimmed ? trimmed : null;
 }
 
+function cleanTopic(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") throw new Error("topic must be a string");
+  const t = value.trim().toUpperCase();
+  if (!t) return null;
+  if (!(DIARY_TOPICS as readonly string[]).includes(t)) {
+    throw new Error(`topic must be one of ${DIARY_TOPICS.join(", ")}`);
+  }
+  return t;
+}
+
 export interface DiaryEntryInput extends MediaFieldsInput {
   title?: string | null;
   body?: string;
@@ -67,23 +92,41 @@ function visibilityFrom(input: DiaryEntryInput): DiaryVisibility | undefined {
 export async function createDiaryEntry(userId: string, data: DiaryEntryInput) {
   const body = (data.body ?? data.content ?? "").toString().trim();
   if (!body) throw new Error("body is required");
+  if (body.length > 5000) throw new Error("body must be 5000 characters or less");
+  const title = cleanString(data.title) ?? null;
+  if (title && title.length > 140) throw new Error("title must be 140 characters or less");
   const entryDate = parseDate(data.entryDate ?? data.date) ?? new Date();
   const tags = cleanTags(data.tags) ?? [];
-  const visibility = visibilityFrom(data) ?? "PRIVATE";
+  const visibility = (visibilityFrom(data) ?? "PRIVATE") as any;
+  const topic = cleanTopic((data as any).topic) ?? null;
   const media = resolveMediaForCreate(data);
+
+  if (visibility === "REFERENCE") {
+    const result = mergeScreening(
+      `${title ?? ""}\n${body}`,
+      await screenContent(`${title ?? ""}\n${body}`),
+    );
+    if (result.status === MS.REJECTED) {
+      const err: any = new Error("CONTENT_BLOCKED");
+      err.moderationBlock = { ...toModerationBlock(result), code: "CONTENT_BLOCKED" };
+      err.statusCode = 422;
+      throw err;
+    }
+  }
 
   return prisma.memberDiaryEntry.create({
     data: {
       userId,
-      title: cleanString(data.title) ?? null,
+      title,
       body,
+      topic,
       mood: cleanString(data.mood) ?? null,
       entryDate,
       location: cleanString(data.location) ?? null,
       tags,
       visibility,
       ...media,
-    },
+    } as any,
   });
 }
 
@@ -167,7 +210,7 @@ export async function getDiaryEntry(id: string, viewerId?: string) {
   });
   if (!entry) return null;
   if (!viewerId || entry.userId === viewerId) return entry;
-  if (entry.visibility === "PUBLIC") return entry;
+  if (entry.visibility === "PUBLIC" || entry.visibility === "REFERENCE") return entry;
   if (entry.visibility === "CONNECTIONS" && (await canViewConnections(viewerId, entry.userId))) {
     return entry;
   }
@@ -184,12 +227,21 @@ export async function updateDiaryEntry(
   if (existing.userId !== userId) throw new Error("FORBIDDEN");
 
   const patch: Record<string, unknown> = {};
-  if (data.title !== undefined) patch.title = cleanString(data.title);
+  if (data.title !== undefined) {
+    const t = cleanString(data.title);
+    if (t && t.length > 140) throw new Error("title must be 140 characters or less");
+    patch.title = t ?? null;
+  } else if (data.body !== undefined || data.content !== undefined) {
+    // Handoff: full-note edit; if title missing, clear it.
+    patch.title = null;
+  }
   if (data.body !== undefined || data.content !== undefined) {
     const body = (data.body ?? data.content ?? "").toString().trim();
     if (!body) throw new Error("body must not be empty");
+    if (body.length > 5000) throw new Error("body must be 5000 characters or less");
     patch.body = body;
   }
+  if ((data as any).topic !== undefined) patch.topic = cleanTopic((data as any).topic) ?? null;
   if (data.mood !== undefined) patch.mood = cleanString(data.mood);
   if (data.location !== undefined) patch.location = cleanString(data.location);
   if (data.entryDate !== undefined || data.date !== undefined) {
@@ -202,6 +254,22 @@ export async function updateDiaryEntry(
   const media = resolveMediaForUpdate({ images: existing.images, videos: existing.videos }, data);
   Object.assign(patch, media);
 
+  const nextVisibility = (patch.visibility ?? existing.visibility) as any;
+  if (nextVisibility === "REFERENCE") {
+    const nextTitle = (patch.title !== undefined ? patch.title : existing.title) as string | null;
+    const nextBody = (patch.body !== undefined ? patch.body : existing.body) as string;
+    const result = mergeScreening(
+      `${nextTitle ?? ""}\n${nextBody}`,
+      await screenContent(`${nextTitle ?? ""}\n${nextBody}`),
+    );
+    if (result.status === MS.REJECTED) {
+      const err: any = new Error("CONTENT_BLOCKED");
+      err.moderationBlock = { ...toModerationBlock(result), code: "CONTENT_BLOCKED" };
+      err.statusCode = 422;
+      throw err;
+    }
+  }
+
   return prisma.memberDiaryEntry.update({ where: { id }, data: patch as never });
 }
 
@@ -211,4 +279,51 @@ export async function deleteDiaryEntry(id: string, userId: string) {
   if (existing.userId !== userId) throw new Error("FORBIDDEN");
   await prisma.memberDiaryEntry.delete({ where: { id } });
   return { id };
+}
+
+export async function listDiaryReferences(
+  opts: { limit?: number; offset?: number; topic?: string; q?: string } = {},
+) {
+  const limit = Math.min(Math.max(Math.trunc(Number(opts.limit ?? 20) || 20), 1), 100);
+  const offset = Math.max(Math.trunc(Number(opts.offset ?? 0) || 0), 0);
+  const where: any = { visibility: "REFERENCE" as any };
+  if (opts.topic) {
+    const t = cleanTopic(opts.topic);
+    if (t) where.topic = t;
+  }
+  if (opts.q?.trim()) {
+    const q = opts.q.trim();
+    where.OR = [
+      { title: { contains: q, mode: "insensitive" } },
+      { body: { contains: q, mode: "insensitive" } },
+      { location: { contains: q, mode: "insensitive" } },
+    ];
+  }
+  const [rows, total] = await Promise.all([
+    prisma.memberDiaryEntry.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }],
+      take: limit,
+      skip: offset,
+      include: { user: { select: { id: true } } },
+    }),
+    prisma.memberDiaryEntry.count({ where }),
+  ]);
+  const authors = await getAuthorSummaries(
+    undefined,
+    rows.map((r: any) => r.userId),
+  );
+  return {
+    rows: rows.map((r: any) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body,
+      topic: r.topic ?? null,
+      visibility: r.visibility,
+      createdAt: r.createdAt,
+      entryDate: r.entryDate,
+      author: authors.get(r.userId) ?? null,
+    })),
+    total,
+  };
 }

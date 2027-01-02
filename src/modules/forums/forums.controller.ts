@@ -24,7 +24,7 @@ export class ForumsController {
     const slug = req.params.slug as string;
     const limit = Number(req.query.limit ?? 20);
     const offset = Number(req.query.offset ?? 0);
-    const data = await svc.listThreads(slug, limit, offset);
+    const data = await svc.listThreads(slug, limit, offset, req.user?.id);
     return ok(res, data);
   }
   async createThread(req: Request, res: Response) {
@@ -38,11 +38,13 @@ export class ForumsController {
       const row = await svc.createThread(userId, slug, { title, body, ...media });
       return ok(res, row);
     } catch (e: any) {
+      if (e?.moderationBlock)
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
       return fail(res, 400, e?.message ?? "Failed");
     }
   }
   async getThread(req: Request, res: Response) {
-    const row = await svc.getThread(req.params.id as string);
+    const row = await svc.getThread(req.params.id as string, req.user?.id);
     if (!row) return fail(res, 404, "Not found");
     return ok(res, row);
   }
@@ -55,6 +57,8 @@ export class ForumsController {
       const row = await svc.createComment(userId, req.params.id as string, body, parentId);
       return ok(res, row);
     } catch (e: any) {
+      if (e?.moderationBlock)
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
       return fail(res, 400, e?.message ?? "Failed");
     }
   }

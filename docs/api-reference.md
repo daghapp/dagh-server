@@ -10,13 +10,13 @@ what each one does, its request payload, and key response/error details.
 
 **Auth column legend**
 
-| Value    | Meaning                                                                                                                    |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Public   | No authentication required                                                                                                 |
-| Bearer   | Requires `Authorization: Bearer <accessToken>`                                                                             |
-| Admin    | Bearer token **plus** an `ADMIN` (or `MODERATOR`) account type                                                             |
+| Value    | Meaning                                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Public   | No authentication required                                                                                                                                                     |
+| Bearer   | Requires `Authorization: Bearer <accessToken>`                                                                                                                                 |
+| Admin    | Bearer token **plus** an `ADMIN` (or `MODERATOR`) account type                                                                                                                 |
 | Verified | Bearer token **plus** member verification (shared predicate: profile KYC, legacy IdentityVerification APPROVED, or approved unexpired vault card; fraud-card signals override) |
-| Hubtel   | Called by Hubtel's payment server (validated signature)                                                                    |
+| Hubtel   | Called by Hubtel's payment server (validated signature)                                                                                                                        |
 
 **Response envelope**
 
@@ -123,11 +123,11 @@ device store; `403` if the account is no longer active; `404` if the user is gon
 
 ## Image Upload
 
-| Method | Endpoint  | Auth   | What it does                                                  |
-| ------ | --------- | ------ | ------------------------------------------------------------- |
-| POST   | `/upload` | Bearer | Upload one image/PDF to Cloudinary; returns its URL and public ID. |
-| POST   | `/upload/video` | Bearer | Upload one video (MP4/MOV/M4V/WEBM/MKV/AVI/3GP, max 100 MB) to Cloudinary; field name **`video`**. |
-| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload (pass `type: "video"` for videos) (see below). |
+| Method | Endpoint            | Auth   | What it does                                                                                       |
+| ------ | ------------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| POST   | `/upload`           | Bearer | Upload one image/PDF to Cloudinary; returns its URL and public ID.                                 |
+| POST   | `/upload/video`     | Bearer | Upload one video (MP4/MOV/M4V/WEBM/MKV/AVI/3GP, max 100 MB) to Cloudinary; field name **`video`**. |
+| POST   | `/upload/signature` | Bearer | Signed params for a direct Cloudinary upload (pass `type: "video"` for videos) (see below).        |
 
 `/upload` is `multipart/form-data`, field name **`image`**. Limits: **10 MB**;
 JPEG/JPG/PNG/WEBP/HEIC/HEIF/GIF/BMP/TIFF/PDF.
@@ -215,15 +215,15 @@ Settings "Basic Info" and "Cultural Background" steps). All fields optional.
 
 ## Identity Verification
 
-| Method | Endpoint                               | Auth   | What it does                                                                                        |
-| ------ | -------------------------------------- | ------ | --------------------------------------------------------------------------------------------------- |
-| POST   | `/verification/init`                   | Bearer | Initialize the verification profile (idempotent).                                                   |
-| POST   | `/verification/phone/send-otp`         | Bearer | Save/normalize the phone number and SMS a 6-digit OTP via Hubtel.                                   |
-| POST   | `/verification/phone/verify-otp`       | Bearer | Validate `challengeId` + `code` (or legacy `phoneNumber` + `code`).                                 |
-| POST   | `/verification/bio_profile_url`        | Bearer | Save the face-scan image URL; face approval still requires admin review.                            |
+| Method | Endpoint                               | Auth   | What it does                                                                                                |
+| ------ | -------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------- |
+| POST   | `/verification/init`                   | Bearer | Initialize the verification profile (idempotent).                                                           |
+| POST   | `/verification/phone/send-otp`         | Bearer | Save/normalize the phone number and SMS a 6-digit OTP via Hubtel.                                           |
+| POST   | `/verification/phone/verify-otp`       | Bearer | Validate `challengeId` + `code` (or legacy `phoneNumber` + `code`).                                         |
+| POST   | `/verification/bio_profile_url`        | Bearer | Save the face-scan image URL; face approval still requires admin review.                                    |
 | POST   | `/verification/bio_document_urls`      | Bearer | Save document images + type + hashed number/last4 + optional extracted card metadata; enter pending review. |
-| GET    | `/verification/status`                 | Bearer | Full verification status (per-step `PENDING / VERIFIED / REJECTED`, current step, completed steps). |
-| GET    | `/verification/validation-step/status` | Bearer | Poll current step and its `PENDING / VERIFIED / REJECTED` status.                                   |
+| GET    | `/verification/status`                 | Bearer | Full verification status (per-step `PENDING / VERIFIED / REJECTED`, current step, completed steps).         |
+| GET    | `/verification/validation-step/status` | Bearer | Poll current step and its `PENDING / VERIFIED / REJECTED` status.                                           |
 
 The OTP arrives **by SMS via Hubtel** (10-minute expiry). Phone numbers are
 normalized (whitespace + leading `+` stripped).
@@ -1848,18 +1848,18 @@ User-generated threads and comments are screened before they become visible.
 For a complete frontend integration guide, see
 `docs/frontend-forums-comments-guide.md`.
 
-| Method | Endpoint                | Auth                 | What it does                                          |
-| ------ | ----------------------- | -------------------- | ----------------------------------------------------- |
-| GET    | `/forums`               | Public               | List forums.                                          |
-| POST   | `/forums`               | Admin                | Create a forum (`slug`, `name`, `description?`).      |
-| GET    | `/forums/:slug/threads` | Public               | Approved threads (`?limit=&offset=`).                 |
+| Method | Endpoint                | Auth                 | What it does                                                                                    |
+| ------ | ----------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| GET    | `/forums`               | Public               | List forums.                                                                                    |
+| POST   | `/forums`               | Admin                | Create a forum (`slug`, `name`, `description?`).                                                |
+| GET    | `/forums/:slug/threads` | Public               | Approved threads (`?limit=&offset=`).                                                           |
 | POST   | `/forums/:slug/threads` | Verified             | Create a thread (`title`, `body`, optional `images`, `videos`, `mediaUrls`); enters moderation. |
-| GET    | `/threads/:id`          | Public               | Thread detail with approved comments only.            |
-| PATCH  | `/threads/:id`          | Bearer (owner/Admin) | Edit title/body/media; resets to pending review.      |
-| DELETE | `/threads/:id`          | Bearer (owner/Admin) | Delete thread and its comments.                       |
-| POST   | `/threads/:id/comments` | Verified             | Comment or reply (`body`, `parentId?`).               |
-| PATCH  | `/comments/:id`         | Bearer (owner/Admin) | Edit body; resets to pending review.                  |
-| DELETE | `/comments/:id`         | Bearer (owner/Admin) | Delete comment and direct replies.                    |
+| GET    | `/threads/:id`          | Public               | Thread detail with approved comments only.                                                      |
+| PATCH  | `/threads/:id`          | Bearer (owner/Admin) | Edit title/body/media; resets to pending review.                                                |
+| DELETE | `/threads/:id`          | Bearer (owner/Admin) | Delete thread and its comments.                                                                 |
+| POST   | `/threads/:id/comments` | Verified             | Comment or reply (`body`, `parentId?`).                                                         |
+| PATCH  | `/comments/:id`         | Bearer (owner/Admin) | Edit body; resets to pending review.                                                            |
+| DELETE | `/comments/:id`         | Bearer (owner/Admin) | Delete comment and direct replies.                                                              |
 
 | Method | Endpoint                            | Permission         | What it does                        |
 | ------ | ----------------------------------- | ------------------ | ----------------------------------- |
@@ -1874,16 +1874,16 @@ For a complete frontend integration guide, see
 
 ### Property & land listings
 
-| Method | Endpoint                       | Auth     | What it does                                       |
-| ------ | ------------------------------ | -------- | -------------------------------------------------- |
-| GET    | `/listings`                    | Public   | Listings (`?region=&type=&kind=&q=&limit=&offset=`), defaults to verified. |
-| GET    | `/listings/:id`                | Public   | Listing detail.                                    |
-| POST   | `/listings`                    | Verified | Create a draft listing (accepts `kind`).            |
-| POST   | `/listings/:id/submit`         | Verified | Submit for review.                                 |
-| POST   | `/listings/:id/verify-request` | Verified | Request ownership/legal verification.              |
-| POST   | `/listings/search-requests`    | Bearer   | Request a GELIS/lawyer search.                     |
+| Method | Endpoint                       | Auth     | What it does                                                                             |
+| ------ | ------------------------------ | -------- | ---------------------------------------------------------------------------------------- |
+| GET    | `/listings`                    | Public   | Listings (`?region=&type=&kind=&q=&limit=&offset=`), defaults to verified.               |
+| GET    | `/listings/:id`                | Public   | Listing detail.                                                                          |
+| POST   | `/listings`                    | Verified | Create a draft listing (accepts `kind`).                                                 |
+| POST   | `/listings/:id/submit`         | Verified | Submit for review.                                                                       |
+| POST   | `/listings/:id/verify-request` | Verified | Request ownership/legal verification.                                                    |
+| POST   | `/listings/search-requests`    | Bearer   | Request a GELIS/lawyer search.                                                           |
 | GET    | `/community/listings`          | Public   | Verified listings in the community surface (`type=RENT` for rent, `kind=LAND` for land). |
-| GET    | `/community/listings/:id`      | Public   | One verified listing with verification states.     |
+| GET    | `/community/listings/:id`      | Public   | One verified listing with verification states.                                           |
 
 `type` is the transaction (`SALE`, `RENT`, `LEASE`) and `kind` is the asset
 (`LAND`, `RESIDENTIAL`, `COMMERCIAL`, `INDUSTRIAL`, `MIXED_USE`, `OTHER`). The
@@ -1897,19 +1897,19 @@ Admin: `GET /admin/listings/queue` (`LISTINGS.VIEW`),
 
 ### Crowdfunding & payments
 
-| Method | Endpoint                         | Auth     | What it does                                             |
-| ------ | -------------------------------- | -------- | -------------------------------------------------------- |
-| GET    | `/campaigns`                     | Public   | List campaigns.                                          |
-| GET    | `/campaigns/:id`                 | Public   | Campaign detail.                                         |
-| POST   | `/campaigns`                     | Verified | Create a campaign.                                       |
-| POST   | `/campaigns/:id/publish`         | Verified | Publish a campaign.                                      |
-| PATCH  | `/campaigns/:id`                 | Verified | Update campaign details/collection settings (creator).   |
-| POST   | `/campaigns/:id/contribute`      | Bearer   | Start a contribution (Hubtel/Stripe/PayPal/manual).      |
-| POST   | `/campaigns/:id/contributions/:contributionId/confirm` | Bearer | Confirm a manual bank/cash contribution (creator/admin). |
-| GET    | `/campaigns/:id/contributions`   | Public   | Contribution feed.                                       |
-| POST   | `/payment/webhooks/crowdfunding` | Public   | Legacy provider webhook (idempotent; 404 if unknown).    |
-| POST   | `/payment/webhooks/stripe`       | Public   | Stripe webhook; signature checked against raw body.      |
-| POST   | `/payment/webhooks/paypal`       | Public   | PayPal webhook; verified via PayPal API when configured. |
+| Method | Endpoint                                               | Auth     | What it does                                             |
+| ------ | ------------------------------------------------------ | -------- | -------------------------------------------------------- |
+| GET    | `/campaigns`                                           | Public (optional auth) | List approved (`LIVE`) campaigns. Signed-in callers receive collection account details; public callers do not. |
+| GET    | `/campaigns/:id`                                       | Public (optional auth) | Campaign detail (non-owner sees only available campaigns). Includes `collection` + `raisedAmount`. |
+| POST   | `/campaigns`                                           | Verified | Create a campaign. Accepts `collection` (`MOBILE_MONEY`/`BANK_TRANSFER`/`ONLINE`) and validates required fields. |
+| POST   | `/campaigns/:id/publish`                               | Verified | Publish a campaign.                                      |
+| PATCH  | `/campaigns/:id`                                       | Verified | Update campaign details (creator). Payment/collection details cannot change after approval. |
+| POST   | `/campaigns/:id/contribute`                            | Bearer   | Start a contribution (Hubtel/Stripe/PayPal/manual).      |
+| POST   | `/campaigns/:id/contributions/:contributionId/confirm` | Bearer   | Confirm a manual bank/cash contribution (creator/admin). |
+| GET    | `/campaigns/:id/contributions`                         | Public   | Contribution feed.                                       |
+| POST   | `/payment/webhooks/crowdfunding`                       | Public   | Legacy provider webhook (idempotent; 404 if unknown).    |
+| POST   | `/payment/webhooks/stripe`                             | Public   | Stripe webhook; signature checked against raw body.      |
+| POST   | `/payment/webhooks/paypal`                             | Public   | PayPal webhook; verified via PayPal API when configured. |
 
 Admin: `GET /admin/crowdfunding/campaigns`, `GET /admin/crowdfunding/campaigns/:id`,
 `GET /admin/crowdfunding/contributions` (`FUNDRAISING.VIEW`), `PATCH /admin/crowdfunding/campaigns/:id/status`,
@@ -1918,6 +1918,30 @@ Collection modes: `HUBTEL_MOMO`, `STRIPE`, `PAYPAL`, `BANK_TRANSFER`, `CASH` (al
 Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 `Account_DAGh_Revenue`) and create/update the `Payment` row. Fraud signals create
 `PaymentRisk` and `TransactionFlag` rows.
+
+### SDR Global service intake (Community)
+
+| Method | Endpoint | Auth | What it does |
+| ------ | -------- | ---- | ------------ |
+| POST | `/intake/requests` (alias: `/intakes`) | Bearer | Create an SDR service request (`RENTAL`, `LAND_PURCHASE`, `EVISA`, `LAND_TITLE_VERIFICATION`/`TITLE_VERIFICATION`). Accepts handoff shape (`clientRequestId`, `source`, `contact`, `details`); idempotent by `clientRequestId` per user. |
+| GET | `/intake/requests` (alias: `/intakes/mine`) | Bearer | List the caller's own intake requests. |
+| POST | `/intake/requests/:id/documents` | Bearer | Upload a supporting document (PDF/image, 10MB, max 5 per request, owner only). |
+| GET | `/admin/intakes` | Admin/SDR staff | List intake requests. |
+| GET | `/admin/intakes/:id` | Admin/SDR staff | Intake detail (includes staff fields). |
+| GET | `/admin/intakes/:id/documents/:index` | Admin/SDR staff | Short-lived signed access URL for an uploaded document. |
+| PATCH | `/admin/intakes/:id/status` | Admin/SDR staff | Update intake status/workflow fields. |
+
+Notes: staff intake email includes `https://diasporaaffairsgh.org/land-search/` for land title verification. Set `INTAKE_DOC_RETENTION_DAYS` to enable attachment cleanup job (disabled by default).
+
+### Member Diary
+
+| Method | Endpoint | Auth | What it does |
+| ------ | -------- | ---- | ------------ |
+| GET | `/diary/entries` | Bearer | List the caller's own diary entries (private/shared). |
+| GET | `/diary/references` | Bearer | List member-shared reference diary entries (`visibility=REFERENCE`). |
+| POST | `/diary/entries` | Bearer | Create diary entry (`topic`, `visibility` incl. `REFERENCE`, title/body limits enforced). |
+| PATCH | `/diary/entries/:id` | Bearer | Update own entry (full-note edit clears missing title). |
+| DELETE | `/diary/entries/:id` | Bearer | Delete own entry. |
 
 ### Webinars
 
@@ -1934,16 +1958,16 @@ Successful contributions record a ledger entry (`PLATFORM_COMMISSION_RATE`,
 
 ### Daily brief
 
-| Method | Endpoint                    | Auth               | What it does                                                            |
-| ------ | --------------------------- | ------------------ | ----------------------------------------------------------------------- |
+| Method | Endpoint                    | Auth                     | What it does                                                               |
+| ------ | --------------------------- | ------------------------ | -------------------------------------------------------------------------- |
 | GET    | `/briefs`                   | Public (optional bearer) | Published briefs (`?limit=&offset=`), re-ranked per member when signed in. |
-| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, personal snapshot when signed in.          |
-| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, personal snapshot when signed in.   |
-| GET    | `/briefs/pending`           | Bearer             | All published briefs the member has not marked seen yet (newest first).   |
-| POST   | `/briefs/:id/seen`          | Bearer             | Mark one brief snapshot seen (idempotent).                               |
-| POST   | `/briefs/:id/interactions`  | Bearer             | Record `{ itemId, action }` engagement (VIEW/OPEN/SAVE/DISMISS).          |
-| POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE` | Generate from approved posts, threads, comments, and verified listings. |
-| PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE` | Publish and fan out to active users.                                    |
+| GET    | `/briefs/latest`            | Public (optional bearer) | Latest published brief, personal snapshot when signed in.                  |
+| GET    | `/briefs/:date`             | Public (optional bearer) | Brief for a `YYYY-MM-DD` date, personal snapshot when signed in.           |
+| GET    | `/briefs/pending`           | Bearer                   | All published briefs the member has not marked seen yet (newest first).    |
+| POST   | `/briefs/:id/seen`          | Bearer                   | Mark one brief snapshot seen (idempotent).                                 |
+| POST   | `/briefs/:id/interactions`  | Bearer                   | Record `{ itemId, action }` engagement (VIEW/OPEN/SAVE/DISMISS).           |
+| POST   | `/admin/briefs/generate`    | `CONTENT.MODERATE`       | Generate from approved posts, threads, comments, and verified listings.    |
+| PATCH  | `/admin/briefs/:id/publish` | `CONTENT.MODERATE`       | Publish and fan out to active users.                                       |
 
 `src/jobs/daily-brief.ts` runs at 06:00 Africa/Accra. `runDailyBrief()` collects
 approved posts/threads/comments, verified listings, and published community
@@ -2038,33 +2062,33 @@ Facebook, SMS, etc. Each page carries Open Graph / Twitter metadata for rich
 previews and attempts to open the app via the configured deep-link scheme,
 falling back to the Play Store / App Store URLs configured in the environment.
 
-| Method   | Endpoint                    | Auth   | What it does                                                                                                                                                                                                                                                                                                                                 |
-| -------- | --------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET      | `/share/profile/:id`        | Public | Preview page for a user profile.                                                                                                                                                                                                                                                                                                             |
-| GET      | `/share/event/:id`          | Public | Preview page for a group event (tour package).                                                                                                                                                                                                                                                                                               |
-| GET      | `/share/community-event/:id`| Public | Preview page for a community event (published `Event`, by id or slug). Redirects into the app (Events tab landing; no single-event screen yet).                                                                                                                                                                                                |
-| GET      | `/share/webinar/:id`        | Public | Preview page for a webinar. Redirects into the app (Events tab landing; no single-webinar screen yet).                                                                                                                                                                                                                                       |
-| GET      | `/share/post/:id`           | Public | Preview page for a post (`ContentPost` with preview metadata) or legacy community video card.                                                                                                                                                                                                                                                  |
-| GET      | `/share/campaign/:id`       | Public | Preview page for a crowdfunding campaign.                                                                                                                                                                                                                                                                                                      |
-| GET      | `/share/brief/:id`          | Public | Public readable page for a published daily brief (by date `YYYY-MM-DD` or id).                                                                                                                                                                                                                                                               |
-| GET      | `/share/app`                | Public | Legacy preview page for an app invite; `?inviter=Name` sets the inviter. New invites use direct Play Store / App Store links.                                                                                                                                                                                                                |
-| GET      | `/download`                 | Public | Legacy device-aware app download redirect (Android → Play Store, iOS → App Store). Preserves an invite `?token=` for attribution. Also available at `/share/download`.                                                                                                                                                                       |
-| POST     | `/share/links`              | Bearer | Generate a share URL + title + image for a given `{ type, id }` (`type`: `profile`, `event`, `post`, `community-event`, `webinar`, `campaign`, `brief`, or `app`). For `type: "app"` `shareUrl` is the direct store listing for the caller's platform. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `playStoreUrl`, and `appStoreUrl`. |
-| POST     | `/share/smart-links`        | Bearer | Alias of `/share/links`.                                                                                                                                                                                                                                                                                                                     |
-| GET/POST | `/share/resolve`            | Public | Resolve a deferred deep-link token (`?token=` or `{ token }`) to its `{ type, id }` target.                                                                                                                                                                                                                                                  |
-| GET      | `/share/resolve/:token`     | Public | Resolve a deferred deep-link token to its target.                                                                                                                                                                                                                                                                                            |
+| Method   | Endpoint                     | Auth   | What it does                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ---------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET      | `/share/profile/:id`         | Public | Preview page for a user profile.                                                                                                                                                                                                                                                                                                                            |
+| GET      | `/share/event/:id`           | Public | Preview page for a group event (tour package).                                                                                                                                                                                                                                                                                                              |
+| GET      | `/share/community-event/:id` | Public | Preview page for a community event (published `Event`, by id or slug). Redirects into the app (Events tab landing; no single-event screen yet).                                                                                                                                                                                                             |
+| GET      | `/share/webinar/:id`         | Public | Preview page for a webinar. Redirects into the app (Events tab landing; no single-webinar screen yet).                                                                                                                                                                                                                                                      |
+| GET      | `/share/post/:id`            | Public | Preview page for a post (`ContentPost` with preview metadata) or legacy community video card.                                                                                                                                                                                                                                                               |
+| GET      | `/share/campaign/:id`        | Public | Preview page for a crowdfunding campaign.                                                                                                                                                                                                                                                                                                                   |
+| GET      | `/share/brief/:id`           | Public | Public readable page for a published daily brief (by date `YYYY-MM-DD` or id).                                                                                                                                                                                                                                                                              |
+| GET      | `/share/app`                 | Public | Legacy preview page for an app invite; `?inviter=Name` sets the inviter. New invites use direct Play Store / App Store links.                                                                                                                                                                                                                               |
+| GET      | `/download`                  | Public | Legacy device-aware app download redirect (Android → Play Store, iOS → App Store). Preserves an invite `?token=` for attribution. Also available at `/share/download`.                                                                                                                                                                                      |
+| POST     | `/share/links`               | Bearer | Generate a share URL + title + image for a given `{ type, id }` (`type`: `profile`, `event`, `post`, `community-event`, `webinar`, `campaign`, `brief`, or `app`). For `type: "app"` `shareUrl` is the direct store listing for the caller's platform. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `playStoreUrl`, and `appStoreUrl`. |
+| POST     | `/share/smart-links`         | Bearer | Alias of `/share/links`.                                                                                                                                                                                                                                                                                                                                    |
+| GET/POST | `/share/resolve`             | Public | Resolve a deferred deep-link token (`?token=` or `{ token }`) to its `{ type, id }` target.                                                                                                                                                                                                                                                                 |
+| GET      | `/share/resolve/:token`      | Public | Resolve a deferred deep-link token to its target.                                                                                                                                                                                                                                                                                                           |
 
 ### Smart Deep Links
 
 Device-aware smart link creation and resolution for contextual onboarding.
 
-| Method   | Endpoint                     | Auth   | What it does                                                                                                                                                                                                                                                                                         |
-| -------- | ---------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Method   | Endpoint                     | Auth   | What it does                                                                                                                                                                                                                                                                                                                      |
+| -------- | ---------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POST     | `/deep-links/links`          | Bearer | Create a smart link (`{ type, id }`; type: `profile`, `event`, `post`, `app`, `community-event`, `webinar`). For `type: "app"` `shareUrl` is the direct Play Store / App Store link for the caller's platform; other types return their preview page. Also returns `token`, `deepLink`, `deferredDeepLink`, `storeUrl`, `target`. |
-| GET/POST | `/deep-links/resolve`        | Public | Resolve a token (`?token=` or `{ token }`) to its target.                                                                                                                                                                                                                                            |
-| GET      | `/deep-links/resolve/:token` | Public | Resolve a token to its target.                                                                                                                                                                                                                                                                       |
-| POST     | `/deep-links/claim`          | Public | Alias of resolve (install-lifecycle claim).                                                                                                                                                                                                                                                          |
-| GET      | `/deep-links/go/:type/:id`   | Public | Device-aware redirect page that tries the deep link then falls back to the store.                                                                                                                                                                          |
+| GET/POST | `/deep-links/resolve`        | Public | Resolve a token (`?token=` or `{ token }`) to its target.                                                                                                                                                                                                                                                                         |
+| GET      | `/deep-links/resolve/:token` | Public | Resolve a token to its target.                                                                                                                                                                                                                                                                                                    |
+| POST     | `/deep-links/claim`          | Public | Alias of resolve (install-lifecycle claim).                                                                                                                                                                                                                                                                                       |
+| GET      | `/deep-links/go/:type/:id`   | Public | Device-aware redirect page that tries the deep link then falls back to the store.                                                                                                                                                                                                                                                 |
 
 ### Contact Book & Social Graph Matching
 

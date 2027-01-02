@@ -8,12 +8,14 @@ export type AuthorConnection = {
   status: ConnectionStatus;
   requestId: string | null;
   canConnect: boolean;
+  reason: string | null;
 };
 
 export type AuthorSummary = {
   id: string;
   displayName: string;
   avatarUrl: string | null;
+  avatarSource: "UPLOAD" | null;
   avatarVersion: string | null;
   avatarFallbackInitials: string;
   isVerified: boolean;
@@ -124,8 +126,31 @@ function canConnectWithRow(viewerId: string | undefined, row: AuthorRow): boolea
   return true;
 }
 
+function connectionReason(
+  status: ConnectionStatus,
+  canConnect: boolean,
+  viewerId: string | undefined,
+  row: AuthorRow,
+): string | null {
+  if (canConnect) return null;
+  if (!viewerId) return "Sign in to connect";
+  if (viewerId === row.id) return "You can't connect with yourself";
+  if (row.isDeleted || row.accountStatus !== "ACTIVE") return "This member is unavailable";
+  if (status === "PENDING_SENT") return "Connection request already sent";
+  if (status === "PENDING_RECEIVED") return "This member already sent you a request";
+  if (status === "CONNECTED") return "You're already connected";
+  if (status === "BLOCKED") return "Unavailable";
+  return null;
+}
+
 function noConnection(viewerId: string | undefined, row: AuthorRow): AuthorConnection {
-  return { status: "NONE", requestId: null, canConnect: canConnectWithRow(viewerId, row) };
+  const canConnect = canConnectWithRow(viewerId, row);
+  return {
+    status: "NONE",
+    requestId: null,
+    canConnect,
+    reason: connectionReason("NONE", canConnect, viewerId, row),
+  };
 }
 
 export async function batchConnectionStates(
@@ -173,7 +198,7 @@ export async function batchConnectionStates(
     };
     if (!prev || rank[status] >= rank[prev.status]) {
       const canConnect = status === "NONE";
-      map.set(otherId, { status, requestId: row.id, canConnect });
+      map.set(otherId, { status, requestId: row.id, canConnect, reason: null });
     }
   }
 
@@ -190,13 +215,33 @@ export async function getAuthorRows(authorIds: string[]): Promise<Map<string, Au
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+function resolveAvatar(row: AuthorRow): { url: string | null; source: "UPLOAD" | null } {
+  // Handoff: never expose verification selfie as avatarUrl. Only explicit
+  // user-chosen photos (avatarKey / profileImageUrl) are marked UPLOAD.
+  const key = row.avatarKey?.trim();
+  if (key) {
+    const resolved = resolveAvatarUrl({ avatarKey: key, avatarUpdatedAt: row.avatarUpdatedAt });
+    if (resolved) return { url: resolved, source: "UPLOAD" };
+  }
+  const explicit = row.profileImageUrl?.trim();
+  if (explicit) {
+    const resolved = resolveAvatarUrl({
+      profileImageUrl: explicit,
+      avatarUpdatedAt: row.avatarUpdatedAt,
+    });
+    if (resolved) return { url: resolved, source: "UPLOAD" };
+  }
+  // Legacy profile bio/profileUrl may contain verification selfies; do not expose.
+  return { url: null, source: null };
+}
+
 export function buildAuthorSummary(
   row: AuthorRow,
   viewerId: string | undefined,
   connection?: AuthorConnection,
 ): AuthorSummary {
-  const avatarUrl = resolveAvatarUrl(row);
-  if (!avatarUrl) {
+  const avatar = resolveAvatar(row);
+  if (!avatar.url) {
     metrics.avatarMissingCount += 1;
   } else {
     metrics.avatarRenderCount += 1;
@@ -208,6 +253,7 @@ export function buildAuthorSummary(
   const safeConn: AuthorConnection = {
     ...conn,
     canConnect: conn.status === "NONE" ? canConnectWithRow(viewerId, row) : conn.canConnect,
+    reason: conn.reason ?? null,
   };
   if (viewerId && viewerId === row.id) {
     safeConn.status = "NONE";
@@ -217,11 +263,13 @@ export function buildAuthorSummary(
   if (conn.status === "BLOCKED") {
     safeConn.canConnect = false;
   }
+  safeConn.reason = connectionReason(safeConn.status, safeConn.canConnect, viewerId, row);
 
   return {
     id: row.id,
     displayName: name,
-    avatarUrl,
+    avatarUrl: avatar.url,
+    avatarSource: avatar.source,
     avatarVersion: row.avatarUpdatedAt ? row.avatarUpdatedAt.toISOString() : null,
     avatarFallbackInitials: avatarInitials(name),
     isVerified: row.verification?.isVerified === true,

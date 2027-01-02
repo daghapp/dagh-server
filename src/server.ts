@@ -112,6 +112,7 @@ import { dailyBriefJob } from "./jobs/daily-brief.js";
 import { dataRetentionJob } from "./jobs/data-retention.js";
 import { verificationProcessingJob } from "./jobs/verification-processing.js";
 import { contentModerationJob } from "./jobs/content-moderation.js";
+import { intakeRetentionJob } from "./jobs/intake-retention.js";
 import { logYouTubeGateStatus } from "./services/youtube-oauth.service.js";
 import { setIoInstance } from "./modules/messages/messages.controller.js";
 import { setIoInstance as setCallIoInstance } from "./modules/messages/calls.controller.js";
@@ -259,6 +260,7 @@ dailyBriefJob();
 dataRetentionJob();
 verificationProcessingJob();
 contentModerationJob();
+intakeRetentionJob();
 logYouTubeGateStatus();
 setupSwagger(app);
 
@@ -359,7 +361,15 @@ app.use(WebinarsRoutes);
 app.use(DailyBriefRoutes);
 app.use(EventsRoutes);
 app.use(GuidesRoutes);
-app.use("/intakes", ServiceIntakeRoutes);
+const intakeLimiter = createRateLimiter("intake", 15 * 60 * 1000, {
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { success: false, error: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use("/intakes", intakeLimiter, ServiceIntakeRoutes);
+app.use("/intake", intakeLimiter, ServiceIntakeRoutes); // handoff alias (app calls /intake/requests)
 app.use("/profile", ProfileEthnicityRoutes);
 
 app.use("/admin", AdminRoutes);

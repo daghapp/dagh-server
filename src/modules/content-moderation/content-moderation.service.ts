@@ -237,12 +237,47 @@ async function notifyContentStatus(post: {
   }
 }
 
+export type ModerationBlock = {
+  code: "POST_BLOCKED" | "CONTENT_BLOCKED" | "CONTENT_REJECTED" | "MODERATION_REJECTED";
+  message: string;
+  moderation: { reason: "SPAM" | "MISINFORMATION" | "OTHER"; message?: string };
+};
+
+export function toModerationBlock(result: { labels: string[] }): ModerationBlock {
+  const reason = result.labels.includes("spam")
+    ? "SPAM"
+    : result.labels.some((l) => /misinfo|inaccurate/i.test(l))
+      ? "MISINFORMATION"
+      : "OTHER";
+  const message = moderationFeedback(result.labels) || "This post wasn't published.";
+  return {
+    code: "POST_BLOCKED",
+    message: "This post wasn't published.",
+    moderation: { reason, message },
+  };
+}
+
 export async function createPost(
   authorId: string,
   data: { kind?: string; title?: string; body: string } & MediaFieldsInput,
 ) {
   const media = resolveMediaForCreate(data);
   const links = extractLinks(`${data.title ?? ""}\n${data.body}`);
+  // Screen first (handoff: blocked + not saved => 422). Preview is best-effort.
+  const [result, preview] = await Promise.all([
+    screenContent(`${data.title ?? ""}\n${data.body}`).then((raw) =>
+      mergeScreening(`${data.title ?? ""}\n${data.body}`, raw),
+    ),
+    links.length > 0 ? fetchLinkPreview(links[0]).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  if (result.status === MS.REJECTED) {
+    const err: any = new Error("POST_BLOCKED");
+    err.moderationBlock = toModerationBlock(result);
+    err.statusCode = 422;
+    throw err;
+  }
+
   const post = await prisma.contentPost.create({
     data: {
       authorId,
@@ -251,25 +286,11 @@ export async function createPost(
       body: data.body,
       ...media,
       linkUrls: links,
-      status: "PENDING",
-    },
-  });
-  // Screen and metadata-preview synchronously for v1; both are best-effort
-  // except moderation, which always falls back to the local heuristic.
-  const [result, preview] = await Promise.all([
-    screenContent(`${data.title ?? ""}\n${data.body}`).then((raw) =>
-      mergeScreening(`${data.title ?? ""}\n${data.body}`, raw),
-    ),
-    links.length > 0 ? fetchLinkPreview(links[0]) : Promise.resolve(null),
-  ]);
-  const updated = await prisma.contentPost.update({
-    where: { id: post.id },
-    data: {
+      status: result.status,
       aiScore: result.score,
       aiLabels: result.labels,
       aiProvider: result.provider,
       screenedAt: new Date(),
-      status: result.status,
       publishedAt: result.status === MS.APPROVED ? new Date() : null,
       rejectionReason: rejectionReasonFor(result.status, result.labels),
       ...(preview
@@ -284,8 +305,8 @@ export async function createPost(
         : {}),
     },
   });
-  await notifyContentStatus(updated);
-  return updated;
+  await notifyContentStatus(post);
+  return post;
 }
 
 function statusForScore(score: number): MS {
@@ -474,7 +495,7 @@ async function requirePublishedPost(postId: string) {
   return post;
 }
 
-export async function listPostComments(postId: string, limit = 50, offset = 0) {
+export async function listPostComments(postId: string, limit = 50, offset = 0, viewerId?: string) {
   await requirePublishedPost(postId);
   const where = { postId, status: MS.APPROVED };
   const [rows, total] = await Promise.all([
@@ -483,11 +504,14 @@ export async function listPostComments(postId: string, limit = 50, offset = 0) {
       orderBy: { createdAt: "asc" },
       take: limit,
       skip: offset,
-      include: { author: { select: { id: true, fullName: true, username: true } } },
     }),
     prisma.comment.count({ where }),
   ]);
-  return { rows, total };
+  const authors = await getAuthorSummaries(
+    viewerId,
+    rows.map((r: any) => r.authorId),
+  ).catch(() => new Map());
+  return { rows: rows.map((r: any) => ({ ...r, author: authors.get(r.authorId) ?? null })), total };
 }
 
 export async function createPostComment(
@@ -506,7 +530,13 @@ export async function createPostComment(
   }
 
   const result = mergeScreening(body, await screenContent(body));
-  return prisma.comment.create({
+  if (result.status === MS.REJECTED) {
+    const err: any = new Error("CONTENT_BLOCKED");
+    err.moderationBlock = { ...toModerationBlock(result), code: "CONTENT_BLOCKED" };
+    err.statusCode = 422;
+    throw err;
+  }
+  const row = await prisma.comment.create({
     data: {
       postId,
       authorId,
@@ -514,8 +544,9 @@ export async function createPostComment(
       parentId: parentId ?? null,
       status: result.status,
     },
-    include: { author: { select: { id: true, fullName: true, username: true } } },
   });
+  const author = await getAuthorSummary(authorId, authorId).catch(() => null);
+  return { ...row, author };
 }
 
 export async function updatePostComment(

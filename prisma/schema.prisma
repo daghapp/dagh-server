@@ -2193,6 +2193,7 @@ model MediaAsset {
 model ContentPost {
   id                 String           @id @default(uuid())
   kind               ContentKind      @default(POST)
+  intakeProduct      String?          @map("intake_product")
   authorId           String
   title              String?
   body               String           @db.Text
@@ -2250,6 +2251,7 @@ enum DiaryVisibility {
   PRIVATE
   CONNECTIONS
   PUBLIC
+  REFERENCE
 }
 
 /// A member's personal diary entry. Private by default; entries can be shared
@@ -2260,6 +2262,7 @@ model MemberDiaryEntry {
   userId     String
   title      String?
   body       String          @db.Text
+  topic      String?
   mood       String?
   entryDate  DateTime        @default(now())
   location   String?
@@ -3768,6 +3771,7 @@ model ContentGuide {
   category    String
   summary     String   @db.Text
   body        String   @db.Text
+  intakeProduct String? @map("intake_product")
   isPublished Boolean  @default(false)
   createdById String?
   createdAt   DateTime @default(now())
@@ -3787,9 +3791,13 @@ enum ServiceIntakeProduct {
 enum ServiceIntakeStatus {
   NEW
   TRIAGED
+  DOCS_VERIFIED
   FEE_SENT
   ACTIVE
+  SUBMITTED
   HANDED_OFF
+  APPROVED
+  ISSUED
   COMPLETED
   CLOSED
 }
@@ -3797,10 +3805,14 @@ enum ServiceIntakeStatus {
 model ServiceIntake {
   id                String               @id @default(uuid())
   ticketId          String               @unique @map("ticket_id")
+  clientRequestId   String?              @map("client_request_id")
   product           ServiceIntakeProduct
   status            ServiceIntakeStatus  @default(NEW)
   sourceType        String?              @map("source_type")
   sourceRefId       String?              @map("source_ref_id")
+  sourceModule      String?              @map("source_module")
+  sourceReference   String?              @map("source_reference")
+  sourceTitle       String?              @map("source_title")
   clientUserId      String?              @map("client_user_id")
   clientName        String               @map("client_name")
   clientEmail       String               @map("client_email")
@@ -3822,6 +3834,7 @@ model ServiceIntake {
 
   audits ServiceIntakeAudit[]
 
+  @@unique([clientUserId, clientRequestId])
   @@index([product, status, createdAt])
   @@index([clientUserId, createdAt])
   @@index([sourceRefId])

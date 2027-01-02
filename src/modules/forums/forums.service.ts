@@ -1,7 +1,12 @@
 import { prisma } from "../../config/index.js";
+import { getAuthorSummaries } from "../../services/author-summary.service.js";
 import { ModerationStatus as MS } from "../../../generated/prisma/client.js";
 import { getRedisClient } from "../../config/redis.js";
-import { screenContent } from "../content-moderation/content-moderation.service.js";
+import {
+  screenContent,
+  mergeScreening,
+  toModerationBlock,
+} from "../content-moderation/content-moderation.service.js";
 import {
   resolveMediaForCreate,
   resolveMediaForUpdate,
@@ -53,26 +58,45 @@ export async function createForum(data: { slug: string; name: string; descriptio
   return prisma.forum.create({ data });
 }
 
-export async function listThreads(forumSlug: string, limit = 20, offset = 0) {
+export async function listThreads(forumSlug: string, limit = 20, offset = 0, viewerId?: string) {
   const key = `forum:threads:${forumSlug}:${limit}:${offset}`;
   const cached = await cacheGet(key);
-  if (cached) return cached;
-  const forum = await prisma.forum.findUnique({ where: { slug: forumSlug } });
+  const forum = cached?.forum ?? (await prisma.forum.findUnique({ where: { slug: forumSlug } }));
   if (!forum) throw new Error("Forum not found");
-  const where = { forumId: forum.id, status: MS.APPROVED };
-  const [rows, total] = await Promise.all([
-    prisma.forumThread.findMany({
-      where,
-      orderBy: [{ pinned: "desc" }, { lastActivityAt: "desc" }],
-      take: limit,
-      skip: offset,
-      include: { author: { select: { id: true, fullName: true } } },
-    }),
-    prisma.forumThread.count({ where }),
-  ]);
-  const res = { forum, rows, total };
-  await cacheSet(key, res, 60);
-  return res;
+  const rowsRaw = cached?.rows;
+  const totalRaw = cached?.total;
+  let rows: any[];
+  let total: number;
+  if (cached && Array.isArray(rowsRaw)) {
+    rows = rowsRaw;
+    total = Number(totalRaw ?? rowsRaw.length);
+  } else {
+    const where = { forumId: forum.id, status: MS.APPROVED };
+    const [r, t] = await Promise.all([
+      prisma.forumThread.findMany({
+        where,
+        orderBy: [{ pinned: "desc" }, { lastActivityAt: "desc" }],
+        take: limit,
+        skip: offset,
+      }),
+      prisma.forumThread.count({ where }),
+    ]);
+    rows = r as any[];
+    total = t;
+    await cacheSet(key, { forum, rows, total }, 60);
+  }
+  const authors = await getAuthorSummaries(
+    viewerId,
+    rows.map((r: any) => r.authorId),
+  ).catch(() => new Map());
+  return {
+    forum,
+    rows: rows.map((r: any) => ({
+      ...r,
+      author: authors.get(r.authorId) ?? { id: r.authorId, fullName: null },
+    })),
+    total,
+  };
 }
 
 export async function createThread(
@@ -87,6 +111,12 @@ export async function createThread(
   const status = (
     res.score < AUTO_APPROVE ? MS.APPROVED : res.score < FLAG ? MS.FLAGGED : MS.REJECTED
   ) as MS;
+  if (status === MS.REJECTED) {
+    const err: any = new Error("CONTENT_BLOCKED");
+    err.moderationBlock = { ...toModerationBlock(res), code: "CONTENT_BLOCKED" };
+    err.statusCode = 422;
+    throw err;
+  }
   const thread = await prisma.forumThread.create({
     data: {
       forumId: forum.id,
@@ -101,18 +131,27 @@ export async function createThread(
   return thread;
 }
 
-export async function getThread(id: string) {
-  return prisma.forumThread.findUnique({
+export async function getThread(id: string, viewerId?: string) {
+  const row = await prisma.forumThread.findUnique({
     where: { id },
     include: {
-      author: { select: { id: true, fullName: true } },
       comments: {
         where: { status: MS.APPROVED },
         orderBy: { createdAt: "asc" },
-        include: { author: { select: { id: true, fullName: true } } },
       },
     },
   });
+  if (!row) return null;
+  const authorIds = [row.authorId, ...((row as any).comments ?? []).map((c: any) => c.authorId)];
+  const authors = await getAuthorSummaries(viewerId, authorIds).catch(() => new Map());
+  return {
+    ...row,
+    author: authors.get(row.authorId) ?? { id: row.authorId },
+    comments: ((row as any).comments ?? []).map((c: any) => ({
+      ...c,
+      author: authors.get(c.authorId) ?? { id: c.authorId },
+    })),
+  };
 }
 
 export async function createComment(
@@ -131,6 +170,12 @@ export async function createComment(
   const status = (
     res.score < AUTO_APPROVE ? MS.APPROVED : res.score < FLAG ? MS.FLAGGED : MS.REJECTED
   ) as MS;
+  if (status === MS.REJECTED) {
+    const err: any = new Error("CONTENT_BLOCKED");
+    err.moderationBlock = { ...toModerationBlock(res), code: "CONTENT_BLOCKED" };
+    err.statusCode = 422;
+    throw err;
+  }
   const comment = await prisma.comment.create({
     data: { threadId, authorId, body, parentId: parentId ?? null, status },
   });

@@ -1,13 +1,14 @@
 import express from "express";
 import protectedRoute from "../../middleware/protected.js";
+import optionalAuth from "../../middleware/optionalAuth.js";
 import { CrowdfundingController } from "./crowdfunding.controller.js";
 import { requireVerified } from "../../middleware/require-verified.js";
 
 const router = express.Router();
 const c = new CrowdfundingController();
 
-router.get("/campaigns", c.list.bind(c));
-router.get("/campaigns/:id", c.get.bind(c));
+router.get("/campaigns", optionalAuth, c.list.bind(c));
+router.get("/campaigns/:id", optionalAuth, c.get.bind(c));
 router.post("/campaigns", protectedRoute, requireVerified("fundraise"), c.createCampaign.bind(c));
 router.post(
   "/campaigns/:id/publish",

@@ -15,6 +15,10 @@ router.get("/posts/:id/reactions", protectedRoute, c.listReactions.bind(c));
 router.post("/posts/:id/reactions", protectedRoute, c.react.bind(c));
 router.put("/posts/:id/reactions", protectedRoute, c.react.bind(c));
 router.delete("/posts/:id/reactions", protectedRoute, c.unreact.bind(c));
+// App contract (handoff): singular /reaction
+router.put("/posts/:id/reaction", protectedRoute, c.react.bind(c));
+router.post("/posts/:id/reaction", protectedRoute, c.react.bind(c));
+router.delete("/posts/:id/reaction", protectedRoute, c.unreact.bind(c));
 router.post("/posts/:id/like", protectedRoute, c.like.bind(c));
 router.delete("/posts/:id/like", protectedRoute, c.unreact.bind(c));
 router.post("/posts/:id/unlike", protectedRoute, c.unreact.bind(c));

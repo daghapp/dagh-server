@@ -6,21 +6,55 @@ function isStaff(user: any): boolean {
   return user?.accountType === "ADMIN" || user?.accountRole === "SDR_STAFF";
 }
 
+function handoffPayload(body: any): Record<string, unknown> {
+  // Handoff shape: { product, clientRequestId, source:{...}, contact:{name,email,phone}, details:{...} }
+  // Legacy shape: flat payload / payload object.
+  if (body?.details && typeof body.details === "object") {
+    const contact = body.contact && typeof body.contact === "object" ? body.contact : {};
+    return {
+      ...body.details,
+      clientRequestId: body.clientRequestId ?? body.details.clientRequestId,
+      clientName: contact.name ?? body.details.clientName,
+      clientEmail: contact.email ?? body.details.clientEmail,
+      clientPhone: contact.phone ?? body.details.clientPhone,
+      source: body.source,
+    };
+  }
+  return (body?.payload && typeof body.payload === "object" ? body.payload : body) as Record<
+    string,
+    unknown
+  >;
+}
+
 export class ServiceIntakeController {
   async create(req: Request, res: Response) {
     try {
       const body = req.body ?? {};
-      const intake = await svc.createServiceIntake({
+      const source = body.source && typeof body.source === "object" ? body.source : null;
+      const payload = handoffPayload(body);
+      const result = await svc.createServiceIntake({
         product: body.product,
-        sourceType: body.sourceType ?? body.source?.type ?? "COMMUNITY_MODULE",
-        sourceRefId: body.sourceRefId ?? body.source?.id ?? body.listingId ?? body.postId ?? null,
+        clientRequestId: body.clientRequestId ?? payload.clientRequestId ?? null,
+        sourceType: body.sourceType ?? source?.type ?? "COMMUNITY_MODULE",
+        sourceRefId: body.sourceRefId ?? source?.id ?? body.listingId ?? body.postId ?? null,
+        sourceModule: source?.module ?? null,
+        sourceReference: source?.reference ?? null,
+        sourceTitle: source?.title ?? null,
         clientUserId: req.user?.id ?? null,
-        payload: (body.payload && typeof body.payload === "object" ? body.payload : body) as Record<
-          string,
-          unknown
-        >,
+        payload,
       });
-      return created(res, intake, "Intake submitted");
+      const statusCode = result.created ? 201 : 200;
+      const row = result.intake;
+      return res.status(statusCode).json({
+        success: true,
+        data: {
+          id: row.id,
+          ticketId: row.ticketId,
+          product: row.product,
+          status: row.status,
+          createdAt: row.createdAt,
+        },
+      });
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed to submit intake");
     }
@@ -38,8 +72,18 @@ export class ServiceIntakeController {
         offset: Number(req.query.offset ?? 0),
       });
       // Hide internal staff notes from client.
-      data.rows = data.rows.map((r: any) => ({ ...r, staffNotes: undefined, audits: undefined }));
-      return ok(res, data);
+      const rows = data.rows.map((r: any) => ({
+        id: r.id,
+        ticketId: r.ticketId,
+        product: r.product,
+        status: r.status,
+        stage: r.payload?.stage ?? undefined,
+        result: r.payload?.result ?? undefined,
+        createdAt: r.createdAt,
+      }));
+      // Handoff contract: /intake/requests returns array in data.
+      if (req.baseUrl?.endsWith("/intake") || req.path === "/requests") return ok(res, rows);
+      return ok(res, { ...data, rows });
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");
     }
@@ -61,6 +105,28 @@ export class ServiceIntakeController {
     }
   }
 
+  async uploadDocument(req: Request, res: Response) {
+    try {
+      const userId = req.user?.id;
+      if (!userId) return fail(res, 401, "Unauthorized");
+      const file = (req as any).file as
+        { buffer: Buffer; originalname: string; mimetype: string; size: number } | undefined;
+      if (!file) return fail(res, 400, "document file is required");
+      const data = await svc.addServiceIntakeDocument({
+        intakeId: req.params.id as string,
+        userId,
+        file,
+      });
+      return ok(res, data, "Document uploaded");
+    } catch (e: any) {
+      const msg = e?.message ?? "Failed";
+      if (msg === "Intake not found") return fail(res, 404, msg);
+      if (msg === "Forbidden") return fail(res, 403, msg);
+      if (msg === "File too large") return fail(res, 413, msg);
+      return fail(res, 400, msg);
+    }
+  }
+
   async adminList(req: Request, res: Response) {
     try {
       if (!isStaff(req.user)) return fail(res, 403, "Forbidden");
@@ -73,6 +139,23 @@ export class ServiceIntakeController {
       return ok(res, data);
     } catch (e: any) {
       return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
+  async adminGetDocument(req: Request, res: Response) {
+    try {
+      if (!isStaff(req.user)) return fail(res, 403, "Forbidden");
+      const index = Number(req.params.index);
+      if (!Number.isInteger(index) || index < 0) return fail(res, 400, "Invalid document index");
+      const data = await svc.getServiceIntakeDocumentAccess({
+        intakeId: req.params.id as string,
+        index,
+      });
+      return ok(res, data);
+    } catch (e: any) {
+      const msg = e?.message ?? "Failed";
+      if (msg === "Intake not found" || msg === "Document not found") return fail(res, 404, msg);
+      return fail(res, 400, msg);
     }
   }
 

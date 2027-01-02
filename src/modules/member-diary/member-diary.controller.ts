@@ -30,6 +30,20 @@ export class MemberDiaryController {
     }
   }
 
+  async references(req: Request, res: Response) {
+    try {
+      const data = await svc.listDiaryReferences({
+        limit: Number(req.query.limit ?? 20),
+        offset: Number(req.query.offset ?? 0),
+        topic: req.query.topic as string | undefined,
+        q: req.query.q as string | undefined,
+      });
+      return ok(res, data.rows);
+    } catch (e: any) {
+      return fail(res, 400, e?.message ?? "Failed");
+    }
+  }
+
   async get(req: Request, res: Response) {
     const userId = req.user?.id;
     if (!userId) return fail(res, 401, "Unauthorized");
@@ -51,6 +65,8 @@ export class MemberDiaryController {
       const row = await svc.createDiaryEntry(userId, { ...(req.body ?? {}), ...media });
       return created(res, row);
     } catch (e: any) {
+      if (e?.moderationBlock)
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
       return fail(res, 400, e?.message ?? "Failed");
     }
   }
@@ -66,6 +82,8 @@ export class MemberDiaryController {
       });
       return ok(res, row);
     } catch (e: any) {
+      if (e?.moderationBlock)
+        return res.status(e.statusCode ?? 422).json({ success: false, error: e.moderationBlock });
       return fail(res, errorStatus(e?.message ?? ""), e?.message ?? "Failed");
     }
   }

@@ -120,6 +120,32 @@ export function resolveCollectionModes(data: Record<string, unknown>): Collectio
 }
 
 function resolveCollectionDetails(data: Record<string, unknown>): unknown | undefined {
+  const handoff = data.collection;
+  if (handoff && typeof handoff === "object" && !Array.isArray(handoff)) {
+    const c = handoff as Record<string, unknown>;
+    const method = String(c.method ?? "").toUpperCase();
+    if (method === "MOBILE_MONEY") {
+      return {
+        method: "MOBILE_MONEY",
+        network: c.network ?? null,
+        accountName: c.accountName ?? null,
+        accountNumber: c.accountNumber ?? null,
+      };
+    }
+    if (method === "BANK_TRANSFER") {
+      return {
+        method: "BANK_TRANSFER",
+        bankName: c.bankName ?? null,
+        accountName: c.accountName ?? null,
+        accountNumber: c.accountNumber ?? null,
+        swiftCode: c.swiftCode ?? null,
+      };
+    }
+    if (method === "ONLINE") {
+      return { method: "ONLINE", link: c.link ?? null };
+    }
+    return c;
+  }
   const value =
     data.collectionDetails ??
     data.payoutDetails ??
@@ -130,19 +156,102 @@ function resolveCollectionDetails(data: Record<string, unknown>): unknown | unde
   return value;
 }
 
+function normalizeHandoffCollectionMode(data: Record<string, unknown>): CollectionMode[] | null {
+  const handoff = data.collection;
+  if (!handoff || typeof handoff !== "object" || Array.isArray(handoff)) return null;
+  const method = String((handoff as any).method ?? "").toUpperCase();
+  if (method === "MOBILE_MONEY") return ["HUBTEL_MOMO"];
+  if (method === "BANK_TRANSFER") return ["BANK_TRANSFER"];
+  if (method === "ONLINE") return ["STRIPE"]; // online link-based; keep compatible
+  return null;
+}
+
+export function collectionForResponse(row: any, opts?: { includeSensitive?: boolean }) {
+  const details =
+    row?.collectionDetails && typeof row.collectionDetails === "object"
+      ? row.collectionDetails
+      : null;
+  if (!details) return null;
+  const method = String((details as any).method ?? "").toUpperCase();
+  const includeSensitive = opts?.includeSensitive ?? false;
+  if (method === "MOBILE_MONEY") {
+    return {
+      method: "MOBILE_MONEY",
+      network: (details as any).network ?? null,
+      accountName: (details as any).accountName ?? null,
+      accountNumber: includeSensitive ? ((details as any).accountNumber ?? null) : null,
+    };
+  }
+  if (method === "BANK_TRANSFER") {
+    return {
+      method: "BANK_TRANSFER",
+      bankName: (details as any).bankName ?? null,
+      accountName: (details as any).accountName ?? null,
+      accountNumber: includeSensitive ? ((details as any).accountNumber ?? null) : null,
+      swiftCode: includeSensitive ? ((details as any).swiftCode ?? null) : null,
+    };
+  }
+  if (method === "ONLINE") {
+    return { method: "ONLINE", link: (details as any).link ?? null };
+  }
+  return includeSensitive ? details : { method: method || "UNKNOWN" };
+}
+
 export async function createCampaign(creatorId: string, data: any) {
+  const title = String(data.title ?? "").trim();
+  const description = String(data.description ?? "").trim();
+  if (title.length < 5 || title.length > 100) throw new Error("title must be 5 to 100 characters");
+  if (description.length < 30) throw new Error("description must be at least 30 characters");
+  const goalAmount = Number(data.goalAmount);
+  if (!Number.isFinite(goalAmount) || goalAmount <= 0)
+    throw new Error("goalAmount must be a positive number");
+  const currency = String(data.currency ?? "GHS").toUpperCase();
+  const allowedCurrencies = new Set(["GHS", "USD", "GBP", "EUR"]);
+  if (!allowedCurrencies.has(currency))
+    throw new Error("currency must be one of GHS, USD, GBP, EUR");
+
   const category = Object.values(CC).includes(data.category) ? (data.category as CC) : CC.GENERAL;
-  const collectionModes = resolveCollectionModes(data);
+  const handoffModes = normalizeHandoffCollectionMode(data);
+  const collectionModes = handoffModes ?? resolveCollectionModes(data);
   const collectionMode = collectionModes[0];
   const acceptedProviders = collectionModes as unknown as PPE[];
   const details = resolveCollectionDetails(data);
+  if (data.collection && !details) throw new Error("collection details are required");
+  // Basic validation for handoff collection
+  if (details && typeof details === "object" && (details as any).method) {
+    const m = String((details as any).method).toUpperCase();
+    if (m === "ONLINE") {
+      const link = String((details as any).link ?? "");
+      if (!/^https:\/\//i.test(link)) throw new Error("collection.link must be an https URL");
+    }
+    if (m === "MOBILE_MONEY") {
+      if (
+        !String((details as any).accountName ?? "").trim() ||
+        !String((details as any).accountNumber ?? "").trim() ||
+        !String((details as any).network ?? "").trim()
+      ) {
+        throw new Error("Mobile money collection requires network, accountName, and accountNumber");
+      }
+    }
+    if (m === "BANK_TRANSFER") {
+      if (
+        !String((details as any).bankName ?? "").trim() ||
+        !String((details as any).accountName ?? "").trim() ||
+        !String((details as any).accountNumber ?? "").trim()
+      ) {
+        throw new Error(
+          "Bank transfer collection requires bankName, accountName, and accountNumber",
+        );
+      }
+    }
+  }
   const row = await prisma.campaign.create({
     data: {
       creatorId,
-      title: data.title,
-      description: data.description,
-      goalAmount: data.goalAmount,
-      currency: data.currency ?? "GHS",
+      title,
+      description,
+      goalAmount,
+      currency,
       status: CS.DRAFT,
       category,
       startDate: data.startDate ? new Date(data.startDate) : null,
@@ -159,7 +268,11 @@ export async function createCampaign(creatorId: string, data: any) {
       ...(details !== undefined ? { collectionDetails: details as never } : {}),
     },
   });
-  return withShareUrl(row);
+  return {
+    ...withShareUrl(row),
+    collection: collectionForResponse(row, { includeSensitive: true }),
+    raisedAmount: row.raisedAmount,
+  };
 }
 
 /** Update campaign details or collection settings. Only the creator may edit. */
@@ -181,8 +294,15 @@ export async function updateCampaign(id: string, creatorId: string, data: any) {
   if (data.endDate !== undefined) {
     patch.endDate = data.endDate ? new Date(data.endDate) : null;
   }
-  if (collectModeInput(data).length > 0) {
-    const collectionModes = resolveCollectionModes(data);
+  const wantsCollectionChange =
+    collectModeInput(data).length > 0 || Object.prototype.hasOwnProperty.call(data, "collection");
+  if (wantsCollectionChange) {
+    // Handoff: don't let payment details change after approval without another review.
+    if (row.status !== CS.DRAFT) {
+      throw new Error("Payment details cannot be changed after approval");
+    }
+    const handoffModes = normalizeHandoffCollectionMode(data);
+    const collectionModes = handoffModes ?? resolveCollectionModes(data);
     patch.collectionMode = collectionModes[0];
     patch.collectionModes = collectionModes;
     patch.acceptedProviders = collectionModes as unknown as PPE[];
@@ -200,8 +320,12 @@ export async function updateCampaign(id: string, creatorId: string, data: any) {
     "payoutDetails",
     "bankDetails",
     "collectionAccountDetails",
+    "collection",
   ].some((key) => Object.prototype.hasOwnProperty.call(data, key));
   if (hasDetails) {
+    if (row.status !== CS.DRAFT) {
+      throw new Error("Payment details cannot be changed after approval");
+    }
     patch.collectionDetails = resolveCollectionDetails(data) ?? null;
   }
 
@@ -224,8 +348,14 @@ export async function publishCampaign(id: string, creatorId: string) {
   return withShareUrl(updated);
 }
 
-export async function listCampaigns(status?: string, limit = 20, offset = 0) {
-  const where = status ? { status: status as CS } : {};
+export async function listCampaigns(
+  status?: string,
+  limit = 20,
+  offset = 0,
+  opts?: { includeSensitive?: boolean },
+) {
+  // Public handoff: list approved campaigns only.
+  const where = status ? { status: status as CS } : { status: CS.LIVE };
   const [rows, total] = await Promise.all([
     prisma.campaign.findMany({
       where,
@@ -236,10 +366,20 @@ export async function listCampaigns(status?: string, limit = 20, offset = 0) {
     }),
     prisma.campaign.count({ where }),
   ]);
-  return { rows: rows.map((row: { id: string }) => withShareUrl(row)), total };
+  return {
+    rows: rows.map((row: any) => ({
+      ...withShareUrl(row),
+      raisedAmount: row.raisedAmount,
+      collection: collectionForResponse(row, { includeSensitive: opts?.includeSensitive ?? false }),
+    })),
+    total,
+  };
 }
 
-export async function getCampaign(id: string) {
+export async function getCampaign(
+  id: string,
+  opts?: { includeSensitive?: boolean; viewerId?: string | null },
+) {
   const row = await prisma.campaign.findUnique({
     where: { id },
     include: {
@@ -247,7 +387,15 @@ export async function getCampaign(id: string) {
       contributions: { where: { status: PS.SUCCESS }, orderBy: { createdAt: "desc" }, take: 20 },
     },
   });
-  return row ? withShareUrl(row) : null;
+  if (!row) return null;
+  // Handoff: GET /campaigns/:id should return 404 when not available to caller.
+  const isOwner = opts?.viewerId && row.creatorId === opts.viewerId;
+  if (row.status !== CS.LIVE && !isOwner) return null;
+  return {
+    ...withShareUrl(row),
+    raisedAmount: row.raisedAmount,
+    collection: collectionForResponse(row, { includeSensitive: opts?.includeSensitive ?? false }),
+  };
 }
 
 function campaignAcceptedModes(campaign: {

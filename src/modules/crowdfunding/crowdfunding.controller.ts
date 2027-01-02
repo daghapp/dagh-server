@@ -58,11 +58,16 @@ export class CrowdfundingController {
     const status = req.query.status as string | undefined;
     const limit = Number(req.query.limit ?? 20);
     const offset = Number(req.query.offset ?? 0);
-    const data = await svc.listCampaigns(status, limit, offset);
+    const includeSensitive = Boolean(req.user?.id);
+    const data = await svc.listCampaigns(status, limit, offset, { includeSensitive });
     return ok(res, data);
   }
   async get(req: Request, res: Response) {
-    const row = await svc.getCampaign(req.params.id as string);
+    const includeSensitive = Boolean(req.user?.id);
+    const row = await svc.getCampaign(req.params.id as string, {
+      includeSensitive,
+      viewerId: req.user?.id ?? null,
+    });
     if (!row) return fail(res, 404, "Not found");
     return ok(res, row);
   }

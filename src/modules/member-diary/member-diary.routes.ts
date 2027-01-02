@@ -11,6 +11,7 @@ router.get("/", c.list.bind(c));
 router.post("/", c.create.bind(c));
 router.get("/entries", c.list.bind(c));
 router.post("/entries", c.create.bind(c));
+router.get("/references", c.references.bind(c));
 router.get("/entries/:id", c.get.bind(c));
 router.patch("/entries/:id", c.update.bind(c));
 router.put("/entries/:id", c.update.bind(c));

@@ -24,9 +24,38 @@ export class UsersController {
       if (!author) return fail(res, 404, "User not found");
 
       // Do not expose private fields. Author summary is already sanitized.
+      const user = (await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          accountRole: true,
+          region: true,
+          datingProfile: { select: { about: true, headline: true } } as any,
+          businessProfile: {
+            select: { businessName: true, description: true, city: true, country: true },
+          } as any,
+        } as any,
+      })) as any;
+      const location =
+        [user?.businessProfile?.city, user?.businessProfile?.country].filter(Boolean).join(", ") ||
+        user?.region ||
+        null;
+      const bio = (user?.datingProfile?.about ?? user?.businessProfile?.description ?? null) as
+        string | null;
+      const highlights: string[] = [];
+      if (author.headline) highlights.push(author.headline);
+      if (
+        user?.businessProfile?.businessName &&
+        user.businessProfile.businessName !== author.headline
+      ) {
+        highlights.push(String(user.businessProfile.businessName));
+      }
       return ok(res, {
         ...author,
+        bio,
+        communityRole: user?.accountRole ?? null,
+        location: location || null,
         mutualConnections: mutuals,
+        highlights,
       });
     } catch (error) {
       console.error("[users] summary error", { userId, error });
